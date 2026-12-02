@@ -130,11 +130,11 @@
             --border-color: #e4e4e7;
             --bg-input: #ffffff;
             --shadow-card: 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
-            --accent-primary: #09090b;
-            --macro-protein-rose: #18181b;
-            --macro-carbs-emerald: #3f3f46;
-            --macro-fat-amber: #71717a;
-            --macro-water-sky: #27272a;
+            --accent-primary: #2563eb;
+            --macro-protein-rose: #2563eb;
+            --macro-carbs-emerald: #10b981;
+            --macro-fat-amber: #f59e0b;
+            --macro-water-sky: #0ea5e9;
         }
 
         html.dark {
@@ -159,15 +159,16 @@
         input[type="range"] { accent-color: var(--accent-primary); }
 
         .tab-active {
-            background: #09090b;
+            background: #2563eb;
             color: #ffffff;
-            border-color: #09090b;
-            box-shadow: 0 4px 12px rgba(9, 9, 11, 0.18);
+            border-color: #2563eb;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
         }
         .day-active {
-            background-color: #09090b;
+            background-color: #2563eb;
             color: #ffffff;
-            border-color: #000000;
+            border-color: #1d4ed8;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
         }
 
         /* Làm dịu khung cảnh báo chấn thương: Chu kỳ nhịp thở 3.5s dịu mắt và sang trọng */
@@ -800,13 +801,25 @@
             opacity: 0.85 !important;
         }
 
-        /* Monochrome Dark Mode Active Contrast (White pill + Black text) */
+        /* Hevy / Strong Cobalt Blue Accent (Light & Dark) */
         html.dark .tab-active,
         html.dark .day-active,
         html.dark .sub-tab-active {
-            background: #ffffff !important;
-            color: #09090b !important;
-            border-color: #ffffff !important;
-            box-shadow: 0 2px 10px rgba(255, 255, 255, 0.14);
+            background: #2563eb !important;
+            color: #ffffff !important;
+            border-color: #3b82f6 !important;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
         }
-        html.dark input[type="range"] { accent-color: #ffffff; }
+        .sub-tab-active {
+            background: #2563eb !important;
+            color: #ffffff !important;
+            border-color: #2563eb !important;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+        }
+        input:focus, select:focus, textarea:focus {
+            border-color: #2563eb !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+        }
+        html.dark input[type="range"] { accent-color: #3b82f6; }
+        .mobile-nav-btn-active { color: #2563eb !important; }
+        html.dark .mobile-nav-btn-active { color: #60a5fa !important; }

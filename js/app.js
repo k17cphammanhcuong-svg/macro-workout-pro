@@ -48,7 +48,11 @@
         let selectedInjuries = [];
         let customPrices = {};
         let weeklyWorkoutPlan = {};
+        let selectedWorkoutProgramKey = '';
         let _isLoadingProfile = false;
+        function isCurrentUserAdmin() {
+            return !!(currentUser && currentUser.role === 'admin' && currentUser.actualRole === 'admin');
+        }
         function createEmptyWeeklyWorkoutPlan() {
             const plan = {};
             (typeof DAYS_OF_WEEK !== 'undefined' ? DAYS_OF_WEEK : [
@@ -787,7 +791,7 @@ function initAuthAndPermissions() {
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">🍽️ Thực đơn bữa sắp tới &amp; Lượng nước cần uống</h3>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'}" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
+                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-blue-600 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'} hover:bg-blue-700" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
                                 ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
                             </button>
                             <span class="text-[11px] font-bold text-black bg-zinc-50 border border-zinc-200 px-2.5 py-0.5 rounded-full">
@@ -825,7 +829,7 @@ function initAuthAndPermissions() {
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
+                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
                                 <span>🥤 +1 Cốc (250ml)</span>
                             </button>
                             <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
@@ -851,7 +855,7 @@ function initAuthAndPermissions() {
                         </div>
 
                         <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
-                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-zinc-900 dark:bg-zinc-800 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 hover:bg-blue-700">
                             <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
                         </button>
                     </div>
@@ -913,7 +917,7 @@ function initAuthAndPermissions() {
                             <button type="button" onclick="quickAdjustTodayWeight(-0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.5</button>
-                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
+                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
                         </div>
                     </div>
                     ${coachPinnedBoxHtml}
@@ -928,7 +932,7 @@ function initAuthAndPermissions() {
                     <span class="text-[11px] font-bold text-slate-600 mr-1">✅ Tích bữa hôm nay (${checkedMealsList.length}/${mealsTotalCount}):</span>
                     ${Array.from({ length: mealsTotalCount }, (_, idx) => {
                         const isDone = checkedMealsList.includes(idx);
-                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'}">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
+                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-blue-600 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'} hover:bg-blue-700">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
                     }).join('')}
                 </div>
             `;
@@ -1023,6 +1027,12 @@ function initAuthAndPermissions() {
             if (exitDemoBtn) {
                 exitDemoBtn.classList.toggle('hidden', !(isMemberMode && isTrueAdmin));
             }
+            // Ẩn bộ đổi giáo án mẫu (PPL / UL / Full Body / FST-7...) với học viên — chỉ Admin được sửa lịch cố định
+            const tplSelect = document.getElementById('excelWorkoutTemplateSelect');
+            if (tplSelect) tplSelect.classList.toggle('hidden', isMemberMode);
+            document.querySelectorAll('button[onclick^="applyWorkoutTemplate("]').forEach(btn => {
+                btn.classList.toggle('hidden', isMemberMode);
+            });
 
             // Thanh điều hướng Tab chính & Mobile Bottom Nav
             document.getElementById('btnTab_settings')?.classList.toggle('hidden', isMemberMode);
@@ -2196,7 +2206,7 @@ function initAuthAndPermissions() {
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[11px]">
                         <span class="text-slate-500">Đề xuất: <strong class="text-slate-800">${ex.defaultSets}x${ex.defaultReps}</strong></span>
-                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-zinc-900 hover:bg-zinc-900' : 'bg-zinc-900 hover:bg-zinc-900'} text-white font-bold rounded-lg transition">
+                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-blue-600 hover:bg-blue-600' : 'bg-blue-600 hover:bg-blue-600'} text-white font-bold rounded-lg transition">
                             + Thêm vào ngày chọn
                         </button>
                     </div>
@@ -2210,6 +2220,13 @@ function initAuthAndPermissions() {
         }
 
         function applyWorkoutTemplate(tpl) {
+            if (!isCurrentUserAdmin()) {
+                const selectElGuard = document.getElementById('excelWorkoutTemplateSelect');
+                if (selectElGuard) selectElGuard.value = selectedWorkoutProgramKey || '';
+                showToastNotification('🔒 Lịch tập này đã được Admin khóa cố định cho hồ sơ. Chỉ tài khoản Admin mới được phép thay đổi!', '🔒');
+                return;
+            }
+            selectedWorkoutProgramKey = tpl || '';
             const infoBanner = document.getElementById('excelProgramInfoBanner');
             const selectEl = document.getElementById('excelWorkoutTemplateSelect');
 
@@ -2540,7 +2557,7 @@ function initAuthAndPermissions() {
                 let html = '';
                 for (let i = 1; i <= totalCups; i++) {
                     const isFilled = i <= waterCupsConsumed;
-                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-zinc-300'}" title="Cốc ${i} (${i * 250}ml)">
+                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-blue-600 text-white border-zinc-900 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-zinc-300'} hover:bg-blue-700" title="Cốc ${i} (${i * 250}ml)">
                         <span>${isFilled ? '🥤' : '🥛'}</span>
                         <span class="text-[9px]">${i}</span>
                     </button>`;
@@ -3517,7 +3534,7 @@ function initAuthAndPermissions() {
 
                         <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN (MEAL CHECK-OFF) -->
                         <div class="pt-2 border-t border-slate-200/70 no-print">
-                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-zinc-900 text-white hover:bg-zinc-900' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
+                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-blue-600 text-white hover:bg-blue-600' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
                                 <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH KHI ĂN XONG BỮA NÀY'}</span>
                             </button>
                         </div>
@@ -3840,6 +3857,8 @@ function initAuthAndPermissions() {
                 rmDeadlift: document.getElementById('rmDeadlift')?.value || 165,
                 weightLogs: currentWeightLogs,
                 workoutPlan: JSON.parse(JSON.stringify(weeklyWorkoutPlan || {})),
+                selectedWorkoutProgramKey: selectedWorkoutProgramKey || '',
+                workoutLockedByAdmin: true,
                 workoutSessionHistory: typeof workoutSessionHistory !== 'undefined' ? workoutSessionHistory : [],
                 exercisePrRecords: typeof exercisePrRecords !== 'undefined' ? exercisePrRecords : {},
                 bodyMeasurementLogs: typeof bodyMeasurementLogs !== 'undefined' ? bodyMeasurementLogs : [],
@@ -3937,6 +3956,36 @@ function initAuthAndPermissions() {
                     : clonedPlan;
             } else {
                 weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
+            }
+            const loadedPlanKeys = Object.keys(weeklyWorkoutPlan || {});
+            const isLoadedRolling = loadedPlanKeys.some(k => k.startsWith('day_'));
+            if (isLoadedRolling) {
+                workoutSplitMode = 'rolling';
+            }
+            if (loadedPlanKeys.length > 0 && !weeklyWorkoutPlan[currentSelectedDay]) {
+                currentSelectedDay = loadedPlanKeys[0];
+            }
+            selectedWorkoutProgramKey = p.selectedWorkoutProgramKey || '';
+            const tplSelectEl = document.getElementById('excelWorkoutTemplateSelect');
+            const infoBannerEl = document.getElementById('excelProgramInfoBanner');
+            if (tplSelectEl) {
+                tplSelectEl.value = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey])
+                    ? selectedWorkoutProgramKey
+                    : '';
+            }
+            if (infoBannerEl) {
+                if (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey]) {
+                    const prog = EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey];
+                    infoBannerEl.classList.remove('hidden');
+                    const titleEl = document.getElementById('excelProgramTitleBadge');
+                    const descEl = document.getElementById('excelProgramDescText');
+                    const warmupEl = document.getElementById('excelProgramWarmupText');
+                    if (titleEl) titleEl.innerText = '📋 ' + prog.title;
+                    if (descEl) descEl.innerText = prog.desc;
+                    if (warmupEl) warmupEl.innerText = prog.warmup;
+                } else {
+                    infoBannerEl.classList.add('hidden');
+                }
             }
             workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             exercisePrRecords = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
@@ -4273,8 +4322,8 @@ function loadSelectedProfile() {
                         if (adherenceScore >= 75) {
                             plateauActionHtml = `
                                 <div class="mt-2.5 pt-2 border-t border-zinc-200 flex flex-wrap items-center gap-2 no-print">
-                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-zinc-900 dark:bg-zinc-800 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
-                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
+                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95 hover:bg-blue-700">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
+                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
                                     <span class="text-[11px] text-black font-semibold">✓ Tuân thủ đạt ${adherenceScore}% (Đủ điều kiện hiệu chỉnh 1-Click)</span>
                                 </div>
                             `;
@@ -5189,25 +5238,26 @@ function loadSelectedProfile() {
                     try { localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(slimDraft)); } catch (e2) {}
                 }
 
-                // Khóa chặt lịch tập vào đúng hồ sơ học viên đang chọn để chuyển học viên không bị mất hoặc nhảy lịch
+                // CHỈ tài khoản Admin mới được phép ghi đè lịch tập cố định (vd: FST-7) vào hồ sơ học viên
                 const selectedProfName = (document.getElementById('profileList')?.value || '').trim();
                 const inputClientName = (document.getElementById('clientName')?.value || '').trim();
                 const activeProfName = selectedProfName || inputClientName;
-                if (activeProfName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
+                if (activeProfName && isCurrentUserAdmin() && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
                     const profiles = getProfiles();
                     if (profiles[activeProfName]) {
-                        const isAdminUser = !currentUser || currentUser.role === 'admin' || currentUser.actualRole === 'admin';
-                        const isOwnMemberProfile = currentUser && currentUser.assignedProfile === activeProfName;
-                        if (isAdminUser || isOwnMemberProfile) {
-                            const clonedPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
-                            const prevPlanStr = JSON.stringify(profiles[activeProfName].workoutPlan || {});
-                            const nextPlanStr = JSON.stringify(clonedPlan);
-                            if (prevPlanStr !== nextPlanStr) {
-                                profiles[activeProfName].workoutPlan = clonedPlan;
-                                profiles[activeProfName].workoutUpdatedAt = Date.now();
-                                profiles[activeProfName].updatedAt = new Date().toISOString();
-                                saveProfilesSafe(profiles);
-                            }
+                        const clonedPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                        const prevPlanStr = JSON.stringify(profiles[activeProfName].workoutPlan || {});
+                        const nextPlanStr = JSON.stringify(clonedPlan);
+                        const prevProgKey = profiles[activeProfName].selectedWorkoutProgramKey || '';
+                        const prevSplit = profiles[activeProfName].workoutSplitMode || 'calendar';
+                        if (prevPlanStr !== nextPlanStr || prevProgKey !== (selectedWorkoutProgramKey || '') || prevSplit !== (workoutSplitMode || 'calendar')) {
+                            profiles[activeProfName].workoutPlan = clonedPlan;
+                            profiles[activeProfName].selectedWorkoutProgramKey = selectedWorkoutProgramKey || '';
+                            profiles[activeProfName].workoutSplitMode = workoutSplitMode || 'calendar';
+                            profiles[activeProfName].workoutLockedByAdmin = true;
+                            profiles[activeProfName].workoutUpdatedAt = Date.now();
+                            profiles[activeProfName].updatedAt = new Date().toISOString();
+                            saveProfilesSafe(profiles);
                         }
                     }
                 }
@@ -5372,7 +5422,7 @@ function loadSelectedProfile() {
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-bold rounded-lg transition">
+                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-lg transition">
                             📂 Nạp dữ liệu
                         </button>
                         <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold rounded-lg transition">
@@ -6231,7 +6281,7 @@ function loadSelectedProfile() {
                         const safeKey = String(k).replace(/'/g, "\\'");
                         return `<span class="bg-white border border-zinc-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
                             <span><strong>${shortName}:</strong> Đỉnh <span class="text-zinc-900 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
-                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-900 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
+                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-blue-600 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
                         </span>`;
                     }).join('');
                 } else {
@@ -6272,7 +6322,7 @@ function loadSelectedProfile() {
                         ${exButtonsHtml}
                     </div>
                     <div class="flex items-center gap-2 self-end sm:self-center">
-                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-zinc-900 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
+                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-blue-600 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
                         <span class="text-[11px] bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
                         <span class="text-xs bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
                     </div>
@@ -6559,7 +6609,7 @@ function loadSelectedProfile() {
                     }
 
                     const swapBtnHtml = (swapId && canEditWorkout)
-                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
                         : '';
 
                     const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
@@ -6572,13 +6622,13 @@ function loadSelectedProfile() {
 
                     const gymActionButtonsHtml = `
                         ${deloadBadgeHtml}
-                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
+                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
                         <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
                         <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
                         <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
                         ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Đổi nhanh sang bài khác cùng nhóm cơ">🔀 Đổi bài (Máy bận)</button>` : ''}
                         ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
-                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
+                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-blue-600 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print hover:bg-blue-700" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
                         ${swapBtnHtml}
                     `;
 
@@ -6656,7 +6706,7 @@ function loadSelectedProfile() {
                         <td class="py-2.5 px-2 align-top text-center">
                             <div class="flex flex-col items-center gap-1">
                                 <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-zinc-900 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-blue-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-right no-print">
@@ -6713,7 +6763,7 @@ function loadSelectedProfile() {
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-zinc-900 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-blue-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
@@ -7554,7 +7604,7 @@ function loadSelectedProfile() {
                                     <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
                                         📹
                                     </button>
-                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-zinc-900 hover:bg-zinc-900 text-slate-950' : 'bg-zinc-900 hover:bg-zinc-900 text-white'}">
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-blue-600 hover:bg-blue-600 text-slate-950' : 'bg-blue-600 hover:bg-blue-600 text-white'}">
                                         ${isDone ? '✅ Đã xong hiệp (Bấm để hủy)' : '⬜ Hoàn thành Hiệp ' + (sIdx + 1)}
                                     </button>
                                 </div>
@@ -7562,21 +7612,21 @@ function loadSelectedProfile() {
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <!-- Chỉnh số KG tạ to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-sm transition flex-shrink-0">-2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-blue-700">-2.5</button>
                                     <div class="text-center flex-1 min-w-0">
                                         <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Mức tạ (KG)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-sm transition flex-shrink-0">+2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-blue-700">+2.5</button>
                                 </div>
                                 <!-- Chỉnh số REPS to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-base transition flex-shrink-0">-1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-base transition flex-shrink-0 hover:bg-blue-700">-1</button>
                                     <div class="text-center flex-1 min-w-0">
                                         <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Số lần (REPS)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-base transition flex-shrink-0">+1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-base transition flex-shrink-0 hover:bg-blue-700">+1</button>
                                 </div>
                             </div>
                         </div>
@@ -10532,8 +10582,8 @@ function loadSelectedProfile() {
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
-                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-900 hover:text-white text-black dark:text-zinc-100 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
+                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
+                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-blue-600 hover:bg-blue-600 hover:text-white text-black dark:text-zinc-100 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
                     </div>
                 </div>
             `;

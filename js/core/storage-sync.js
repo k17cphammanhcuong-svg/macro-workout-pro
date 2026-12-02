@@ -10,10 +10,11 @@
             if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) return {};
             const existingKeys = Object.keys(rawPlan);
             if (existingKeys.length === 0) return {};
+            const isRolling = existingKeys.some(k => k.startsWith('day_'));
             const dayKeys = (typeof DAYS_OF_WEEK !== 'undefined' && Array.isArray(DAYS_OF_WEEK))
                 ? DAYS_OF_WEEK.map(d => d.key)
                 : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-            const allKeys = Array.from(new Set([...dayKeys, ...existingKeys]));
+            const allKeys = isRolling ? existingKeys : Array.from(new Set([...dayKeys, ...existingKeys]));
             const normalized = {};
             allKeys.forEach(k => {
                 const rawDay = rawPlan[k];
@@ -335,6 +336,7 @@
             ],
             workout: [
                 'isDeloadWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',
+                'selectedWorkoutProgramKey', 'workoutLockedByAdmin',
                 'workoutSessionHistory', 'exercisePrRecords', 'isTravelWorkoutMode',
                 'workoutSplitMode', 'dailyBioReadiness', 'disciplineStreakLog', 'weeklyAdherenceFlags'
             ],
