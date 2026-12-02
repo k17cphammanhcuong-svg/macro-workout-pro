@@ -2329,9 +2329,29 @@ function initAuthAndPermissions() {
             // Tự động liên kết mức tạ 1RM của tài khoản vào toàn bộ bài tập trong giáo án vừa chọn
             autoFillWeightsFrom1RM({ silent: true, overwriteSets: true });
             recordStudentAuditLog('workout_tpl', `Đổi giáo án tập luyện sang: "${tpl}"`);
+            if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
             renderDaySelector();
             renderCurrentDayWorkout();
             saveWorkingDraftToLocal();
+
+            // Khóa cố định ngay lập tức vào hồ sơ đang chọn và đẩy lên Cloud nếu có
+            const lockedName = (document.getElementById('profileList')?.value || document.getElementById('clientName')?.value || '').trim();
+            if (lockedName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
+                const profs = getProfiles();
+                if (profs[lockedName]) {
+                    profs[lockedName].workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                    profs[lockedName].selectedWorkoutProgramKey = selectedWorkoutProgramKey || '';
+                    profs[lockedName].workoutSplitMode = workoutSplitMode || 'calendar';
+                    profs[lockedName].workoutLockedByAdmin = true;
+                    profs[lockedName].workoutUpdatedAt = Date.now();
+                    profs[lockedName].updatedAt = new Date().toISOString();
+                    saveProfilesSafe(profs);
+                    if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                        pushAllDataToCloud(false, { changedSections: ['workout'] }).catch(() => {});
+                    }
+                    showToastNotification(`🔒 Đã lưu cố định giáo án cho hồ sơ "${lockedName}"!`, '✅');
+                }
+            }
         }
 
         // =========================================================================
@@ -4011,7 +4031,7 @@ function initAuthAndPermissions() {
             }
             isTravelWorkoutMode = !!p.isTravelWorkoutMode;
             if (typeof applyTravelWorkoutModeUI === 'function') applyTravelWorkoutModeUI();
-            workoutSplitMode = p.workoutSplitMode || 'calendar';
+            workoutSplitMode = isLoadedRolling ? 'rolling' : (p.workoutSplitMode || 'calendar');
             if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
             if (typeof applyHumanCentricProfileState === 'function') applyHumanCentricProfileState(p);
             if (p.socialMealTargetSlot && document.getElementById('socialMealTargetSlot')) {
@@ -8085,23 +8105,9 @@ function loadSelectedProfile() {
         };
     
 
-// === BẢN VÁ LỖI MẤT HỌC VIÊN MỚI KHI THOÁT RA VÀO LẠI (TỪ PT 11) ===
+// === BẢN VÁ ĐỒNG BỘ TÀI KHOẢN & HỒ SƠ (CLEAN) ===
 (function fixStudentPersistenceBug() {
-    // 1. Đảm bảo hàm getProfiles() luôn đọc trực tiếp và gộp cả localStorage + bộ nhớ đệm
-    const originalGetProfiles = window.getProfiles;
-    window.getProfiles = function() {
-        let lsData = {};
-        try {
-            const raw = localStorage.getItem('macro_profiles_v11');
-            if (raw) lsData = JSON.parse(raw);
-        } catch (e) {}
-        const memData = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
-        const merged = { ...lsData, ...memData };
-        _inMemoryProfilesCache = merged;
-        return merged;
-    };
-
-    // 2. Đồng bộ saveProfile
+    // 1. Đồng bộ saveProfile
     window.saveProfile = async function() {
         if (window.currentUser && window.currentUser.role !== 'admin') {
             showToastNotification('Học viên không có quyền sửa đổi hoặc lưu vào Kho dữ liệu!', '🔒');
@@ -8112,7 +8118,7 @@ function loadSelectedProfile() {
         }
     };
 
-    // 3. Khi tạo tài khoản học viên ở Tab 5, tự động khởi tạo luôn Hồ sơ học viên tương ứng nếu chưa có
+    // 2. Khi tạo tài khoản học viên ở Tab 5, tự động khởi tạo luôn Hồ sơ học viên tương ứng nếu chưa có
     const originalCreateNewUserAccount = window.createNewUserAccount;
     window.createNewUserAccount = async function() {
         const displayInput = document.getElementById('newAccDisplayName')?.value.trim();
@@ -8121,11 +8127,13 @@ function loadSelectedProfile() {
 
         if (userInput && assignSelect && !assignSelect.value) {
             const profileName = displayInput || userInput;
-            const profiles = window.getProfiles();
+            const profiles = getProfiles();
             if (!profiles[profileName] && typeof collectCurrentScreenState === 'function') {
                 const newProfState = collectCurrentScreenState();
                 newProfState.clientName = profileName;
-                newProfState.workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                newProfState.workoutPlan = createEmptyWeeklyWorkoutPlan();
+                newProfState.selectedWorkoutProgramKey = '';
+                newProfState.workoutSplitMode = 'calendar';
                 newProfState.workoutUpdatedAt = Date.now();
                 profiles[profileName] = newProfState;
                 saveProfilesSafe(profiles);
@@ -8137,25 +8145,6 @@ function loadSelectedProfile() {
             await originalCreateNewUserAccount();
         }
     };
-
-    // 4. Khôi phục đúng học viên vừa làm việc ở phiên trước ngay khi mở lại ứng dụng
-    window.addEventListener('DOMContentLoaded', async () => {
-        if (typeof hydrateFromIndexedDBOnStartup === 'function') {
-            await hydrateFromIndexedDBOnStartup();
-        }
-        if (typeof updateProfileDropdown === 'function') {
-            updateProfileDropdown();
-        }
-        const activeName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-        const profiles = window.getProfiles();
-        if (activeName && profiles[activeName]) {
-            const sel = document.getElementById('profileList');
-            if (sel) {
-                sel.value = activeName;
-                if (typeof loadSelectedProfile === 'function') loadSelectedProfile();
-            }
-        }
-    });
 })();
 
     
