@@ -1,0 +1,1632 @@
+// =========================================================================
+// MACRO & WORKOUT PRO v12.0 — TẦNG LƯU TRỮ & ĐỒNG BỘ CLOUD (STORAGE & SYNC)
+// (IndexedDB, normalizeProfileSchema, Section-Level Merge, Offline Queue, Firebase Auth Auto-Refresh, Reconciliation)
+// =========================================================================
+
+        const DEFAULT_FIXED_FIREBASE_URL = 'https://macro-workout-pro-default-rtdb.asia-southeast1.firebasedatabase.app/';
+        let cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
+
+        function normalizeProfileSchema(rawProfile, fallbackName = '') {
+            const p = (rawProfile && typeof rawProfile === 'object') ? { ...rawProfile } : {};
+            const nowTs = Date.now();
+
+            if (!p.clientName && fallbackName) p.clientName = fallbackName;
+            p.weightLogs = Array.isArray(p.weightLogs) ? p.weightLogs : [];
+            p.bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
+            p.workoutHistory = Array.isArray(p.workoutHistory) ? p.workoutHistory : [];
+            p.selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
+            p.disciplineStreakLog = Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : [];
+
+            p.workoutPlan = (p.workoutPlan && typeof p.workoutPlan === 'object' && !Array.isArray(p.workoutPlan))
+                ? p.workoutPlan
+                : {};
+
+            p.ptPackage = (typeof normalizePtPackage === 'function')
+                ? normalizePtPackage(p.ptPackage)
+                : {
+                    totalSessions: Math.max(1, parseInt(p.ptPackage?.totalSessions) || 24),
+                    usedSessions: Math.max(0, parseInt(p.ptPackage?.usedSessions) || 0),
+                    startDate: p.ptPackage?.startDate || '2026-10-01',
+                    expiryDate: p.ptPackage?.expiryDate || '2026-12-31',
+                    paymentStatus: p.ptPackage?.paymentStatus || 'paid',
+                    attendanceLog: Array.isArray(p.ptPackage?.attendanceLog) ? p.ptPackage.attendanceLog : []
+                };
+
+            const bio = (p.dailyBioReadiness && typeof p.dailyBioReadiness === 'object') ? p.dailyBioReadiness : {};
+            p.dailyBioReadiness = {
+                doms: bio.doms || 'good',
+                sleep: bio.sleep || 'good',
+                energy: bio.energy || 'good',
+                autoRegApplied: !!bio.autoRegApplied
+            };
+
+            delete p.beforeAfterPhotoData;
+            if (p.sections && typeof p.sections === 'object' && p.sections.weightLogs && typeof p.sections.weightLogs === 'object') {
+                delete p.sections.weightLogs.beforeAfterPhotoData;
+            }
+            if (p.beforePhotoLabel === undefined) p.beforePhotoLabel = 'Tuần 1';
+            if (p.afterPhotoLabel === undefined) p.afterPhotoLabel = 'Hiện tại';
+
+            p.sections = (p.sections && typeof p.sections === 'object' && !Array.isArray(p.sections))
+                ? p.sections
+                : {};
+
+            if (!p.updatedAt) p.updatedAt = new Date(nowTs).toISOString();
+            return p;
+        }
+
+        let firebaseWebApiKey = '';
+
+        function usernameToFirebaseEmail(usernameOrEmail) {
+            const raw = String(usernameOrEmail || '').trim().toLowerCase();
+            if (!raw) return '';
+            if (raw.includes('@')) return raw;
+            const safe = raw.replace(/[^a-z0-9._-]/g, '_') || 'user';
+            return `${safe}@macropro.app`;
+        }
+
+        function getActiveFirebaseIdToken() {
+            return sessionStorage.getItem('macro_fb_id_token') || localStorage.getItem('macro_fb_id_token') || '';
+        }
+
+        function saveFirebaseAuthSessionTokens({ idToken, localId, refreshToken, expiresIn }) {
+            const expiresAt = Date.now() + (Number(expiresIn || 3600) - 300) * 1000;
+            try {
+                if (idToken) {
+                    sessionStorage.setItem('macro_fb_id_token', idToken);
+                    localStorage.setItem('macro_fb_id_token', idToken);
+                }
+                if (localId) {
+                    sessionStorage.setItem('macro_fb_uid', localId);
+                    localStorage.setItem('macro_fb_uid', localId);
+                }
+                if (refreshToken) {
+                    sessionStorage.setItem('macro_fb_refresh_token', refreshToken);
+                    localStorage.setItem('macro_fb_refresh_token', refreshToken);
+                }
+                sessionStorage.setItem('macro_fb_token_expires_at', String(expiresAt));
+                localStorage.setItem('macro_fb_token_expires_at', String(expiresAt));
+            } catch (e) {}
+            return expiresAt;
+        }
+
+        let _fbTokenRefreshPromise = null;
+
+        async function ensureValidFirebaseIdToken(forceRefresh = false) {
+            const currentToken = getActiveFirebaseIdToken();
+            const apiKey = (firebaseWebApiKey || localStorage.getItem('macro_fb_api_key_v11') || document.getElementById('firebaseApiKeyInput')?.value || '').trim();
+            const savedRefreshToken = sessionStorage.getItem('macro_fb_refresh_token') || localStorage.getItem('macro_fb_refresh_token') || '';
+            const expiresAt = Number(sessionStorage.getItem('macro_fb_token_expires_at') || localStorage.getItem('macro_fb_token_expires_at') || 0);
+
+            if (!apiKey || !savedRefreshToken) {
+                return currentToken;
+            }
+
+            // Token vẫn còn hạn trên 5 phút (expiresAt đã trừ sẵn 300 giây)
+            if (!forceRefresh && currentToken && expiresAt > Date.now()) {
+                return currentToken;
+            }
+
+            if (_fbTokenRefreshPromise) {
+                return _fbTokenRefreshPromise;
+            }
+
+            _fbTokenRefreshPromise = (async () => {
+                try {
+                    const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            grant_type: 'refresh_token',
+                            refresh_token: savedRefreshToken
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.error) {
+                        console.warn('[Firebase Auth] Không thể làm mới idToken:', data?.error?.message || res.status);
+                        return forceRefresh ? '' : currentToken;
+                    }
+                    const newIdToken = data.id_token || data.idToken || '';
+                    const newRefreshToken = data.refresh_token || data.refreshToken || savedRefreshToken;
+                    const newUid = data.user_id || data.localId || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '';
+                    const newExpiresIn = Number(data.expires_in || data.expiresIn || 3600);
+                    if (newIdToken) {
+                        saveFirebaseAuthSessionTokens({
+                            idToken: newIdToken,
+                            localId: newUid,
+                            refreshToken: newRefreshToken,
+                            expiresIn: newExpiresIn
+                        });
+                        if (typeof updateFirebaseAuthModeUI === 'function') updateFirebaseAuthModeUI();
+                        return newIdToken;
+                    }
+                    return forceRefresh ? '' : currentToken;
+                } catch (err) {
+                    console.warn('[Firebase Auth] Lỗi mạng khi làm mới token:', err);
+                    return forceRefresh ? '' : currentToken;
+                } finally {
+                    _fbTokenRefreshPromise = null;
+                }
+            })();
+
+            return _fbTokenRefreshPromise;
+        }
+
+        function appendFirebaseAuthParam(url) {
+            if (!url) return '';
+            const token = getActiveFirebaseIdToken();
+            if (!token) return url;
+            if (!url.includes('firebaseio.com') && !url.includes('firebasedatabase.app')) return url;
+            if (url.includes('auth=')) return url;
+            const sep = url.includes('?') ? '&' : '?';
+            return `${url}${sep}auth=${encodeURIComponent(token)}`;
+        }
+
+        function updateFirebaseAuthModeUI() {
+            const badge = document.getElementById('fbAuthModeBadge');
+            const uidInput = document.getElementById('currentAdminUidDisplay');
+            const keyInput = document.getElementById('firebaseApiKeyInput');
+            if (keyInput && keyInput.value.trim() !== firebaseWebApiKey) {
+                keyInput.value = firebaseWebApiKey;
+            }
+            const activeUid = currentUser?.uid || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '';
+            if (uidInput) {
+                uidInput.value = activeUid || (firebaseWebApiKey ? 'Chưa đăng nhập Auth' : 'Local Mode');
+            }
+            if (badge) {
+                if (firebaseWebApiKey) {
+                    const hasToken = !!getActiveFirebaseIdToken();
+                    badge.className = hasToken
+                        ? 'text-[10px] bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-extrabold'
+                        : 'text-[10px] bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold';
+                    badge.innerText = hasToken ? '🔐 Firebase Auth Active (/users/{uid})' : '🔑 Đã lưu API Key (Chờ đăng nhập)';
+                } else {
+                    badge.className = 'text-[10px] bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full font-bold';
+                    badge.innerText = '⚡ Fallback Local Mode (Chưa nhập API Key)';
+                }
+            }
+        }
+
+        async function firebaseAuthRestCall(endpointAction, email, password, persistSession = true) {
+            const apiKey = (firebaseWebApiKey || document.getElementById('firebaseApiKeyInput')?.value || '').trim();
+            if (!apiKey) throw new Error('NO_API_KEY');
+            const url = `https://identitytoolkit.googleapis.com/v1/accounts:${endpointAction}?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: usernameToFirebaseEmail(email),
+                    password: String(password),
+                    returnSecureToken: true
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                const errMsg = data?.error?.message || `HTTP_${res.status}`;
+                const err = new Error(errMsg);
+                err.code = errMsg;
+                throw err;
+            }
+            const expiresAt = persistSession
+                ? saveFirebaseAuthSessionTokens({
+                    idToken: data.idToken,
+                    localId: data.localId,
+                    refreshToken: data.refreshToken || '',
+                    expiresIn: data.expiresIn
+                })
+                : Date.now() + (Number(data.expiresIn || 3600) - 300) * 1000;
+
+            return {
+                idToken: data.idToken,
+                localId: data.localId,
+                email: data.email,
+                refreshToken: data.refreshToken || '',
+                expiresIn: Number(data.expiresIn || 3600),
+                expiresAt
+            };
+        }
+
+        function sanitizeUserAccountsForCloud(accountsList) {
+            if (!Array.isArray(accountsList)) return [];
+            return accountsList.map(acc => {
+                const { password, ...safeAcc } = acc;
+                return {
+                    ...safeAcc,
+                    authProtected: true
+                };
+            });
+        }
+
+        function initCloudSyncConfig() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const cloudFromUrl = urlParams.get('cloud');
+            const savedLocalCloud = localStorage.getItem('macro_cloud_url_v11');
+            const savedApiKey = localStorage.getItem('macro_fb_api_key_v11') || '';
+
+            if (cloudFromUrl) {
+                cloudEndpointUrl = decodeURIComponent(cloudFromUrl).trim();
+                localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+            } else if (savedLocalCloud !== null && savedLocalCloud !== undefined && savedLocalCloud.trim() !== '') {
+                cloudEndpointUrl = savedLocalCloud.trim();
+            } else {
+                cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
+                localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+            }
+
+            // Bảo mật: Không đọc API Key từ tham số URL công khai, chỉ đọc từ bộ nhớ cục bộ an toàn
+            firebaseWebApiKey = savedApiKey.trim();
+            if (firebaseWebApiKey && typeof saveUserAccountsSafe === 'function') {
+                saveUserAccountsSafe();
+            }
+
+            const cloudEl = document.getElementById('cloudEndpointInput');
+            const loginCloudEl = document.getElementById('loginCloudUrlInput');
+            const apiKeyEl = document.getElementById('firebaseApiKeyInput');
+            if (cloudEl) cloudEl.value = cloudEndpointUrl;
+            if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
+            if (apiKeyEl) apiKeyEl.value = firebaseWebApiKey;
+            updateCloudStatusBadges();
+            updateFirebaseAuthModeUI();
+        }
+
+        function resetToFixedDefaultCloud() {
+            cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
+            localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+            const cloudEl = document.getElementById('cloudEndpointInput');
+            const loginCloudEl = document.getElementById('loginCloudUrlInput');
+            if (cloudEl) cloudEl.value = cloudEndpointUrl;
+            if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
+            updateCloudStatusBadges();
+            showToastNotification('Đã đặt lại Endpoint về Database cố định mặc định!', '🔒');
+        }
+
+        // =========================================================================
+        // ENGINE LƯU TRỮ DUNG LƯỢNG LỚN INDEXEDDB + SECTION-LEVEL MERGE + OFFLINE QUEUE
+        // =========================================================================
+        const IDB_DB_NAME = 'MacroWorkoutProDB_v11';
+        const IDB_STORE_NAME = 'kv_store';
+        const IDB_PENDING_QUEUE_KEY = 'macro_pending_changes_v12';
+        let _idbInstancePromise = null;
+        let _inMemoryProfilesCache = null;
+        let pendingOfflineCloudSync = false;
+        let pendingSectionChangesQueue = {};
+
+        // 4 Nhánh dữ liệu độc lập chống xung đột (Section-Level Merge) khi PT & Học viên dùng song song
+        const PROFILE_SECTION_KEYS = {
+            nutrition: [
+                'gender', 'age', 'height', 'bodyFat', 'navyNeck', 'navyWaist', 'navyHip',
+                'activity', 'goal', 'dayType', 'proPerKg', 'fatPerKg', 'mealsCount',
+                'customWholeEggs', 'customEggWhites', 'customWhey', 'subProteinFixed',
+                'meatSource1', 'meatSource2', 'meatSplitRatio', 'carbSource1', 'carbSource2',
+                'veggieTotalSelect', 'vegSource1', 'vegSource2', 'fatSourceSelect',
+                'mealTimingMode', 'isHouseholdPortionMode', 'socialMeal1', 'socialMeal2',
+                'socialMealTargetSlot', 'waterCupsConsumed', 'plateauCalorieAdjustment',
+                'isFemaleLutealPhaseActive', 'isFamilyMealPrepMode', 'familyMemberCount',
+                'todayCheckedMeals', 'selectedInjuries', 'clinicalNotes'
+            ],
+            workout: [
+                'isDeloadWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',
+                'workoutSessionHistory', 'exercisePrRecords', 'isTravelWorkoutMode',
+                'workoutSplitMode', 'dailyBioReadiness', 'disciplineStreakLog', 'weeklyAdherenceFlags'
+            ],
+            weightLogs: [
+                'weight', 'targetWeight', 'weightLogs', 'bodyMeasurementLogs',
+                'beforePhotoLabel', 'afterPhotoLabel', 'photoUpdatedAt', 'weeklyCheckinNote', 'coachReviewNote'
+            ],
+            package: [
+                'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState'
+            ]
+        };
+
+        const SECTION_TS_FIELD = {
+            nutrition: 'nutritionUpdatedAt',
+            workout: 'workoutUpdatedAt',
+            weightLogs: 'weightLogsUpdatedAt',
+            package: 'packageUpdatedAt'
+        };
+
+        function extractProfileSectionPayload(profileObj, sectionName) {
+            const p = profileObj || {};
+            const keys = PROFILE_SECTION_KEYS[sectionName] || [];
+            const tsField = SECTION_TS_FIELD[sectionName];
+            const out = {};
+            keys.forEach(k => {
+                if (p[k] !== undefined) out[k] = p[k];
+            });
+            out[tsField] = Number(p[tsField]) || Date.now();
+            return out;
+        }
+
+        function stampChangedProfileSections(prevProfile, nextProfile, forcedSections = null) {
+            const nowTs = Date.now();
+            const prev = prevProfile || {};
+            const next = { ...(nextProfile || {}) };
+
+            Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                const tsField = SECTION_TS_FIELD[sec];
+                const keys = PROFILE_SECTION_KEYS[sec];
+                const prevTs = Number(prev[tsField]) || 0;
+                const nextTs = Number(next[tsField]) || 0;
+
+                if (Array.isArray(forcedSections) && forcedSections.includes(sec)) {
+                    next[tsField] = nowTs;
+                    return;
+                }
+                if (!prevProfile) {
+                    next[tsField] = nextTs || nowTs;
+                    return;
+                }
+                const hasDiff = keys.some(k => JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
+                if (hasDiff) {
+                    next[tsField] = nowTs;
+                } else {
+                    next[tsField] = Math.max(prevTs, nextTs) || nowTs;
+                }
+            });
+
+            next.updatedAt = new Date(nowTs).toISOString();
+            return next;
+        }
+
+        function mergeProfileBySectionTimestamps(localProf, cloudProf) {
+            if (!localProf) return { ...cloudProf };
+            if (!cloudProf) return { ...localProf };
+
+            const localBaseTs = localProf.updatedAt ? (new Date(localProf.updatedAt).getTime() || 0) : 0;
+            const cloudBaseTs = cloudProf.updatedAt ? (new Date(cloudProf.updatedAt).getTime() || 0) : 0;
+            const merged = (cloudBaseTs >= localBaseTs)
+                ? { ...localProf, ...cloudProf }
+                : { ...cloudProf, ...localProf };
+
+            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo timestamp riêng
+            Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                const tsField = SECTION_TS_FIELD[sec];
+                const keys = PROFILE_SECTION_KEYS[sec];
+
+                // Hỗ trợ cả cấu trúc phẳng lẫn cấu trúc nhánh con { sections: { nutrition: {...} } }
+                const localSecObj = (localProf.sections && localProf.sections[sec]) ? localProf.sections[sec] : localProf;
+                const cloudSecObj = (cloudProf.sections && cloudProf.sections[sec]) ? cloudProf.sections[sec] : cloudProf;
+
+                const lTs = Number(localSecObj[tsField] ?? localProf[tsField]) || localBaseTs || 0;
+                const cTs = Number(cloudSecObj[tsField] ?? cloudProf[tsField]) || cloudBaseTs || 0;
+
+                const winner = (cTs >= lTs) ? cloudSecObj : localSecObj;
+                const winnerFallback = (cTs >= lTs) ? cloudProf : localProf;
+                const winningTs = Math.max(cTs, lTs) || Date.now();
+
+                keys.forEach(k => {
+                    if (winner[k] !== undefined) {
+                        merged[k] = winner[k];
+                    } else if (winnerFallback[k] !== undefined) {
+                        merged[k] = winnerFallback[k];
+                    }
+                });
+                merged[tsField] = winningTs;
+            });
+
+            merged.sections = {
+                nutrition: extractProfileSectionPayload(merged, 'nutrition'),
+                workout: extractProfileSectionPayload(merged, 'workout'),
+                weightLogs: extractProfileSectionPayload(merged, 'weightLogs'),
+                package: extractProfileSectionPayload(merged, 'package')
+            };
+            return merged;
+        }
+
+        function detectChangedSectionsBetween(prevProf, nextProf) {
+            if (!prevProf) return ['nutrition', 'workout', 'weightLogs', 'package'];
+            const changed = [];
+            Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                const keys = PROFILE_SECTION_KEYS[sec];
+                const isDiff = keys.some(k => JSON.stringify(prevProf[k]) !== JSON.stringify(nextProf[k]));
+                if (isDiff) changed.push(sec);
+            });
+            return changed.length > 0 ? changed : ['nutrition', 'workout', 'weightLogs', 'package'];
+        }
+
+        function openMacroIndexedDB() {
+            if (_idbInstancePromise) return _idbInstancePromise;
+            _idbInstancePromise = new Promise((resolve) => {
+                if (!('indexedDB' in window)) return resolve(null);
+                try {
+                    const req = indexedDB.open(IDB_DB_NAME, 1);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+                            db.createObjectStore(IDB_STORE_NAME);
+                        }
+                    };
+                    req.onsuccess = (e) => resolve(e.target.result);
+                    req.onerror = () => resolve(null);
+                } catch (err) {
+                    resolve(null);
+                }
+            });
+            return _idbInstancePromise;
+        }
+
+        async function idbSetItem(key, value) {
+            const db = await openMacroIndexedDB();
+            if (!db) return false;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+                    tx.objectStore(IDB_STORE_NAME).put(value, key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) {
+                    resolve(false);
+                }
+            });
+        }
+
+        async function idbGetItem(key) {
+            const db = await openMacroIndexedDB();
+            if (!db) return undefined;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+                    const req = tx.objectStore(IDB_STORE_NAME).get(key);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(undefined);
+                } catch (err) {
+                    resolve(undefined);
+                }
+            });
+        }
+
+        async function enqueueOfflineSectionChange(clientName, sectionsList, uid = '') {
+            if (!clientName) return;
+            const secs = Array.isArray(sectionsList) && sectionsList.length > 0
+                ? sectionsList
+                : ['nutrition', 'workout', 'weightLogs', 'package'];
+            const existing = pendingSectionChangesQueue[clientName] || { sections: {}, uid: uid || '', queuedAt: 0 };
+            const nowTs = Date.now();
+            secs.forEach(s => {
+                existing.sections[s] = nowTs;
+            });
+            if (uid) existing.uid = uid;
+            existing.queuedAt = nowTs;
+            pendingSectionChangesQueue[clientName] = existing;
+            pendingOfflineCloudSync = true;
+            try {
+                localStorage.setItem(IDB_PENDING_QUEUE_KEY, JSON.stringify(pendingSectionChangesQueue));
+            } catch (e) {}
+            await idbSetItem(IDB_PENDING_QUEUE_KEY, pendingSectionChangesQueue);
+        }
+
+        async function clearOfflineSectionChange(clientName, sectionsCleared = null) {
+            if (!clientName) {
+                pendingSectionChangesQueue = {};
+            } else if (pendingSectionChangesQueue[clientName]) {
+                if (Array.isArray(sectionsCleared)) {
+                    sectionsCleared.forEach(s => delete pendingSectionChangesQueue[clientName].sections[s]);
+                    if (Object.keys(pendingSectionChangesQueue[clientName].sections || {}).length === 0) {
+                        delete pendingSectionChangesQueue[clientName];
+                    }
+                } else {
+                    delete pendingSectionChangesQueue[clientName];
+                }
+            }
+            pendingOfflineCloudSync = Object.keys(pendingSectionChangesQueue).length > 0;
+            try {
+                localStorage.setItem(IDB_PENDING_QUEUE_KEY, JSON.stringify(pendingSectionChangesQueue));
+            } catch (e) {}
+            await idbSetItem(IDB_PENDING_QUEUE_KEY, pendingSectionChangesQueue);
+        }
+
+        async function flushOfflinePendingQueue() {
+            if (!cloudEndpointUrl) return false;
+            const savedQueue = (await idbGetItem(IDB_PENDING_QUEUE_KEY)) || (() => {
+                try { return JSON.parse(localStorage.getItem(IDB_PENDING_QUEUE_KEY) || '{}'); } catch (e) { return {}; }
+            })();
+            if (savedQueue && typeof savedQueue === 'object') {
+                pendingSectionChangesQueue = { ...savedQueue, ...pendingSectionChangesQueue };
+            }
+            const clientNames = Object.keys(pendingSectionChangesQueue);
+            if (clientNames.length === 0) return false;
+
+            let anyFlushed = false;
+            for (const cName of clientNames) {
+                const entry = pendingSectionChangesQueue[cName];
+                const secs = Object.keys(entry?.sections || {});
+                if (secs.length === 0) {
+                    await clearOfflineSectionChange(cName);
+                    continue;
+                }
+                const ok = await pushAllDataToCloud(false, {
+                    onlyCurrentProfile: true,
+                    clientName: cName,
+                    changedSections: secs,
+                    targetUid: entry.uid || ''
+                });
+                if (ok) {
+                    anyFlushed = true;
+                }
+            }
+            if (anyFlushed) {
+                showToastNotification('☁️ Đã tự động đồng bộ các nhánh thay đổi trong hàng đợi Offline lên Cloud!', '✅');
+            }
+            return anyFlushed;
+        }
+
+        function stripPhotosFromProfile(rawProfile) {
+            if (!rawProfile || typeof rawProfile !== 'object') return rawProfile;
+            const clone = { ...rawProfile };
+            delete clone.beforeAfterPhotoData;
+            if (clone.sections && typeof clone.sections === 'object') {
+                const cleanSections = { ...clone.sections };
+                if (cleanSections.weightLogs && typeof cleanSections.weightLogs === 'object') {
+                    const cleanWl = { ...cleanSections.weightLogs };
+                    delete cleanWl.beforeAfterPhotoData;
+                    cleanSections.weightLogs = cleanWl;
+                }
+                clone.sections = cleanSections;
+            }
+            return clone;
+        }
+
+        function stripPhotosFromProfilesMap(profilesObj) {
+            const clean = {};
+            if (profilesObj && typeof profilesObj === 'object') {
+                Object.keys(profilesObj).forEach(k => {
+                    clean[k] = stripPhotosFromProfile(profilesObj[k]);
+                });
+            }
+            return clean;
+        }
+
+        function getSafePhotoClientKey(clientName) {
+            const raw = String(clientName || document.getElementById('clientName')?.value || localStorage.getItem('macro_active_profile_v11') || 'default').trim().toLowerCase();
+            const safe = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'default';
+            return `macro_photos_v12_${safe}`;
+        }
+
+        function estimateBase64SizeKB(dataUrl) {
+            if (!dataUrl || typeof dataUrl !== 'string') return 0;
+            return Math.max(1, Math.round((dataUrl.length * 3) / 4096));
+        }
+
+        async function saveClientPhotosToIdb(clientName, photoState) {
+            const key = getSafePhotoClientKey(clientName);
+            const before = photoState?.before || null;
+            const after = photoState?.after || null;
+            const record = {
+                before,
+                after,
+                beforeSizeKB: before ? estimateBase64SizeKB(before) : 0,
+                afterSizeKB: after ? estimateBase64SizeKB(after) : 0,
+                updatedAt: Date.now()
+            };
+            if (typeof beforeAfterPhotoData !== 'undefined') {
+                beforeAfterPhotoData = { ...record };
+            }
+            if (typeof idbSetItem === 'function') {
+                await idbSetItem(key, record);
+            }
+            return record;
+        }
+
+        async function loadClientPhotosFromIdb(clientName) {
+            const key = getSafePhotoClientKey(clientName);
+            let record = null;
+            if (typeof idbGetItem === 'function') {
+                record = await idbGetItem(key);
+                // Di trú mềm từ khóa cũ (v11) nếu khóa riêng theo học viên chưa tồn tại và đang có ảnh cũ
+                if (!record && clientName) {
+                    const legacy = await idbGetItem('macro_before_after_photos_v11');
+                    if (legacy && typeof legacy === 'object' && (legacy.before || legacy.after)) {
+                        record = {
+                            before: legacy.before || null,
+                            after: legacy.after || null,
+                            beforeSizeKB: legacy.before ? estimateBase64SizeKB(legacy.before) : 0,
+                            afterSizeKB: legacy.after ? estimateBase64SizeKB(legacy.after) : 0,
+                            updatedAt: Date.now()
+                        };
+                    }
+                }
+            }
+            if (typeof beforeAfterPhotoData !== 'undefined') {
+                beforeAfterPhotoData = (record && typeof record === 'object')
+                    ? {
+                        before: record.before || null,
+                        after: record.after || null,
+                        beforeSizeKB: record.before ? (record.beforeSizeKB || estimateBase64SizeKB(record.before)) : 0,
+                        afterSizeKB: record.after ? (record.afterSizeKB || estimateBase64SizeKB(record.after)) : 0,
+                        updatedAt: record.updatedAt || null
+                    }
+                    : { before: null, after: null, beforeSizeKB: 0, afterSizeKB: 0, updatedAt: null };
+            }
+            if (typeof renderBeforeAfterPhotoPreviews === 'function') {
+                renderBeforeAfterPhotoPreviews();
+            }
+            return beforeAfterPhotoData;
+        }
+
+        function saveProfilesSafe(profilesObj) {
+            // Luôn loại bỏ hoàn toàn Base64 ảnh khỏi bộ nhớ hồ sơ, IndexedDB macro_profiles_v11 và localStorage
+            const cleanProfiles = stripPhotosFromProfilesMap(profilesObj || {});
+            _inMemoryProfilesCache = cleanProfiles;
+            idbSetItem('macro_profiles_v11', cleanProfiles);
+            try {
+                localStorage.setItem('macro_profiles_v11', JSON.stringify(cleanProfiles));
+            } catch (quotaErr) {
+                console.warn('localStorage quota warning while saving profiles:', quotaErr);
+            }
+        }
+
+        async function hydrateFromIndexedDBOnStartup() {
+            try {
+                const idbProfiles = await idbGetItem('macro_profiles_v11');
+                if (idbProfiles && typeof idbProfiles === 'object' && Object.keys(idbProfiles).length > 0) {
+                    const lsRaw = localStorage.getItem('macro_profiles_v11');
+                    const lsProfiles = lsRaw ? JSON.parse(lsRaw) : {};
+                    const combined = {};
+                    Object.keys(lsProfiles).forEach(k => {
+                        combined[k] = normalizeProfileSchema(lsProfiles[k], k);
+                    });
+                    Object.keys(idbProfiles).forEach(k => {
+                        combined[k] = normalizeProfileSchema(mergeProfileBySectionTimestamps(combined[k], idbProfiles[k]), k);
+                    });
+                    _inMemoryProfilesCache = stripPhotosFromProfilesMap(combined);
+                } else {
+                    const lsRaw = localStorage.getItem('macro_profiles_v11');
+                    const parsed = lsRaw ? JSON.parse(lsRaw) : {};
+                    const normalized = {};
+                    Object.keys(parsed).forEach(k => {
+                        normalized[k] = normalizeProfileSchema(parsed[k], k);
+                    });
+                    _inMemoryProfilesCache = stripPhotosFromProfilesMap(normalized);
+                    if (Object.keys(_inMemoryProfilesCache).length > 0) {
+                        await idbSetItem('macro_profiles_v11', _inMemoryProfilesCache);
+                    }
+                }
+                const idbQueue = await idbGetItem(IDB_PENDING_QUEUE_KEY);
+                if (idbQueue && typeof idbQueue === 'object') {
+                    pendingSectionChangesQueue = idbQueue;
+                    pendingOfflineCloudSync = Object.keys(pendingSectionChangesQueue).length > 0;
+                }
+                // Tự động nạp đúng cặp ảnh của học viên đang chọn từ IndexedDB (macro_photos_v12_${safeClientKey})
+                const activeName = document.getElementById('clientName')?.value?.trim()
+                    || localStorage.getItem('macro_active_profile_v11')
+                    || localStorage.getItem('macro_last_active_profile_v11')
+                    || '';
+                await loadClientPhotosFromIdb(activeName);
+            } catch (e) {}
+        }
+
+        function getFirebaseBaseRootUrl(rawUrl) {
+            if (!rawUrl) return '';
+            let clean = rawUrl.trim().replace(/\/+$/, '');
+            if (clean.endsWith('.json')) {
+                clean = clean.replace(/\/[^\/]+\.json$/i, '');
+            }
+            return clean;
+        }
+
+        function formatCloudFetchUrl(rawUrl) {
+            if (!rawUrl) return '';
+            let clean = rawUrl.trim().replace(/\/+$/, '');
+            if (clean.includes('firebaseio.com') || clean.includes('firebasedatabase.app')) {
+                if (!clean.endsWith('.json')) clean += '/macro_pro_v11.json';
+            }
+            return appendFirebaseAuthParam(clean);
+        }
+
+        function formatCloudProfileBranchUrl(rawUrl, clientName, sectionName = '') {
+            if (!rawUrl || !clientName) return '';
+            const clean = getFirebaseBaseRootUrl(rawUrl);
+            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
+            return appendFirebaseAuthParam(`${clean}/macro_pro_v11/profiles/${encodeURIComponent(clientName)}${secSuffix}.json`);
+        }
+
+        function formatCloudUserUidBranchUrl(rawUrl, uid, sectionName = '') {
+            if (!rawUrl || !uid) return '';
+            const clean = getFirebaseBaseRootUrl(rawUrl);
+            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
+            return appendFirebaseAuthParam(`${clean}/users/${encodeURIComponent(uid)}${secSuffix}.json`);
+        }
+
+        function resolveUidForClientProfile(clientName) {
+            if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.uid) {
+                return currentUser.uid;
+            }
+            const matchedAcc = Array.isArray(userAccounts)
+                ? userAccounts.find(a => (a.assignedProfile && a.assignedProfile === clientName) || a.displayName === clientName || a.username === clientName)
+                : null;
+            if (matchedAcc && matchedAcc.uid) return matchedAcc.uid;
+            const prof = getProfiles()[clientName];
+            if (prof && prof.uid) return prof.uid;
+            return '';
+        }
+
+        function updateCloudStatusBadges(statusText) {
+            const loginBadge = document.getElementById('loginCloudStatusBadge');
+            const headerBadge = document.getElementById('headerCloudStatus');
+            if (!cloudEndpointUrl) {
+                if (loginBadge) {
+                    loginBadge.className = 'bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full';
+                    loginBadge.innerText = '⚡ Local + IndexedDB';
+                }
+                if (headerBadge) {
+                    headerBadge.className = 'text-[11px] bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md font-semibold';
+                    headerBadge.innerText = '☁️ Chưa gắn Cloud';
+                }
+            } else {
+                const msg = statusText || '☁️ Đã kết nối Cloud';
+                if (loginBadge) {
+                    loginBadge.className = 'bg-sky-100 text-sky-700 text-[11px] font-bold px-2.5 py-1 rounded-full';
+                    loginBadge.innerText = msg;
+                }
+                if (headerBadge) {
+                    headerBadge.className = 'text-[11px] bg-sky-100 text-sky-800 border border-sky-300 px-2.5 py-1 rounded-md font-bold';
+                    headerBadge.innerText = msg;
+                }
+            }
+        }
+
+        async function saveCloudEndpointConfig() {
+            assertPermission('saveCloudEndpointConfig');
+            try {
+                cloudEndpointUrl = document.getElementById('cloudEndpointInput').value.trim();
+                firebaseWebApiKey = (document.getElementById('firebaseApiKeyInput')?.value || '').trim();
+                localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+                localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
+                const loginCloudEl = document.getElementById('loginCloudUrlInput');
+                if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
+                updateCloudStatusBadges();
+                updateFirebaseAuthModeUI();
+                if (cloudEndpointUrl) {
+                    await pushAllDataToCloud(true);
+                } else {
+                    showToastNotification('Đã xóa kết nối Cloud và chuyển về chế độ lưu cục bộ (IndexedDB + Local).', '⚡');
+                }
+            } catch (err) {
+                console.error('Lỗi khi lưu cấu hình Cloud:', err);
+                showToastNotification('Có lỗi khi lưu kết nối Cloud!', '⚠️');
+            }
+        }
+
+        async function saveAndPullCloudFromLogin() {
+            const val = document.getElementById('loginCloudUrlInput').value.trim();
+            if (!val) return showToastNotification('Vui lòng dán đường dẫn Firebase hoặc Google Script!', '⚠️');
+            cloudEndpointUrl = val;
+            localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+            document.getElementById('cloudEndpointInput').value = cloudEndpointUrl;
+            await pullAllDataFromCloud(true);
+        }
+
+        async function pushAllDataToCloud(showAlert = false, options = {}) {
+            if (!cloudEndpointUrl) {
+                if (showAlert) showToastNotification('Vui lòng nhập đường dẫn Firebase hoặc Google Apps Script ở mục Cài đặt Cloud trước!', '⚠️');
+                return false;
+            }
+
+            await ensureValidFirebaseIdToken();
+
+            const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
+            const isFirebase = targetUrl.includes('firebaseio.com') || targetUrl.includes('firebasedatabase.app');
+            const isMemberRole = currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member');
+            const clientName = (options.clientName || document.getElementById('clientName')?.value || '').trim();
+            const targetUid = options.targetUid || resolveUidForClientProfile(clientName);
+
+            try {
+                updateCloudStatusBadges('⏳ Đang đồng bộ...');
+                if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
+
+                // TÁCH NHÁNH ĐỘC LẬP & SECTION-LEVEL MERGE CHO HỌC VIÊN HOẶC HỒ SƠ ĐƠN LẺ
+                if (isFirebase && (isMemberRole || options.onlyCurrentProfile) && clientName) {
+                    const profiles = getProfiles();
+                    const prevProf = profiles[clientName] || null;
+                    const screenState = (document.getElementById('clientName')?.value.trim() === clientName && typeof collectCurrentScreenState === 'function')
+                        ? collectCurrentScreenState()
+                        : (prevProf || {});
+                    const changedSecs = Array.isArray(options.changedSections) && options.changedSections.length > 0
+                        ? options.changedSections
+                        : detectChangedSectionsBetween(prevProf, screenState);
+
+                    let localProfile = stampChangedProfileSections(prevProf, {
+                        ...(prevProf || {}),
+                        ...screenState,
+                        clientName,
+                        uid: targetUid || prevProf?.uid || ''
+                    }, changedSecs);
+
+                    // 1. Tải bản trên Cloud về trước (nếu có) để so sánh timestamp từng nhánh, chỉ ghi đè nhánh mới hơn
+                    const primaryGetUrl = (firebaseWebApiKey && getActiveFirebaseIdToken() && targetUid)
+                        ? formatCloudUserUidBranchUrl(cloudEndpointUrl, targetUid)
+                        : formatCloudProfileBranchUrl(cloudEndpointUrl, clientName);
+
+                    try {
+                        const checkRes = await fetch(primaryGetUrl);
+                        if (checkRes.ok) {
+                            const remoteProf = await checkRes.json();
+                            if (remoteProf && typeof remoteProf === 'object') {
+                                localProfile = mergeProfileBySectionTimestamps(localProfile, remoteProf);
+                            }
+                        }
+                    } catch (e) {}
+
+                    profiles[clientName] = localProfile;
+                    saveProfilesSafe(profiles);
+
+                    // 2. Chỉ PATCH những nhánh có timestamp local >= cloud (loại bỏ tuyệt đối Base64 ảnh)
+                    const cleanLocalProf = stripPhotosFromProfile(localProfile);
+                    const sectionPatchPayload = {
+                        clientName,
+                        uid: cleanLocalProf.uid || targetUid || '',
+                        updatedAt: cleanLocalProf.updatedAt
+                    };
+                    changedSecs.forEach(sec => {
+                        const tsField = SECTION_TS_FIELD[sec];
+                        sectionPatchPayload[tsField] = cleanLocalProf[tsField];
+                        PROFILE_SECTION_KEYS[sec].forEach(k => {
+                            if (k !== 'beforeAfterPhotoData' && cleanLocalProf[k] !== undefined) {
+                                sectionPatchPayload[k] = cleanLocalProf[k];
+                            }
+                        });
+                    });
+                    sectionPatchPayload.sections = {
+                        ...(cleanLocalProf.sections || {}),
+                        ...changedSecs.reduce((acc, sec) => {
+                            acc[sec] = extractProfileSectionPayload(cleanLocalProf, sec);
+                            return acc;
+                        }, {})
+                    };
+                    const cleanSectionPatch = stripPhotosFromProfile(sectionPatchPayload);
+
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+                    const res = await fetch(primaryGetUrl, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json;charset=utf-8' },
+                        body: JSON.stringify(cleanSectionPatch),
+                        signal: controller.signal
+                    });
+
+                    clearTimeout(timeoutId);
+                    if (res.status === 401 && !options._retriedAfterAuthRefresh) {
+                        const refreshedToken = await ensureValidFirebaseIdToken(true);
+                        if (refreshedToken) {
+                            return await pushAllDataToCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
+                        }
+                    }
+                    if (!res.ok) throw new Error(`HTTP ${res.status} (${res.statusText || 'Lỗi Firebase'})`);
+
+                    // Nếu đồng thời có nhánh /macro_pro_v11/profiles/{clientName} và Admin/User có quyền, đồng bộ song song
+                    if (targetUid && primaryGetUrl.includes('/users/')) {
+                        try {
+                            await fetch(formatCloudProfileBranchUrl(cloudEndpointUrl, clientName), {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json;charset=utf-8' },
+                                body: JSON.stringify(cleanSectionPatch)
+                            });
+                        } catch (e2) {}
+                    }
+
+                    await clearOfflineSectionChange(clientName, changedSecs);
+                    updateCloudStatusBadges(`✅ Đã đồng bộ (${changedSecs.join(', ')})`);
+                    if (showAlert) showToastNotification(`☁️ Đã đồng bộ nhánh [${changedSecs.join(', ')}] của "${clientName}" lên Cloud!`, '☁️');
+                    return true;
+                }
+
+                // KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG: Đẩy dữ liệu chuẩn từ máy lên Cloud (Không hồi sinh hồ sơ đã xóa)
+                const localProfiles = stripPhotosFromProfilesMap(getProfiles());
+                if (options.mergeRemote) {
+                    try {
+                        const remoteRes = await fetch(targetUrl);
+                        if (remoteRes.ok) {
+                            const remoteData = await remoteRes.json();
+                            if (remoteData && remoteData.profiles && typeof remoteData.profiles === 'object') {
+                                Object.keys(remoteData.profiles).forEach(pName => {
+                                    if (localProfiles[pName]) {
+                                        localProfiles[pName] = stripPhotosFromProfile(mergeProfileBySectionTimestamps(localProfiles[pName], remoteData.profiles[pName]));
+                                    }
+                                });
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                Object.keys(localProfiles).forEach(pName => {
+                    localProfiles[pName] = stripPhotosFromProfile(stampChangedProfileSections(localProfiles[pName], localProfiles[pName]));
+                });
+                saveProfilesSafe(localProfiles);
+
+                const safeAccountsForCloud = sanitizeUserAccountsForCloud(userAccounts);
+                const payload = {
+                    updatedAt: new Date().toISOString(),
+                    profiles: stripPhotosFromProfilesMap(localProfiles),
+                    customPrices: customPrices,
+                    customFoodBank: typeof customFoodBank !== 'undefined' ? customFoodBank : {},
+                    userAccounts: safeAccountsForCloud,
+                    memberPermissions: memberPermissions
+                };
+
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 12000);
+                const res = await fetch(targetUrl, {
+                    method: isFirebase ? ((options.usePut || options.isCleanReplace) ? 'PUT' : 'PATCH') : 'POST',
+                    headers: { 'Content-Type': isFirebase ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload),
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                if (res.status === 401 && !options._retriedAfterAuthRefresh) {
+                    const refreshedToken = await ensureValidFirebaseIdToken(true);
+                    if (refreshedToken) {
+                        return await pushAllDataToCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
+                    }
+                }
+                if (!res.ok) throw new Error(`HTTP ${res.status} (${res.statusText || 'Lỗi Firebase'})`);
+
+                // Đồng bộ từng hồ sơ có gắn uid sang nhánh chuẩn /users/{uid} theo lô song song (batch tối đa 5 request cùng lúc bằng Promise.allSettled)
+                if (isFirebase && Array.isArray(userAccounts)) {
+                    const syncTasks = [];
+                    for (const acc of userAccounts) {
+                        const profName = acc.assignedProfile || acc.displayName;
+                        if (acc.uid && profName && localProfiles[profName]) {
+                            syncTasks.push(async () => {
+                                try {
+                                    const userUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, acc.uid);
+                                    const userBranchPayload = JSON.stringify({ ...stripPhotosFromProfile(localProfiles[profName]), uid: acc.uid, clientName: profName });
+                                    await fetch(userUrl, {
+                                        method: 'PATCH',
+                                        headers: { 'Content-Type': 'application/json;charset=utf-8' },
+                                        body: userBranchPayload
+                                    });
+                                } catch (e3) {
+                                    console.warn(`Lỗi đồng bộ nhánh /users/${acc.uid}:`, e3);
+                                }
+                            });
+                        }
+                    }
+
+                    const BATCH_SIZE = 5;
+                    for (let i = 0; i < syncTasks.length; i += BATCH_SIZE) {
+                        const batch = syncTasks.slice(i, i + BATCH_SIZE).map(fn => fn());
+                        await Promise.allSettled(batch);
+                    }
+                }
+
+                await clearOfflineSectionChange(null);
+                updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
+                if (showAlert) showToastNotification('Đã đẩy thành công Hồ sơ Học viên (Section-Merge) & Phân quyền lên Cloud (Đã ẩn mật khẩu)!', '☁️');
+                return true;
+            } catch (err) {
+                console.error('Push cloud error:', err);
+                const fallbackName = clientName || document.getElementById('clientName')?.value?.trim() || 'Học viên';
+                await enqueueOfflineSectionChange(fallbackName, options.changedSections, targetUid);
+                updateCloudStatusBadges('⚠️ Hàng đợi Offline: ' + (err.message || 'Mất kết nối'));
+                if (showAlert) {
+                    const detail = err.name === 'AbortError' ? 'Hết thời gian chờ kết nối (Timeout 12s)' : (err.message || 'Lỗi mạng');
+                    showToastNotification(`Chưa thể đẩy lên Cloud (${detail})! Đã lưu vào hàng đợi Offline IndexedDB để tự đồng bộ khi có mạng.`, '⏳');
+                }
+                return false;
+            } finally {
+                if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(false);
+            }
+        }
+
+        async function pullAllDataFromCloud(showAlert = false, options = {}) {
+            if (!cloudEndpointUrl) {
+                if (showAlert) showToastNotification('Chưa có đường dẫn kết nối Cloud!', '⚠️');
+                return false;
+            }
+            await ensureValidFirebaseIdToken();
+
+            const isMemberRole = currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member');
+            const activeUid = currentUser?.uid || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '';
+
+            try {
+                updateCloudStatusBadges('⏳ Đang tải Cloud...');
+                if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
+
+                // Nếu Học viên đã đăng nhập bằng Firebase Auth (/users/{uid}), ưu tiên kéo nhánh /users/{uid} của chính học viên đó
+                if (isMemberRole && activeUid && firebaseWebApiKey && getActiveFirebaseIdToken()) {
+                    const userBranchUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, activeUid);
+                    const uRes = await fetch(userBranchUrl);
+                    if (uRes.status === 401 && !options._retriedAfterAuthRefresh) {
+                        const refreshedToken = await ensureValidFirebaseIdToken(true);
+                        if (refreshedToken) {
+                            return await pullAllDataFromCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
+                        }
+                    }
+                    if (uRes.ok) {
+                        const uData = await uRes.json();
+                        if (uData && typeof uData === 'object') {
+                            const pName = uData.clientName || currentUser.assignedProfile || currentUser.displayName || currentUser.username;
+                            const localProfiles = getProfiles();
+                            localProfiles[pName] = normalizeProfileSchema(mergeProfileBySectionTimestamps(localProfiles[pName], normalizeProfileSchema(uData, pName)), pName);
+                            saveProfilesSafe(localProfiles);
+                            updateProfileDropdown();
+                            updateCloudStatusBadges('✅ Đã đồng bộ /users/' + activeUid.slice(0, 6));
+                            if (showAlert) showToastNotification(`Đã đồng bộ nhánh hồ sơ bảo mật /users/${activeUid.slice(0, 6)}...!`, '✅');
+                            return true;
+                        }
+                    }
+                }
+
+                const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
+                const res = await fetch(targetUrl);
+                if (res.status === 401 && !options._retriedAfterAuthRefresh) {
+                    const refreshedToken = await ensureValidFirebaseIdToken(true);
+                    if (refreshedToken) {
+                        return await pullAllDataFromCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
+                    }
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                if (data && typeof data === 'object') {
+                    let localProfiles = getProfiles();
+                    if (data.profiles && typeof data.profiles === 'object') {
+                        if (options && options.isCleanReplace) {
+                            const replaced = {};
+                            Object.keys(data.profiles).forEach(pName => {
+                                replaced[pName] = normalizeProfileSchema(data.profiles[pName], pName);
+                            });
+                            localProfiles = replaced;
+                        } else {
+                            Object.keys(data.profiles).forEach(pName => {
+                                localProfiles[pName] = normalizeProfileSchema(
+                                    mergeProfileBySectionTimestamps(localProfiles[pName], normalizeProfileSchema(data.profiles[pName], pName)),
+                                    pName
+                                );
+                            });
+                        }
+                        saveProfilesSafe(localProfiles);
+                        const curActive = document.getElementById('clientName')?.value.trim();
+                        if (curActive && localProfiles[curActive] && typeof applyStateToScreen === 'function') {
+                            applyStateToScreen(localProfiles[curActive]);
+                            if (typeof calculateAll === 'function') calculateAll();
+                        }
+                    }
+                    // Nếu Admin có quyền đọc nhánh /users, hợp nhất thêm dữ liệu mới nhất từ /users/{uid}
+                    if (!isMemberRole && firebaseWebApiKey && getActiveFirebaseIdToken()) {
+                        try {
+                            const usersRootUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/users.json`);
+                            const uAllRes = await fetch(usersRootUrl);
+                            if (uAllRes.ok) {
+                                const uAllData = await uAllRes.json();
+                                if (uAllData && typeof uAllData === 'object') {
+                                    Object.values(uAllData).forEach(uProf => {
+                                        if (uProf && typeof uProf === 'object' && uProf.clientName) {
+                                            localProfiles[uProf.clientName] = normalizeProfileSchema(
+                                                mergeProfileBySectionTimestamps(localProfiles[uProf.clientName], normalizeProfileSchema(uProf, uProf.clientName)),
+                                                uProf.clientName
+                                            );
+                                        }
+                                    });
+                                    saveProfilesSafe(localProfiles);
+                                }
+                            }
+                        } catch (eUsers) {}
+                    }
+                    if (data.customFoodBank && typeof mergeCustomFoodsFromCloud === 'function') {
+                        mergeCustomFoodsFromCloud(data.customFoodBank);
+                    }
+                    if (data.customPrices) {
+                        customPrices = { ...customPrices, ...data.customPrices };
+                        localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
+                        renderPriceInputs();
+                    }
+                    if (Array.isArray(data.userAccounts)) {
+                        // Bảo toàn mật khẩu local và KHÔNG làm mất các tài khoản tạo offline trên máy
+                        const existingByKey = {};
+                        userAccounts.forEach(a => { existingByKey[(a.username || '').toLowerCase()] = a; });
+                        const cloudAccounts = data.userAccounts.map(cloudAcc => {
+                            const localMatch = existingByKey[(cloudAcc.username || '').toLowerCase()];
+                            return {
+                                ...localMatch,
+                                ...cloudAcc,
+                                password: cloudAcc.password || localMatch?.password || ''
+                            };
+                        });
+                        const cloudUsernames = new Set(data.userAccounts.map(a => (a.username || '').toLowerCase()));
+                        const localOnlyAccounts = userAccounts.filter(a => !cloudUsernames.has((a.username || '').toLowerCase()));
+                        userAccounts = [...cloudAccounts, ...localOnlyAccounts];
+                        initAuthAndPermissions();
+                    }
+                    if (data.memberPermissions) {
+                        memberPermissions = { ...memberPermissions, ...data.memberPermissions };
+                        localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
+                    }
+                    updateProfileDropdown();
+                    renderAccountsTableUI();
+                    renderPermissionsSettingsUI();
+                    restoreActiveProfileAndWorkoutPlan();
+                    updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
+                    if (showAlert) showToastNotification('Đã tải & hợp nhất dữ liệu theo từng nhánh (Section-Merge) từ Đám mây!', '✅');
+                    return true;
+                }
+            } catch (err) {
+                updateCloudStatusBadges('⚠️ Lỗi tải Cloud');
+                if (showAlert) showToastNotification('Không thể tải dữ liệu từ Cloud. Vui lòng kiểm tra kết nối mạng!', '❌');
+            } finally {
+                if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(false);
+            }
+            return false;
+        }
+
+        async function syncWithCloudNow() {
+            try {
+                if (!cloudEndpointUrl) {
+                    if (currentUser && currentUser.actualRole === 'admin') {
+                        switchMainTab('settings');
+                        document.getElementById('cloudEndpointInput').focus();
+                    } else {
+                        showToastNotification('Huấn luyện viên chưa thiết lập đường dẫn đồng bộ Cloud!', '⚠️');
+                    }
+                    return;
+                }
+                const currentName = document.getElementById('clientName').value.trim();
+                let changedSections = ['nutrition', 'workout', 'weightLogs', 'package'];
+                if (currentName) {
+                    const profiles = getProfiles();
+                    const prevProf = profiles[currentName] || null;
+                    const nextState = collectCurrentScreenState();
+                    changedSections = detectChangedSectionsBetween(prevProf, nextState);
+                    profiles[currentName] = stampChangedProfileSections(prevProf, nextState, changedSections);
+                    saveProfilesSafe(profiles);
+                }
+                const isMemberRole = currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member');
+                await pushAllDataToCloud(true, {
+                    onlyCurrentProfile: isMemberRole,
+                    clientName: currentName,
+                    changedSections
+                });
+            } catch (err) {
+                console.error('Lỗi trong syncWithCloudNow:', err);
+                showToastNotification('Có lỗi khi đồng bộ Cloud!', '⚠️');
+            }
+        }
+
+        // TỰ ĐỘNG ĐẨY HÀNG ĐỢI OFFLINE SYNC QUEUE NGAY KHI THIẾT BỊ CÓ MẠNG TRỞ LẠI ('online')
+        window.addEventListener('online', async () => {
+            if (cloudEndpointUrl) {
+                const flushed = await flushOfflinePendingQueue();
+                if (!flushed) {
+                    syncWithCloudNow();
+                }
+            }
+        });
+
+        function copyTextSafe(text, successMsg) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    showToastNotification(successMsg, '📋');
+                }).catch(() => fallbackCopyText(text, successMsg));
+            } else {
+                fallbackCopyText(text, successMsg);
+            }
+        }
+
+        function fallbackCopyText(text, successMsg) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToastNotification(successMsg, '📋');
+        }
+
+        function copyStudentInviteLink() {
+            if (!cloudEndpointUrl) return showToastNotification('Hãy nhập và lưu đường dẫn Cloud Endpoint trước khi tạo Link gửi học viên!', '⚠️');
+            const baseUrl = window.location.href.split('?')[0];
+            // Bảo mật: Không đính kèm API Key lên đường dẫn chia sẻ cho học viên
+            const fullInviteUrl = `${baseUrl}?cloud=${encodeURIComponent(cloudEndpointUrl)}`;
+            copyTextSafe(fullInviteUrl, 'Đã sao chép đường link Web kèm cấu hình Cloud (Đã bảo mật và loại bỏ API Key)!');
+        }
+
+        // =========================================================================
+        // 3. XÁC THỰC ĐĂNG NHẬP (FIREBASE AUTH REST API + FALLBACK LOCAL MODE)
+        // =========================================================================
+        
+        // =========================================================================
+        // KIỂM TRA PHÂN QUYỀN THỰC THI (ASSERT PERMISSION) & BẢO MẬT TÀI KHOẢN
+        // =========================================================================
+        function assertPermission(permissionKey) {
+            const activeUser = currentUser || (typeof window !== 'undefined' ? window.currentUser : null);
+            if (!activeUser) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('Yêu cầu đăng nhập để thực hiện thao tác này!', '🔒');
+                }
+                throw new Error('Unauthorized: No active user session');
+            }
+
+            // Chống gian lận qua DevTools: Kiểm tra vai trò thực tế (actualRole)
+            const isTrueAdmin = (activeUser.actualRole === 'admin');
+
+            const adminOnlyActions = [
+                'admin',
+                'saveProfile',
+                'deleteProfile',
+                'createNewUserAccount',
+                'deleteUserAccount',
+                'saveCloudEndpointConfig',
+                'clearStudentAuditLogs',
+                'exportFullBackupJSON',
+                'importFullBackupJSON',
+                'manage_accounts',
+                'manage_profiles',
+                'manage_cloud'
+            ];
+
+            if (adminOnlyActions.includes(permissionKey)) {
+                if (!isTrueAdmin) {
+                    if (typeof showToastNotification === 'function') {
+                        showToastNotification('⛔ Quyền bị từ chối: Thao tác này chỉ dành riêng cho Huấn luyện viên (Admin)!', '⛔');
+                    }
+                    throw new Error(`Forbidden: Action "${permissionKey}" requires administrator privileges`);
+                }
+                return true;
+            }
+
+            // Kiểm tra các cờ phân quyền tùy chỉnh của học viên
+            if (typeof memberPermissions === 'object' && memberPermissions[permissionKey] !== undefined) {
+                if (isTrueAdmin) return true;
+                if (!memberPermissions[permissionKey]) {
+                    if (typeof showToastNotification === 'function') {
+                        showToastNotification(`⛔ Tính năng này đã bị Huấn luyện viên khóa cho tài khoản học viên!`, '🔒');
+                    }
+                    throw new Error(`Forbidden: Permission "${permissionKey}" is disabled for members`);
+                }
+                return true;
+            }
+
+            if (!isTrueAdmin) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('⛔ Bạn không có quyền thực hiện thao tác này!', '⛔');
+                }
+                throw new Error(`Forbidden: Unauthorized operation "${permissionKey}"`);
+            }
+
+            return true;
+        }
+
+        function saveUserAccountsSafe(accs = null) {
+            if (Array.isArray(accs)) userAccounts = accs;
+            const isFbAuthEnabled = !!(firebaseWebApiKey && firebaseWebApiKey.trim());
+            if (isFbAuthEnabled) {
+                // Không lưu mật khẩu dạng plain-text vào localStorage trong danh sách userAccounts khi đã bật chế độ xác thực Firebase Auth
+                const sanitized = userAccounts.map(acc => {
+                    const copy = { ...acc };
+                    delete copy.password;
+                    copy.authProtected = true;
+                    return copy;
+                });
+                localStorage.setItem('macro_accounts_v11', JSON.stringify(sanitized));
+            } else {
+                localStorage.setItem('macro_accounts_v11', JSON.stringify(userAccounts));
+            }
+        }
+
+
+        let lastDiscrepancyReport = null;
+
+        function analyzeCloudVsLocalDiff(localProfiles, cloudProfiles, localAccounts, cloudAccounts, cloudData) {
+            const localNames = Object.keys(localProfiles || {});
+            const cloudNames = Object.keys(cloudProfiles || {});
+            const allNames = Array.from(new Set([...localNames, ...cloudNames]));
+
+            const profileDiffs = [];
+            let modifiedCount = 0;
+            let onlyLocalCount = 0;
+            let onlyCloudCount = 0;
+
+            allNames.forEach(name => {
+                const localProf = localProfiles[name];
+                const cloudProf = cloudProfiles[name];
+
+                if (localProf && !cloudProf) {
+                    onlyLocalCount++;
+                    profileDiffs.push({
+                        name,
+                        type: 'only_local',
+                        label: 'Chỉ có trên Máy',
+                        labelEn: 'Local Only (Not on Cloud)',
+                        severity: 'amber',
+                        localInfo: `Mới cập nhật: ${localProf.updatedAt ? new Date(localProf.updatedAt).toLocaleString('vi-VN') : 'Gần đây'}`,
+                        cloudInfo: 'Chưa có trên Cloud',
+                        diffDetail: 'Hồ sơ mới tạo hoặc chỉ lưu cục bộ'
+                    });
+                } else if (!localProf && cloudProf) {
+                    onlyCloudCount++;
+                    profileDiffs.push({
+                        name,
+                        type: 'only_cloud',
+                        label: 'Chỉ có trên Cloud',
+                        labelEn: 'Cloud Only (Not on Device)',
+                        severity: 'sky',
+                        localInfo: 'Chưa nạp vào máy',
+                        cloudInfo: `Cập nhật: ${cloudProf.updatedAt ? new Date(cloudProf.updatedAt).toLocaleString('vi-VN') : 'Trên Đám Mây'}`,
+                        diffDetail: 'Hồ sơ đã tạo từ thiết bị khác hoặc Cloud'
+                    });
+                } else if (localProf && cloudProf) {
+                    const lTs = localProf.updatedAt ? new Date(localProf.updatedAt).getTime() : 0;
+                    const cTs = cloudProf.updatedAt ? new Date(cloudProf.updatedAt).getTime() : 0;
+                    const timeDiffSec = Math.abs(lTs - cTs) / 1000;
+
+                    const changedSecs = detectChangedSectionsBetween(localProf, cloudProf);
+                    const isDiff = timeDiffSec > 3 || changedSecs.length > 0;
+
+                    if (isDiff) {
+                        modifiedCount++;
+                        const newerSide = (lTs > cTs) ? 'local' : (cTs > lTs ? 'cloud' : 'equal');
+                        const diffSecLabels = changedSecs.map(s => {
+                            if (s === 'nutrition') return '🥗 Dinh dưỡng';
+                            if (s === 'workout') return '🏋️ Lịch tập';
+                            if (s === 'weightLogs') return '📈 Cân nặng';
+                            if (s === 'package') return '🎟️ Gói tập';
+                            return s;
+                        }).join(', ') || 'Nội dung hồ sơ';
+
+                        profileDiffs.push({
+                            name,
+                            type: 'modified',
+                            label: (newerSide === 'local') ? 'Máy mới hơn Cloud' : (newerSide === 'cloud' ? 'Cloud mới hơn Máy' : 'Lệch nội dung'),
+                            labelEn: (newerSide === 'local') ? 'Local Newer' : (newerSide === 'cloud' ? 'Cloud Newer' : 'Content Diverged'),
+                            severity: (newerSide === 'local') ? 'emerald' : 'orange',
+                            localInfo: localProf.updatedAt ? new Date(localProf.updatedAt).toLocaleTimeString('vi-VN') + ' (' + new Date(localProf.updatedAt).toLocaleDateString('vi-VN') + ')' : '--',
+                            cloudInfo: cloudProf.updatedAt ? new Date(cloudProf.updatedAt).toLocaleTimeString('vi-VN') + ' (' + new Date(cloudProf.updatedAt).toLocaleDateString('vi-VN') + ')' : '--',
+                            diffDetail: `Khác biệt: [${diffSecLabels}] • ${newerSide === 'local' ? 'Bản trên máy có sửa đổi mới hơn' : 'Bản Cloud có sửa đổi mới hơn'}`
+                        });
+                    }
+                }
+            });
+
+            const localAccCount = (localAccounts || []).length;
+            const cloudAccCount = (cloudAccounts || []).length;
+            const accountsDiff = (localAccCount !== cloudAccCount);
+
+            const totalDiscrepancies = profileDiffs.length + (accountsDiff ? 1 : 0);
+            return {
+                hasDiscrepancy: totalDiscrepancies > 0,
+                discrepancyCount: totalDiscrepancies,
+                profileDiffs,
+                modifiedCount,
+                onlyLocalCount,
+                onlyCloudCount,
+                accountsDiff,
+                localAccCount,
+                cloudAccCount,
+                localProfilesCount: localNames.length,
+                cloudProfilesCount: cloudNames.length,
+                cloudUpdatedAt: cloudData.updatedAt || '',
+                localUpdatedAt: new Date().toISOString()
+            };
+        }
+
+        async function checkCloudVsLocalDiscrepancy(onStartup = false, showAlertIfSynced = true) {
+            if (!cloudEndpointUrl) return null;
+            try {
+                updateCloudStatusBadges('⏳ Kiểm tra sai lệch...');
+                const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 8000);
+                const res = await fetch(targetUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const cloudData = await res.json();
+                if (!cloudData || typeof cloudData !== 'object') {
+                    updateCloudStatusBadges('☁️ Cloud trống');
+                    if (showAlertIfSynced) showToastNotification('Cloud chưa có dữ liệu hệ thống!', 'ℹ️');
+                    return null;
+                }
+
+                lastDetectedCloudData = cloudData;
+                const localProfiles = getProfiles() || {};
+                const cloudProfiles = cloudData.profiles || {};
+                const localAccounts = userAccounts || [];
+                const cloudAccounts = Array.isArray(cloudData.userAccounts) ? cloudData.userAccounts : [];
+
+                const report = analyzeCloudVsLocalDiff(localProfiles, cloudProfiles, localAccounts, cloudAccounts, cloudData);
+                lastDiscrepancyReport = report;
+
+                if (report.hasDiscrepancy) {
+                    updateCloudStatusBadges(`⚠️ Sai lệch: ${report.discrepancyCount} mục`);
+                    openCloudReconciliationModal(report, cloudData);
+                    return report;
+                } else {
+                    updateCloudStatusBadges('✅ Dữ liệu Cloud & Máy đã khớp');
+                    if (showAlertIfSynced) {
+                        showToastNotification('✅ Dữ liệu trên Cloud Database và trên máy hoàn toàn đồng nhất!', '✅');
+                    }
+                    return report;
+                }
+            } catch (err) {
+                console.warn('Check cloud discrepancy failed:', err);
+                updateCloudStatusBadges('⚠️ Ngoại tuyến (IndexedDB)');
+                if (showAlertIfSynced) {
+                    showToastNotification('Không thể kết nối Cloud để kiểm tra sai lệch. Đang chạy chế độ ngoại tuyến.', '⚠️');
+                }
+                return null;
+            }
+        }
+
+        function openCloudReconciliationModal(report, cloudData) {
+            const modal = document.getElementById('cloudReconciliationModal');
+            if (!modal) return;
+
+            const rep = report || lastDiscrepancyReport;
+            const cData = cloudData || lastDetectedCloudData || {};
+            if (!rep) return;
+
+            const cloudBadge = document.getElementById('reconcileCloudCountBadge');
+            if (cloudBadge) cloudBadge.innerText = `${rep.cloudProfilesCount} học viên`;
+
+            const localBadge = document.getElementById('reconcileLocalCountBadge');
+            if (localBadge) localBadge.innerText = `${rep.localProfilesCount} học viên`;
+
+            const diffBadge = document.getElementById('reconcileDiffCountBadge');
+            if (diffBadge) diffBadge.innerText = `${rep.discrepancyCount} điểm lệch`;
+
+            const cloudUpEl = document.getElementById('reconcileCloudUpdatedAt');
+            if (cloudUpEl) cloudUpEl.innerText = rep.cloudUpdatedAt ? new Date(rep.cloudUpdatedAt).toLocaleString('vi-VN') : 'Chưa có';
+
+            const localUpEl = document.getElementById('reconcileLocalUpdatedAt');
+            if (localUpEl) localUpEl.innerText = new Date().toLocaleTimeString('vi-VN') + ' (Hiện tại)';
+
+            const cAccEl = document.getElementById('reconcileCloudAccountsCount');
+            if (cAccEl) cAccEl.innerText = rep.cloudAccCount;
+
+            const lAccEl = document.getElementById('reconcileLocalAccountsCount');
+            if (lAccEl) lAccEl.innerText = rep.localAccCount;
+
+            const urlDisp = document.getElementById('reconcileCloudUrlDisplay');
+            if (urlDisp) urlDisp.innerText = cloudEndpointUrl || 'Firebase Realtime DB';
+
+            const diffSummary = document.getElementById('reconcileDiffSummaryText');
+            if (diffSummary) {
+                const parts = [];
+                if (rep.modifiedCount > 0) parts.push(`${rep.modifiedCount} hồ sơ có nội dung/thời gian khác biệt`);
+                if (rep.onlyLocalCount > 0) parts.push(`${rep.onlyLocalCount} hồ sơ mới chỉ có trên máy`);
+                if (rep.onlyCloudCount > 0) parts.push(`${rep.onlyCloudCount} hồ sơ mới chỉ có trên Cloud`);
+                if (rep.accountsDiff) parts.push('Danh sách tài khoản đăng nhập có chênh lệch');
+                diffSummary.innerText = parts.join(' • ') || 'Phát hiện sự chênh lệch giữa hai nguồn dữ liệu.';
+            }
+
+            const tableBody = document.getElementById('reconcileTableBody');
+            const rowCountEl = document.getElementById('reconcileTableRowsCount');
+            if (tableBody) {
+                if (rep.profileDiffs.length === 0 && !rep.accountsDiff) {
+                    tableBody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">Không có mục sai lệch nào. Dữ liệu đang khớp hoàn toàn!</td></tr>`;
+                    if (rowCountEl) rowCountEl.innerText = '0 mục';
+                } else {
+                    if (rowCountEl) rowCountEl.innerText = `${rep.profileDiffs.length + (rep.accountsDiff ? 1 : 0)} mục`;
+                    const rowsHtml = rep.profileDiffs.map(d => {
+                        const tagColor = (d.severity === 'emerald') ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300' :
+                                         (d.severity === 'sky') ? 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300' :
+                                         (d.severity === 'amber') ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300' :
+                                         'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300';
+                        return `
+                            <tr class="hover:bg-orange-50/40 dark:hover:bg-slate-800/40 transition">
+                                <td class="p-2.5 font-bold text-slate-900 dark:text-white">
+                                    <div class="flex items-center gap-1.5">
+                                        <span>👤 ${escapeHtmlVi(d.name)}</span>
+                                    </div>
+                                </td>
+                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                    ${d.localInfo}
+                                </td>
+                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                    ${d.cloudInfo}
+                                </td>
+                                <td class="p-2.5">
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${tagColor}">
+                                        ${d.label}
+                                    </span>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">${d.diffDetail}</div>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+
+                    let accRowHtml = '';
+                    if (rep.accountsDiff) {
+                        accRowHtml = `
+                            <tr class="hover:bg-orange-50/40 dark:hover:bg-slate-800/40 transition">
+                                <td class="p-2.5 font-bold text-slate-900 dark:text-white">
+                                    <div class="flex items-center gap-1.5">
+                                        <span>👥 Tài khoản Đăng nhập</span>
+                                    </div>
+                                </td>
+                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                    ${rep.localAccCount} tài khoản trên máy
+                                </td>
+                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                    ${rep.cloudAccCount} tài khoản trên Cloud
+                                </td>
+                                <td class="p-2.5">
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300">
+                                        Lệch số lượng tài khoản
+                                    </span>
+                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Khuyên dùng Hợp nhất thông minh để giữ tài khoản trên cả 2 bên</div>
+                                </td>
+                            </tr>
+                        `;
+                    }
+                    tableBody.innerHTML = rowsHtml + accRowHtml;
+                }
+            }
+
+            modal.classList.remove('hidden');
+            if (window.currentAppLang === 'en') {
+                translateAppDomTree(modal, 'en');
+            }
+        }
+
+        function closeCloudReconciliationModal() {
+            const modal = document.getElementById('cloudReconciliationModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        async function executeReconciliationAction(mode) {
+            closeCloudReconciliationModal();
+            try {
+                if (mode === 'cloud_wins') {
+                    showToastNotification('⏳ Đang đồng bộ toàn bộ dữ liệu từ Cloud về máy...', '☁️');
+                    await pullAllDataFromCloud(true, { isCleanReplace: true });
+                    showToastNotification('✅ Đã nạp thành công dữ liệu từ Cloud về máy!', '✅');
+                } else if (mode === 'local_wins') {
+                    showToastNotification('⏳ Đang đẩy dữ liệu từ máy lên Cloud (Ghi đè Cloud)...', '💻');
+                    await pushAllDataToCloud(true, { isCleanReplace: true, usePut: true });
+                    showToastNotification('🚀 Đã đẩy và cập nhật thành công dữ liệu trên máy lên Cloud!', '🚀');
+                } else if (mode === 'smart_merge') {
+                    showToastNotification('⏳ Đang hợp nhất thông minh dữ liệu 2 chiều...', '🔀');
+                    const localProfiles = getProfiles() || {};
+                    const cloudData = lastDetectedCloudData || {};
+                    const cloudProfiles = cloudData.profiles || {};
+
+                    const mergedProfiles = { ...cloudProfiles, ...localProfiles };
+                    Object.keys(cloudProfiles).forEach(pName => {
+                        if (localProfiles[pName]) {
+                            mergedProfiles[pName] = mergeProfileBySectionTimestamps(localProfiles[pName], cloudProfiles[pName]);
+                        } else {
+                            mergedProfiles[pName] = cloudProfiles[pName];
+                        }
+                    });
+                    Object.keys(localProfiles).forEach(pName => {
+                        if (!cloudProfiles[pName]) {
+                            mergedProfiles[pName] = localProfiles[pName];
+                        }
+                    });
+
+                    saveProfilesSafe(mergedProfiles);
+                    updateProfileDropdown();
+
+                    if (Array.isArray(cloudData.userAccounts)) {
+                        const existingMap = {};
+                        userAccounts.forEach(a => { existingMap[(a.username || '').toLowerCase()] = a; });
+                        cloudData.userAccounts.forEach(cA => {
+                            const key = (cA.username || '').toLowerCase();
+                            if (existingMap[key]) {
+                                existingMap[key] = { ...existingMap[key], ...cA, password: existingMap[key].password || cA.password || '' };
+                            } else {
+                                existingMap[key] = cA;
+                            }
+                        });
+                        userAccounts = Object.values(existingMap);
+                        initAuthAndPermissions();
+                    }
+
+                    await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                    showToastNotification('🔀 Đã hợp nhất thông minh 2 chiều và đồng bộ thành công!', '🏆');
+                }
+
+                if (typeof restoreActiveProfileAndWorkoutPlan === 'function') {
+                    restoreActiveProfileAndWorkoutPlan();
+                }
+                updateCloudStatusBadges('✅ Đã đồng bộ');
+                if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+            } catch (err) {
+                console.error('Lỗi khi thực thi đối chiếu Cloud:', err);
+                showToastNotification('⚠️ Quá trình đối chiếu Cloud gặp sự cố: ' + (err.message || 'Lỗi mạng'), '❌');
+            }
+        }
+
+

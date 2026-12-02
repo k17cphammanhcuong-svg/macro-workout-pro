@@ -1,0 +1,10928 @@
+// =========================================================================
+        // 1. KHỞI TẠO BIẾN TOÀN CỤC & TÀI KHOẢN MẶC ĐỊNH (cuong8000 / cuong8001)
+        // =========================================================================
+
+        // =========================================================================
+        // TIỆN ÍCH HIỆU NĂNG: DEBOUNCE & ĐỒNG BỘ GIAO DIỆN KHI QUAY LẠI TAB
+        // =========================================================================
+        function debounce(fn, delay = 150) {
+            let timerId = null;
+            return function(...args) {
+                if (timerId) clearTimeout(timerId);
+                timerId = setTimeout(() => {
+                    timerId = null;
+                    fn.apply(this, args);
+                }, delay);
+            };
+        }
+
+        const debouncedCalculateAll = debounce(() => {
+            if (typeof calculateAll === 'function') calculateAll();
+        }, 150);
+
+        const debouncedFilterPtRosterTable = debounce(() => {
+            if (typeof filterPtRosterTable === 'function') filterPtRosterTable();
+        }, 150);
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+                if (typeof restTimerInterval !== 'undefined' && restTimerInterval && typeof restTimerPaused !== 'undefined' && !restTimerPaused) {
+                    restTimerRemainingSeconds = Math.max(0, Math.ceil((restEndTime - Date.now()) / 1000));
+                    if (typeof updateRestTimerUI === 'function') updateRestTimerUI();
+                }
+                if (typeof focusSessionElapsedInterval !== 'undefined' && focusSessionElapsedInterval && typeof focusSessionStartTime !== 'undefined' && focusSessionStartTime) {
+                    const el = document.getElementById('focusSessionElapsedText');
+                    if (el && typeof formatTimerMMSS === 'function') {
+                        el.innerText = formatTimerMMSS(Math.floor((Date.now() - focusSessionStartTime) / 1000));
+                    }
+                }
+            }
+        });
+
+        // =========================================================================
+        // CHUẨN HÓA SCHEMA HỒ SƠ HỌC VIÊN (BẢO VỆ TƯƠNG THÍCH NGƯỢC PHIÊN BẢN CŨ)
+        // =========================================================================
+
+        let currentSelectedDay = 'mon';
+        let currentExerciseFilter = 'all';
+        let selectedInjuries = [];
+        let customPrices = {};
+        let weeklyWorkoutPlan = {};
+        let weightChartInstance = null;
+        let currentWeightLogs = [
+            { date: '2026-10-01', weight: 73.0 },
+            { date: '2026-10-10', weight: 72.5 },
+            { date: '2026-10-20', weight: 72.0 }
+        ];
+
+        let currentUser = null; 
+        let userAccounts = [];
+
+        let memberPermissions = {
+            editBodyMetrics: false,
+            editFoodSelection: true,
+            editInjuries: false,
+            editWorkoutPlan: false,
+            logDailyWeight: true,
+            editFoodPrices: false,
+            switchClientProfiles: false
+        };
+
+
+        // =========================================================================
+        // 2. ENGINE ĐỒNG BỘ ĐÁM MÂY (FIREBASE REALTIME DB / GOOGLE APPS SCRIPT)
+        // =========================================================================
+function initAuthAndPermissions() {
+            const savedAcc = localStorage.getItem('macro_accounts_v11') || localStorage.getItem('macro_accounts_v10');
+            if (savedAcc) {
+                try { userAccounts = JSON.parse(savedAcc); } catch (e) { userAccounts = []; }
+            }
+            const adminIdx = userAccounts.findIndex(a => a.username === 'cuong8000');
+            if (adminIdx === -1) {
+                userAccounts.unshift({
+                    username: 'cuong8000',
+                    password: 'cuong8001',
+                    displayName: 'Admin Mạnh Cường',
+                    role: 'admin',
+                    assignedProfile: ''
+                });
+            } else {
+                if (!userAccounts[adminIdx].password) userAccounts[adminIdx].password = 'cuong8001';
+                userAccounts[adminIdx].role = 'admin';
+            }
+            if (userAccounts.length === 1) {
+                userAccounts.push({
+                    username: 'hocvien01',
+                    password: '123456',
+                    displayName: 'Học viên Minh',
+                    role: 'member',
+                    assignedProfile: ''
+                });
+            }
+            saveUserAccountsSafe();
+
+            const savedPerms = localStorage.getItem('macro_perms_v11') || localStorage.getItem('macro_perms_v10');
+            if (savedPerms) {
+                try { memberPermissions = { ...memberPermissions, ...JSON.parse(savedPerms) }; } catch (e) {}
+            }
+
+            const savedUser = localStorage.getItem('macro_current_user_v11');
+            if (savedUser) {
+                try {
+                    currentUser = JSON.parse(savedUser);
+                    document.getElementById('loginGateOverlay')?.classList.add('hidden');
+                    document.getElementById('mainAppContainer')?.classList.remove('hidden');
+                    applyRolePermissionsUI();
+                } catch (e) {}
+            }
+        }
+
+        
+        // =========================================================================
+        // ONBOARDING INTAKE SURVEY: BỘ CÂU HỎI ĐẦU VÀO TỰ ĐỘNG CHO HỌC VIÊN
+        // =========================================================================
+        function openStudentIntakeModal() {
+            const modal = document.getElementById('studentIntakeModal');
+            if (!modal) return;
+
+            const currentName = (currentUser && currentUser.displayName) || (currentUser && currentUser.username) || document.getElementById('clientName')?.value || '';
+            const nameInput = document.getElementById('intakeClientName');
+            if (nameInput) {
+                nameInput.value = (currentName === 'cuong8000') ? '' : currentName;
+            }
+
+            if (document.getElementById('gender')) document.getElementById('intakeGender').value = document.getElementById('gender').value || 'male';
+            if (document.getElementById('age')) document.getElementById('intakeAge').value = document.getElementById('age').value || 25;
+            if (document.getElementById('height')) document.getElementById('intakeHeight').value = document.getElementById('height').value || 172;
+            if (document.getElementById('weight')) document.getElementById('intakeWeight').value = document.getElementById('weight').value || 72;
+            if (document.getElementById('targetWeight')) document.getElementById('intakeTargetWeight').value = document.getElementById('targetWeight').value || 68;
+
+            const container = document.getElementById('intakeInjuryCheckboxList');
+            if (container && Array.isArray(INJURY_CONDITIONS)) {
+                container.innerHTML = INJURY_CONDITIONS.map(cond => {
+                    const isChecked = selectedInjuries.includes(cond.id);
+                    return `
+                        <label class="flex items-start gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-900 border-red-200 dark:border-red-900/40 cursor-pointer hover:border-red-400 transition text-[11px]">
+                            <input type="checkbox" name="intakeInjuryCheck" value="${cond.id}" ${isChecked ? 'checked' : ''} class="mt-0.5 accent-red-600">
+                            <div>
+                                <div class="font-bold text-slate-800 dark:text-slate-100">${cond.name}</div>
+                                <div class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">${cond.rpeCap}</div>
+                            </div>
+                        </label>
+                    `;
+                }).join('');
+            }
+
+            if (currentUser) {
+                const badge = document.getElementById('intakeUserBadge');
+                if (badge) badge.innerText = `👤 ${currentUser.displayName || currentUser.username}`;
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeStudentIntakeModal() {
+            const modal = document.getElementById('studentIntakeModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function submitStudentIntake(e) {
+            if (e) e.preventDefault();
+
+            const name = document.getElementById('intakeClientName')?.value.trim() || 'Học viên';
+            const gender = document.getElementById('intakeGender')?.value || 'male';
+            const age = parseInt(document.getElementById('intakeAge')?.value) || 25;
+            const height = parseFloat(document.getElementById('intakeHeight')?.value) || 172;
+            const weight = parseFloat(document.getElementById('intakeWeight')?.value) || 72;
+            const targetWeight = parseFloat(document.getElementById('intakeTargetWeight')?.value) || 68;
+
+            const goalRadio = document.querySelector('input[name="intakeGoalRadio"]:checked')?.value || 'cut';
+            const activityLevel = document.getElementById('intakeWorkoutDays')?.value || '1.55';
+            const timeSlot = document.getElementById('intakeTimeSlot')?.value || 'afternoon';
+            const mealsCount = document.getElementById('intakeMealsCount')?.value || '3';
+            const socialMeal = document.getElementById('intakeSocialMeal')?.value || 'none';
+            const notes = document.getElementById('intakeNotes')?.value.trim() || '';
+
+            const checkedInjuries = [];
+            document.querySelectorAll('input[name="intakeInjuryCheck"]:checked').forEach(chk => {
+                checkedInjuries.push(chk.value);
+            });
+
+            // Gán dữ liệu sang form chính (đúng ID thực tế của Tab 1)
+            if (document.getElementById('clientName')) document.getElementById('clientName').value = name;
+            if (document.getElementById('gender')) document.getElementById('gender').value = gender;
+            if (document.getElementById('age')) document.getElementById('age').value = age;
+            if (document.getElementById('height')) document.getElementById('height').value = height;
+            if (document.getElementById('weight')) document.getElementById('weight').value = weight;
+            if (document.getElementById('targetWeight')) document.getElementById('targetWeight').value = targetWeight;
+            if (document.getElementById('activity')) document.getElementById('activity').value = activityLevel;
+            if (document.getElementById('mealTimingMode')) document.getElementById('mealTimingMode').value = timeSlot;
+            if (document.getElementById('mealsCount')) document.getElementById('mealsCount').value = mealsCount;
+            if (document.getElementById('socialMealSelect1')) document.getElementById('socialMealSelect1').value = socialMeal;
+
+            let goalVal = '-300';
+            if (goalRadio === 'cut') goalVal = (weight - targetWeight >= 5) ? '-500' : '-300';
+            else if (goalRadio === 'bulk') goalVal = '300';
+            else if (goalRadio === 'recomp') goalVal = '0';
+            else if (goalRadio === 'strength') goalVal = '300';
+
+            const goalSelect = document.getElementById('goal');
+            if (goalSelect) goalSelect.value = goalVal;
+
+            selectedInjuries = checkedInjuries;
+            if (document.getElementById('clinicalNotes')) {
+                document.getElementById('clinicalNotes').value = notes ? `[Khảo sát đầu vào]: ${notes}` : '';
+            }
+
+            renderInjuryCheckboxes();
+            onInjuryChange();
+            calculateAll();
+            saveWorkingDraftToLocal();
+            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+
+            if (currentUser) {
+                currentUser.intakeCompleted = true;
+                currentUser.assignedProfile = name;
+                currentUser.displayName = name;
+
+                const accIdx = userAccounts.findIndex(a => a.username.toLowerCase() === currentUser.username.toLowerCase());
+                if (accIdx !== -1) {
+                    userAccounts[accIdx].intakeCompleted = true;
+                    userAccounts[accIdx].assignedProfile = name;
+                    userAccounts[accIdx].displayName = name;
+                    saveUserAccountsSafe();
+                }
+            }
+
+            const profiles = getProfiles();
+            const state = collectCurrentScreenState();
+            state.intakeCompleted = true;
+            state.intakeData = { goalRadio, age, height, weight, targetWeight, checkedInjuries, completedAt: new Date().toLocaleDateString('vi-VN') };
+            profiles[name] = stampChangedProfileSections(profiles[name], state, ['nutrition', 'weightLogs']);
+            saveProfilesSafe(profiles);
+            saveWorkingDraftToLocal();
+            updateProfileDropdown();
+
+            if (cloudEndpointUrl) syncWithCloudNow();
+
+            closeStudentIntakeModal();
+            showToastNotification(`🎉 Chúc mừng ${name}! Đã hoàn tất khảo sát & thiết lập lộ trình chuẩn!`, '🏆');
+        }
+
+        async function handleLoginSubmit(e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            const btn = document.getElementById('btnLoginSubmit');
+            if (btn) btn.innerText = '⏳ Đang xác thực & đồng bộ...';
+
+            const u = document.getElementById('loginUsername').value.trim();
+            const p = document.getElementById('loginPassword').value.trim();
+            const errBox = document.getElementById('loginErrorMsg');
+
+            const activeApiKey = (firebaseWebApiKey || document.getElementById('firebaseApiKeyInput')?.value || localStorage.getItem('macro_fb_api_key_v11') || '').trim();
+            firebaseWebApiKey = activeApiKey;
+
+            let fbAuthResult = null;
+            if (activeApiKey) {
+                try {
+                    fbAuthResult = await firebaseAuthRestCall('signInWithPassword', u, p);
+                    sessionStorage.setItem('macro_fb_id_token', fbAuthResult.idToken);
+                    sessionStorage.setItem('macro_fb_uid', fbAuthResult.localId);
+                } catch (authErr) {
+                    // Nếu tài khoản đã có trong danh sách local (VD: Admin gốc cuong8000 lần đầu bật API Key) và lỗi EMAIL_NOT_FOUND, tự động đăng ký lên Firebase Auth
+                    const localPreMatch = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && acc.password === p);
+                    if (localPreMatch && (authErr.code === 'EMAIL_NOT_FOUND' || String(authErr.message).includes('EMAIL_NOT_FOUND'))) {
+                        try {
+                            fbAuthResult = await firebaseAuthRestCall('signUp', u, p);
+                            sessionStorage.setItem('macro_fb_id_token', fbAuthResult.idToken);
+                            sessionStorage.setItem('macro_fb_uid', fbAuthResult.localId);
+                        } catch (signUpErr) {
+                            console.warn('Firebase Auth auto-provision error:', signUpErr);
+                        }
+                    } else if (authErr.code === 'INVALID_PASSWORD' || authErr.code === 'INVALID_LOGIN_CREDENTIALS') {
+                        if (btn) btn.innerText = '🔐 Đăng Nhập Vào Ứng Dụng';
+                        if (errBox) errBox.classList.remove('hidden');
+                        return;
+                    }
+                }
+            }
+
+            // 1. Kiểm tra độ sai lệch giữa dữ liệu Cloud Database và Máy ngay khi vào app
+            if (cloudEndpointUrl) {
+                await checkCloudVsLocalDiscrepancy(true, false);
+            }
+            // Khởi tạo ngôn ngữ đã lưu (100% tiếng Anh nếu được chọn)
+            const savedLang = localStorage.getItem('macro_app_lang_v12') || 'vi';
+            if (savedLang === 'en') {
+                applyAppLanguage('en', false);
+            }
+
+            if (btn) btn.innerText = '🔐 Đăng Nhập Vào Ứng Dụng';
+
+            let found = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && (acc.password === p || (fbAuthResult && fbAuthResult.idToken)));
+            if (!found && fbAuthResult && fbAuthResult.idToken) {
+                // Tài khoản xác thực thành công trên Firebase Auth nhưng chưa có trong mảng local
+                const inferredRole = (u.toLowerCase() === 'cuong8000') ? 'admin' : 'member';
+                found = {
+                    username: u,
+                    displayName: u,
+                    role: inferredRole,
+                    assignedProfile: inferredRole === 'member' ? u : '',
+                    uid: fbAuthResult.localId
+                };
+                userAccounts.push(found);
+                saveUserAccountsSafe();
+            }
+
+            if (!found) {
+                if (errBox) errBox.classList.remove('hidden');
+                return;
+            }
+
+            if (fbAuthResult && fbAuthResult.localId) {
+                found.uid = fbAuthResult.localId;
+                saveUserAccountsSafe();
+            }
+
+            if (errBox) errBox.classList.add('hidden');
+            currentUser = {
+                ...found,
+                uid: found.uid || fbAuthResult?.localId || '',
+                actualRole: found.role,
+                role: found.role
+            };
+
+            // Nếu là Admin đã xác thực Firebase Auth, ghi nhận UID vào nhánh /admins/{uid} để Security Rules cấp quyền quản trị
+            if (currentUser.role === 'admin' && currentUser.uid && cloudEndpointUrl && fbAuthResult?.idToken) {
+                try {
+                    const adminRuleUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/admins/${encodeURIComponent(currentUser.uid)}.json`);
+                    fetch(adminRuleUrl, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username: currentUser.username, role: 'admin', updatedAt: new Date().toISOString() })
+                    }).catch(() => {});
+                } catch (eAdmin) {}
+            }
+
+            updateFirebaseAuthModeUI();
+            document.getElementById('loginGateOverlay').classList.add('hidden');
+            document.getElementById('mainAppContainer').classList.remove('hidden');
+
+            localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
+            const profiles = getProfiles();
+            const pList = document.getElementById('profileList');
+            if (currentUser.role === 'member' && currentUser.assignedProfile) {
+                if (profiles[currentUser.assignedProfile]) {
+                    if (pList) {
+                        pList.value = currentUser.assignedProfile;
+                        pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
+                    }
+                    loadSelectedProfile();
+                } else {
+                    document.getElementById('clientName').value = currentUser.assignedProfile;
+                }
+            } else if (currentUser.role === 'admin') {
+                if (pList) pList.disabled = false;
+                const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
+                if (activePName && profiles[activePName]) {
+                    if (pList) pList.value = activePName;
+                    loadSelectedProfile();
+                }
+            }
+
+            applyRolePermissionsUI();
+            calculateAll();
+            switchMainTab('today');
+
+            // Tự động bật Bộ câu hỏi Khảo sát đầu vào nếu là tài khoản Học viên chưa hoàn tất khảo sát
+            if (currentUser.role === 'member' || currentUser.actualRole === 'member') {
+                const profiles = getProfiles();
+                const pName = currentUser.assignedProfile || document.getElementById('clientName')?.value.trim();
+                const userProf = pName ? profiles[pName] : null;
+                const isDone = !!(currentUser.intakeCompleted || (userProf && userProf.intakeCompleted));
+                if (!isDone) {
+                    setTimeout(() => {
+                        openStudentIntakeModal();
+                    }, 450);
+                }
+            }
+        }
+
+        function logoutUser() {
+            currentUser = null;
+            localStorage.removeItem('macro_current_user_v11');
+            ['macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at'].forEach(k => {
+                try { sessionStorage.removeItem(k); } catch (e) {}
+                try { localStorage.removeItem(k); } catch (e) {}
+            });
+            updateFirebaseAuthModeUI();
+            document.getElementById('loginPassword').value = '';
+            document.getElementById('mainAppContainer').classList.add('hidden');
+            document.getElementById('loginGateOverlay').classList.remove('hidden');
+        }
+
+        function quickToggleRoleDemo() {
+            if (!currentUser || currentUser.actualRole !== 'admin') return;
+            currentUser.role = (currentUser.role === 'admin') ? 'member' : 'admin';
+            window._memberNutritionExpanded = false;
+            applyRolePermissionsUI();
+            applyMemberLeanUI(currentUser.role === 'member');
+            switchMainTab('today');
+        }
+
+        function applyRolePermissionsUI() {
+            if (!currentUser) return;
+            const isTrueAdminAccount = (currentUser.actualRole === 'admin');
+            const isEffectiveAdminView = (currentUser.role === 'admin');
+
+            const badge = document.getElementById('currentUserRoleBadge');
+            const switchBtn = document.getElementById('btnQuickRoleSwitch');
+            const copyZaloBtn = document.getElementById('btnCopyZalo');
+            const expBackupBtn = document.getElementById('btnExportBackup');
+            const impBackupBtn = document.getElementById('btnImportBackup');
+            const tabSettingsBtn = document.getElementById('btnTab_settings');
+            const tabAnalyticsBtn = document.getElementById('btnTab_analytics');
+            const sheetSettingsBtn = document.getElementById('mobileSheetBtn_settings');
+            const sheetAnalyticsBtn = document.getElementById('mobileSheetBtn_analytics');
+            const mainTabsBar = document.getElementById('mainTabsBar');
+            const dataManagerBtn = document.getElementById('btnOpenDataManager');
+
+            if (!isTrueAdminAccount) {
+                switchBtn.classList.add('hidden');
+                copyZaloBtn.classList.add('hidden');
+                expBackupBtn.classList.add('hidden');
+                impBackupBtn.classList.add('hidden');
+                tabSettingsBtn?.classList.add('hidden');
+                tabAnalyticsBtn?.classList.add('hidden');
+                sheetSettingsBtn?.classList.add('hidden');
+                sheetAnalyticsBtn?.classList.add('hidden');
+                dataManagerBtn?.classList.add('hidden');
+                closeDataManagerModal();
+                mainTabsBar.classList.remove('lg:grid-cols-5');
+                mainTabsBar.classList.add('lg:grid-cols-4');
+            } else {
+                switchBtn.classList.remove('hidden');
+                if (isEffectiveAdminView) {
+                    copyZaloBtn.classList.remove('hidden');
+                    expBackupBtn.classList.remove('hidden');
+                    impBackupBtn.classList.remove('hidden');
+                    tabSettingsBtn?.classList.remove('hidden');
+                    tabAnalyticsBtn?.classList.remove('hidden');
+                    sheetSettingsBtn?.classList.remove('hidden');
+                    sheetAnalyticsBtn?.classList.remove('hidden');
+                    dataManagerBtn?.classList.remove('hidden');
+                    mainTabsBar.classList.add('lg:grid-cols-5');
+                    mainTabsBar.classList.remove('lg:grid-cols-4');
+                } else {
+                    copyZaloBtn.classList.add('hidden');
+                    expBackupBtn.classList.add('hidden');
+                    impBackupBtn.classList.add('hidden');
+                    tabSettingsBtn?.classList.add('hidden');
+                    tabAnalyticsBtn?.classList.add('hidden');
+                    sheetSettingsBtn?.classList.add('hidden');
+                    sheetAnalyticsBtn?.classList.add('hidden');
+                    dataManagerBtn?.classList.add('hidden');
+                    closeDataManagerModal();
+                    mainTabsBar.classList.remove('lg:grid-cols-5');
+                    mainTabsBar.classList.add('lg:grid-cols-4');
+                }
+            }
+
+            if (isEffectiveAdminView) {
+                badge.className = 'bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-1 rounded-md';
+                badge.innerText = `👑 Admin: ${currentUser.username}`;
+                switchBtn.innerText = '🔄 Xem góc nhìn: Thành viên';
+            } else {
+                badge.className = 'bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold px-2.5 py-1 rounded-md';
+                badge.innerText = `👤 Học viên: ${currentUser.displayName || currentUser.username}`;
+                switchBtn.innerText = '🔄 Quay lại quyền Admin';
+            }
+
+            toggleLockElement('cardBodyMetrics', !isEffectiveAdminView && !memberPermissions.editBodyMetrics);
+            toggleLockElement('cardMacroSliders', !isEffectiveAdminView && !memberPermissions.editBodyMetrics);
+            document.getElementById('lockBadgeMetrics').classList.toggle('hidden', isEffectiveAdminView || memberPermissions.editBodyMetrics);
+
+            toggleLockElement('cardFoodBuilder', !isEffectiveAdminView && !memberPermissions.editFoodSelection);
+            toggleLockElement('cardInjuryScreening', !isEffectiveAdminView && !memberPermissions.editInjuries);
+            document.getElementById('btnApplySafeRpeTab2').classList.toggle('hidden', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            document.getElementById('btnAutoAdjustRpeBanner').classList.toggle('hidden', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('card1RMCalculator', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('workoutTemplateButtons', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('customAddExerciseRow', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('cardExerciseLibrary', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('weightLogInputRow', !isEffectiveAdminView && !memberPermissions.logDailyWeight);
+            document.getElementById('btnClearWeightLogs').classList.toggle('hidden', !isEffectiveAdminView);
+            toggleLockElement('cardPriceEditor', !isEffectiveAdminView && !memberPermissions.editFoodPrices);
+
+            const canSwitchProfile = isEffectiveAdminView || memberPermissions.switchClientProfiles;
+            document.getElementById('profileSelectorGroup').classList.toggle('hidden', !canSwitchProfile);
+            document.getElementById('btnSaveProfile').classList.toggle('hidden', !isEffectiveAdminView);
+            document.getElementById('clientName').readOnly = !isEffectiveAdminView;
+
+            applyMemberSimpleModeUI();
+            renderPermissionsSettingsUI();
+            renderAccountsTableUI();
+        }
+
+        // =========================================================================
+        // CHẾ ĐỘ "GIAO DIỆN HỌC VIÊN TINH GỌN" (SIMPLE MODE) & CHÚ GIẢI THUẬT NGỮ (ⓘ TOOLTIP)
+        // =========================================================================
+        let isMemberSimpleMode = true; // Mặc định bật chế độ Tinh gọn khi currentUser.role === 'member'
+        let memberGreetingTimeSlotMode = 'auto'; // 'auto' | 'morning' | 'evening'
+        window.latestStructuredMeals = [];
+
+
+        function getRpeSpecificExplanation(customNote) {
+            const base = FITNESS_TERMS_GLOSSARY.RPE;
+            const str = String(customNote || '').toUpperCase();
+            if (str.includes('DELOAD') || str.includes('RPE 6')) {
+                return {
+                    badge: 'Deload RPE 6',
+                    title: 'Mức tạ giảm tải phục hồi khớp & thần kinh',
+                    plain: 'RPE 6 = Mức tạ nhẹ nhàng mà khi tập xong hiệp, bạn cảm thấy vẫn còn dư sức đẩy thêm được 4 cái nữa.',
+                    example: base.example
+                };
+            }
+            if (str.includes('6.5') || str.includes('RPE 7') || str.includes('7.5')) {
+                return {
+                    badge: 'RPE 6.5 - 7.5',
+                    title: 'Mức tạ kiểm soát an toàn cho khớp',
+                    plain: 'RPE 7 = Mức tạ vừa sức mà khi tập xong hiệp, bạn cảm thấy còn cố thêm được khoảng 3 cái nữa (tránh ép khớp quá sức).',
+                    example: base.example
+                };
+            }
+            if (str.includes('8.5')) {
+                return {
+                    badge: 'RPE 8.5',
+                    title: 'Cường độ kích thích cơ cao',
+                    plain: 'RPE 8.5 = Mức tạ mà khi tập xong hiệp, bạn cảm thấy chỉ cố thêm được 1 đến tối đa 2 cái nữa là hết sức.',
+                    example: base.example
+                };
+            }
+            if (str.includes('RPE 9')) {
+                return {
+                    badge: 'RPE 9',
+                    title: 'Cường độ rất nặng (Sát ngưỡng thất bại)',
+                    plain: 'RPE 9 = Mức tạ nặng mà khi tập xong hiệp, bạn chỉ còn cố thêm được đúng 1 cái duy nhất nữa là hết sức.',
+                    example: base.example
+                };
+            }
+            return base;
+        }
+
+        function buildRpeExplainChipHtml(noteText, deloadActive) {
+            const raw = String(noteText || '');
+            const label = deloadActive ? 'Deload RPE 6' : ((raw.match(/RPE\s*[0-9.]+(?:\s*-\s*[0-9.]+)?/i) || ['RPE 8'])[0]);
+            const safeNote = (deloadActive ? 'Deload RPE 6' : (raw || 'RPE 8')).replace(/'/g, "\\'");
+            return `<button type="button" onclick="openTermTooltip(event, 'RPE', '${safeNote}')" class="rpe-explain-chip mt-1 no-print" title="Chạm để xem giải thích ${label} bằng ngôn ngữ dễ hiểu">
+                <span>ⓘ ${label} là gì?</span>
+            </button>`;
+        }
+
+        function openTermTooltip(event, termKey, customContextNote = '') {
+            if (event) {
+                event.stopPropagation();
+            }
+            const pop = document.getElementById('termGlossaryPopover');
+            if (!pop) return;
+
+            let info = FITNESS_TERMS_GLOSSARY[termKey] || FITNESS_TERMS_GLOSSARY.RPE;
+            if (termKey === 'RPE') {
+                info = getRpeSpecificExplanation(customContextNote || 'RPE 8');
+            }
+
+            document.getElementById('popoverTermBadge').innerText = info.badge;
+            document.getElementById('popoverTermTitle').innerText = info.title;
+            document.getElementById('popoverTermPlainDesc').innerText = info.plain;
+            document.getElementById('popoverTermExampleBox').innerText = info.example;
+
+            pop.classList.remove('hidden');
+
+            // Định vị thông minh cạnh phần tử vừa bấm (hoặc căn giữa trên màn hình điện thoại nhỏ)
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const popRect = pop.getBoundingClientRect();
+            const targetEl = event && event.currentTarget ? event.currentTarget : null;
+
+            if (targetEl && vw >= 640) {
+                const rect = targetEl.getBoundingClientRect();
+                let top = rect.bottom + 8;
+                let left = rect.left - 20;
+                if (left + popRect.width > vw - 16) left = vw - popRect.width - 16;
+                if (left < 12) left = 12;
+                if (top + popRect.height > vh - 16) top = Math.max(12, rect.top - popRect.height - 8);
+                pop.style.top = `${top}px`;
+                pop.style.left = `${left}px`;
+                pop.style.transform = 'none';
+            } else {
+                pop.style.left = '50%';
+                pop.style.top = '50%';
+                pop.style.transform = 'translate(-50%, -50%)';
+            }
+        }
+
+        function closeTermTooltip() {
+            const pop = document.getElementById('termGlossaryPopover');
+            if (pop) pop.classList.add('hidden');
+        }
+
+        document.addEventListener('click', function(e) {
+            const pop = document.getElementById('termGlossaryPopover');
+            if (!pop || pop.classList.contains('hidden')) return;
+            if (!pop.contains(e.target) && !e.target.closest('.term-info-badge') && !e.target.closest('.rpe-explain-chip')) {
+                closeTermTooltip();
+            }
+        });
+
+        function openGlossaryOverviewModal(event) {
+            if (event) event.stopPropagation();
+            closeTermTooltip();
+            const modal = document.getElementById('glossaryOverviewModal');
+            const container = document.getElementById('glossaryModalCardsContainer');
+            if (!modal || !container) return;
+
+            container.innerHTML = Object.entries(FITNESS_TERMS_GLOSSARY).map(([key, item]) => `
+                <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 space-y-2 shadow-sm">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider">${item.badge}</span>
+                        <strong class="text-slate-900 dark:text-white font-extrabold text-xs sm:text-sm">${item.title}</strong>
+                    </div>
+                    <p class="text-slate-700 dark:text-slate-200 font-medium leading-relaxed">${item.plain}</p>
+                    <div class="text-[11px] text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-slate-900/90 border border-amber-200 dark:border-amber-700/60 rounded-xl p-2.5 font-medium leading-snug">
+                        💡 <strong>Ví dụ thực tế:</strong> ${item.example}
+                    </div>
+                </div>
+            `).join('');
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeGlossaryOverviewModal() {
+            const modal = document.getElementById('glossaryOverviewModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function getEffectiveMemberTimeSlot() {
+            if (memberGreetingTimeSlotMode === 'morning') return 'morning';
+            if (memberGreetingTimeSlotMode === 'evening') return 'evening';
+            const hour = new Date().getHours();
+            // Trước 14:00 là Buổi Sáng / Trưa; Từ 14:00 trở đi là Buổi Chiều / Tối (Giờ tập)
+            return hour < 14 ? 'morning' : 'evening';
+        }
+
+        function setMemberGreetingTimeSlot(mode) {
+            memberGreetingTimeSlotMode = mode;
+            ['auto', 'morning', 'evening'].forEach(m => {
+                const btn = document.getElementById('btnSlot_' + m);
+                if (btn) {
+                    btn.className = (m === mode)
+                        ? 'px-2 py-1 rounded-lg font-bold text-[10px] bg-orange-600 text-white transition'
+                        : 'px-2 py-1 rounded-lg font-bold text-[10px] text-slate-600 hover:bg-slate-100 transition';
+                }
+            });
+            renderMemberTodayActionCard();
+        }
+
+        function toggleMemberSimpleTechView() {
+            isMemberSimpleMode = !isMemberSimpleMode;
+            applyMemberSimpleModeUI();
+            if (isMemberSimpleMode) {
+                showToastNotification('✨ Đã bật Giao diện Học viên Tinh gọn: Tập trung vào Việc cần làm hôm nay!', '✨');
+            } else {
+                showToastNotification('🔬 Đã mở đầy đủ Bảng điều khiển kỹ thuật (BMR, LBM, Macro g/kg, Volume Radar)!', '🔬');
+            }
+        }
+
+        function getTodayWorkoutDayMeta() {
+            if (typeof workoutSplitMode !== 'undefined' && workoutSplitMode === 'rolling') {
+                const days = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : [];
+                const selObj = days.find(d => d.key === currentSelectedDay) || days[0] || { key: 'day_1', label: 'Buổi 1' };
+                const selPlan = (weeklyWorkoutPlan && weeklyWorkoutPlan[selObj.key]) ? weeklyWorkoutPlan[selObj.key] : { title: selObj.label, items: [] };
+                return {
+                    dayKey: selObj.key,
+                    dayLabel: selObj.label,
+                    plan: selPlan,
+                    isRestDayToday: !(selPlan.items && selPlan.items.length > 0)
+                };
+            }
+            const jsDay = new Date().getDay(); // 0: Sun, 1: Mon, ..., 6: Sat
+            const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+            const todayKey = dayMap[jsDay] || 'mon';
+            const todayObj = DAYS_OF_WEEK.find(d => d.key === todayKey) || { key: 'mon', label: 'Thứ 2' };
+            const todayPlan = (weeklyWorkoutPlan && weeklyWorkoutPlan[todayKey]) ? weeklyWorkoutPlan[todayKey] : { title: 'Buổi tập hôm nay', items: [] };
+
+            // Nếu ngày thực tế hôm nay có bài tập thì ưu tiên lấy ngày hôm nay; nếu hôm nay là ngày nghỉ không có bài thì dùng currentSelectedDay để học viên vẫn bấm tập ngay được
+            if (todayPlan.items && todayPlan.items.length > 0) {
+                return { dayKey: todayKey, dayLabel: todayObj.label, plan: todayPlan, isRestDayToday: false };
+            }
+            const selObj = DAYS_OF_WEEK.find(d => d.key === currentSelectedDay) || todayObj;
+            const selPlan = (weeklyWorkoutPlan && weeklyWorkoutPlan[currentSelectedDay]) ? weeklyWorkoutPlan[currentSelectedDay] : todayPlan;
+            return {
+                dayKey: selPlan.items && selPlan.items.length > 0 ? currentSelectedDay : todayKey,
+                dayLabel: selPlan.items && selPlan.items.length > 0 ? selObj.label : todayObj.label,
+                plan: selPlan,
+                isRestDayToday: !(todayPlan.items && todayPlan.items.length > 0)
+            };
+        }
+
+        function startTodayWorkoutFromActionCard(dayKey) {
+            if (dayKey && weeklyWorkoutPlan[dayKey]) {
+                currentSelectedDay = dayKey;
+                if (typeof renderDaySelector === 'function') renderDaySelector();
+                if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+            }
+            switchMainTab('workout');
+            openGymFocusMode(0);
+        }
+
+        function renderMemberTodayActionCard() {
+            const card = document.getElementById('memberTodayActionCard');
+            const container = document.getElementById('memberTodayDynamicContainer');
+            if (!card || !container) return;
+
+            card.classList.remove('hidden');
+
+            const studentName = document.getElementById('clientName')?.value.trim() || currentUser?.displayName || currentUser?.username || 'Học viên';
+            const slot = getEffectiveMemberTimeSlot();
+            const hourNow = new Date().getHours();
+
+            const iconEl = document.getElementById('todayActionGreetingIcon');
+            const badgeEl = document.getElementById('todayActionTimeBadge');
+            const titleEl = document.getElementById('todayActionGreetingTitle');
+
+            if (slot === 'morning') {
+                if (iconEl) iconEl.innerText = '🌅';
+                if (badgeEl) badgeEl.innerText = memberGreetingTimeSlotMode === 'auto' ? `Buổi Sáng / Trưa (${hourNow}h)` : 'Khung giờ Sáng / Trưa';
+                if (titleEl) titleEl.innerText = `Chào ${studentName}! Sáng & Trưa nay bạn cần nạp năng lượng gì?`;
+            } else {
+                if (iconEl) iconEl.innerText = '🔥';
+                if (badgeEl) badgeEl.innerText = memberGreetingTimeSlotMode === 'auto' ? `Giờ Tập Chiều / Tối (${hourNow}h)` : 'Khung giờ Chiều / Tối (Giờ tập)';
+                if (titleEl) titleEl.innerText = `Chào ${studentName}! Đã tới khung giờ tập luyện hôm nay!`;
+            }
+
+            // Lấy thông tin bữa ăn sắp tới
+            const mealsArr = Array.isArray(window.latestStructuredMeals) ? window.latestStructuredMeals : [];
+            let upcomingMeal = mealsArr[0] || null;
+            if (mealsArr.length >= 2) {
+                if (slot === 'morning') {
+                    upcomingMeal = (hourNow >= 10 && hourNow < 14) ? mealsArr[1] : mealsArr[0];
+                } else {
+                    upcomingMeal = mealsArr[Math.min(mealsArr.length - 1, 2)] || mealsArr[mealsArr.length - 1];
+                }
+            }
+
+            const targetCal = document.getElementById('targetCalResult')?.innerText || '2,000';
+            const proG = document.getElementById('proGrams')?.innerText || '150';
+            const waterMin = parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
+            const totalCups = Math.max(6, Math.min(20, Math.round((waterMin * 1000) / 250)));
+            const consumedLiters = ((waterCupsConsumed * 250) / 1000).toFixed(2).replace(/\.00$/, '');
+            const waterPct = Math.min(100, Math.round((waterCupsConsumed / totalCups) * 100));
+
+            // Lấy thông tin buổi tập hôm nay
+            const wkMeta = getTodayWorkoutDayMeta();
+            const exItems = (wkMeta.plan && Array.isArray(wkMeta.plan.items)) ? wkMeta.plan.items : [];
+            let totalSetsToday = 0;
+            let doneSetsToday = 0;
+            exItems.forEach(ex => {
+                const sCount = getDeloadEffectiveSets(ex.sets);
+                totalSetsToday += sCount;
+                const logs = Array.isArray(ex.setLogs) ? ex.setLogs : [];
+                doneSetsToday += logs.slice(0, sCount).filter(s => s && s.done).length;
+            });
+
+            const mealBoxHtml = `
+                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'morning' ? 'border-emerald-400 shadow-md' : 'border-slate-200'} space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'morning' ? 'Ưu tiên #1 Sáng/Trưa' : 'Dinh dưỡng & Nước'}</span>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">🍽️ Thực đơn bữa sắp tới &amp; Lượng nước cần uống</h3>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-orange-600 text-white border-orange-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
+                                ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
+                            </button>
+                            <span class="text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full">
+                                Mục tiêu ngày: ${targetCal} kcal • ${proG}g Đạm
+                            </span>
+                        </div>
+                    </div>
+
+                    ${upcomingMeal ? `
+                    <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <strong class="text-emerald-950 font-extrabold">${upcomingMeal.title}</strong>
+                            <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)</span>
+                        </div>
+                        ${isHouseholdPortionMode && upcomingMeal.householdSummary ? `
+                        <div class="bg-amber-100/90 border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-amber-950">
+                            ✋ ${upcomingMeal.householdSummary}
+                        </div>
+                        ` : ''}
+                        <ul class="space-y-1 text-slate-700">
+                            ${upcomingMeal.items.map(it => `<li>${it}</li>`).join('')}
+                        </ul>
+                    </div>
+                    ` : ''}
+
+                    <!-- Thanh uống nước nhanh ngay trên thẻ Hành động Hôm nay -->
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                        <div class="space-y-1 flex-1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-extrabold text-sky-900">💧 Nước đã uống hôm nay: <strong class="text-sky-700">${consumedLiters} / ${waterMin.toFixed(1)} Lít</strong> (${waterCupsConsumed}/${totalCups} cốc)</span>
+                                <span class="text-[10px] font-bold text-sky-700">${waterPct}%</span>
+                            </div>
+                            <div class="w-full bg-sky-200 h-2 rounded-full overflow-hidden">
+                                <div class="bg-gradient-to-r from-sky-500 to-blue-600 h-full transition-all duration-300" style="width: ${waterPct}%"></div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
+                                <span>🥤 +1 Cốc (250ml)</span>
+                            </button>
+                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
+                                🍜 Lỡ ăn ngoài
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            const workoutBoxHtml = `
+                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-orange-500 shadow-lg ring-2 ring-orange-200' : 'border-slate-200'} space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
+                                <span class="text-xs font-extrabold text-orange-700">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
+                                ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
+                            </div>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Gồm <strong>${exItems.length} bài tập</strong> (${doneSetsToday}/${totalSetsToday} hiệp hoàn thành) • Chạm vào <strong>ⓘ RPE</strong> để hiểu cảm giác chọn mức tạ chuẩn.
+                            </p>
+                        </div>
+
+                        <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
+                            <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
+                        </button>
+                    </div>
+
+                    ${exItems.length > 0 ? `
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                        ${exItems.slice(0, 5).map((ex, i) => `
+                            <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-[11px]">
+                                <span class="font-extrabold text-orange-600">#${i + 1}</span>
+                                <span class="font-bold text-slate-800 truncate max-w-[170px]">${ex.name.split('(')[0].trim()}</span>
+                                <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${ex.reps}</span>
+                                ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
+                            </div>
+                        `).join('')}
+                    </div>
+                    ` : `<div class="text-xs text-slate-500 italic">🌿 Hôm nay là ngày nghỉ phục hồi cơ bắp. Hãy ưu tiên uống đủ nước và ăn đủ đạm!</div>`}
+                </div>
+            `;
+
+            const coachNote = (document.getElementById('coachReviewNoteInput')?.value || '').trim();
+            const coachPinnedBoxHtml = coachNote ? `
+                <div class="p-3 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-400 dark:border-amber-500 rounded-xl shadow-2xs relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-sm">📌</span>
+                            <span class="text-[11px] font-black uppercase tracking-wider text-amber-900 dark:text-amber-300">Lời dặn mới từ Coach</span>
+                        </div>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 bg-amber-400 text-amber-950 rounded-full">QUAN TRỌNG</span>
+                    </div>
+                    <div class="text-xs text-slate-800 dark:text-slate-100 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-amber-500">
+                        ${coachNote.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}
+                    </div>
+                </div>
+            ` : `
+                <div class="p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] text-slate-500 dark:text-slate-400">
+                    📌 Chưa có lời dặn mới từ Coach hôm nay. Hãy duy trì đủ nước, đủ đạm và hoàn thành buổi tập!
+                </div>
+            `;
+
+            // Khối 3: Ghi nhanh cân nặng hôm nay + Lời dặn của Coach
+            const latestW = parseFloat(document.getElementById('logWeight')?.value) || parseFloat(document.getElementById('weight')?.value) || (Array.isArray(currentWeightLogs) && currentWeightLogs.length > 0 ? currentWeightLogs[currentWeightLogs.length - 1].weight : 70);
+            const quickWeightCoachBoxHtml = `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-amber-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">⚖️ Check-in nhanh</span>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">Ghi nhanh cân nặng hôm nay &amp; Lời dặn Coach</h3>
+                        </div>
+                        <button type="button" onclick="switchMainTab('cost')" class="text-[11px] font-bold text-orange-600 hover:underline">Xem biểu đồ &amp; ảnh ➔</button>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-slate-600">Cân hôm nay:</span>
+                            <input type="number" id="todayQuickWeightInput" step="0.1" value="${latestW.toFixed(1)}" class="w-20 bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-orange-600 outline-none">
+                            <span class="font-bold text-slate-500">kg</span>
+                        </div>
+                        <div class="flex items-center gap-1 flex-wrap">
+                            <button type="button" onclick="quickAdjustTodayWeight(-0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.5</button>
+                            <button type="button" onclick="quickAdjustTodayWeight(-0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.1</button>
+                            <button type="button" onclick="quickAdjustTodayWeight(0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.1</button>
+                            <button type="button" onclick="quickAdjustTodayWeight(0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.5</button>
+                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
+                        </div>
+                    </div>
+                    ${coachPinnedBoxHtml}
+                </div>
+            `;
+
+            // Thanh tích bữa ăn nhanh 1 chạm cho Khối 2
+            const mealsTotalCount = Math.max(1, parseInt(document.getElementById('mealsCount')?.value) || 4);
+            const checkedMealsList = (typeof getTodayCheckedMeals === 'function') ? getTodayCheckedMeals() : [];
+            const quickMealCheckRowHtml = `
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span class="text-[11px] font-bold text-slate-600 mr-1">✅ Tích bữa hôm nay (${checkedMealsList.length}/${mealsTotalCount}):</span>
+                    ${Array.from({ length: mealsTotalCount }, (_, idx) => {
+                        const isDone = checkedMealsList.includes(idx);
+                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400'}">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
+                    }).join('')}
+                </div>
+            `;
+            const enhancedMealBoxHtml = mealBoxHtml.replace('<!-- Thanh uống nước nhanh ngay trên thẻ Hành động Hôm nay -->', quickMealCheckRowHtml + '\n                    <!-- Thanh uống nước nhanh ngay trên thẻ Hành động Hôm nay -->');
+
+            const activityRingsHtml = (typeof buildActivityRingsWidgetHtml === 'function')
+                ? buildActivityRingsWidgetHtml({
+                    mealsDone: checkedMealsList.length,
+                    mealsTotal: mealsTotalCount,
+                    targetCal: targetCal,
+                    proG: proG,
+                    waterCups: waterCupsConsumed,
+                    totalCups: totalCups,
+                    consumedLiters: consumedLiters,
+                    waterMin: waterMin,
+                    doneSets: doneSetsToday,
+                    totalSets: totalSetsToday,
+                    dayLabel: wkMeta.dayLabel
+                })
+                : '';
+
+            const isMemberLean = currentUser && currentUser.role === 'member';
+            if (isMemberLean) {
+                // 3 thẻ hành động 1 chạm nổi bật nhất cho Học viên: (1) Tập ngay Focus Mode -> (2) Tích bữa ăn & nước -> (3) Cân nặng & Lời dặn Coach
+                container.innerHTML = activityRingsHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
+            } else if (slot === 'evening') {
+                container.innerHTML = activityRingsHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
+            } else {
+                container.innerHTML = activityRingsHtml + enhancedMealBoxHtml + workoutBoxHtml + quickWeightCoachBoxHtml;
+            }
+        }
+
+        function quickAdjustTodayWeight(delta) {
+            const inp = document.getElementById('todayQuickWeightInput');
+            if (!inp) return;
+            const cur = parseFloat(inp.value) || parseFloat(document.getElementById('weight')?.value) || 70;
+            inp.value = Math.max(30, Math.min(250, +(cur + delta).toFixed(1))).toFixed(1);
+        }
+
+        async function quickSaveWeightFromTodayCard() {
+            const inp = document.getElementById('todayQuickWeightInput');
+            const val = parseFloat(inp?.value);
+            if (!val || isNaN(val)) {
+                showToastNotification('Vui lòng nhập số cân nặng hợp lệ!', '⚠️');
+                return;
+            }
+            const logW = document.getElementById('logWeight');
+            const logD = document.getElementById('logDate');
+            if (logW) logW.value = val.toFixed(1);
+            if (logD && !logD.value) logD.value = new Date().toISOString().slice(0, 10);
+            if (typeof addWeightLog === 'function') {
+                await addWeightLog();
+                renderMemberTodayActionCard();
+            }
+        }
+
+        window._memberNutritionExpanded = false;
+
+        function toggleMemberNutritionDetails() {
+            window._memberNutritionExpanded = !window._memberNutritionExpanded;
+            const isMember = !!(currentUser && currentUser.role === 'member');
+            applyMemberLeanUI(isMember);
+        }
+
+        // =========================================================================
+        // HÀM TẬP TRUNG CẮT GỌN GIAO DIỆN HỌC VIÊN (MEMBER LEAN UI - 3 LUỒNG CỐT LÕI)
+        // =========================================================================
+        function applyMemberLeanUI(isMember) {
+            const isMemberMode = !!isMember;
+            const isTrueAdmin = !!(currentUser && currentUser.actualRole === 'admin');
+
+            // 1. HEADER & THANH ĐIỀU HƯỚNG
+            const memberHiddenHeaderIds = [
+                'profileSelectorGroup', 'btnSaveProfile', 'btnResetCurrentForm', 'btnDeleteProfile',
+                'btnCopyZalo', 'btnExportBackup', 'btnImportBackup', 'btnOpenDataManager',
+                'btnMenuCloudCompare', 'btnMenuExportCsv', 'btnMenuPrintPdf', 'headerMenuTechDivider',
+                'btnQuickRoleSwitch'
+            ];
+            memberHiddenHeaderIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (id === 'btnQuickRoleSwitch') {
+                    // Chỉ hiện nút chuyển góc nhìn trong Menu khi đang ở góc nhìn Admin thật
+                    el.classList.toggle('hidden', isMemberMode || !isTrueAdmin);
+                } else {
+                    el.classList.toggle('hidden', isMemberMode);
+                }
+            });
+
+            // Nút nhỏ quay lại Admin chỉ hiện khi Admin đang xem thử giao diện Học viên
+            const exitDemoBtn = document.getElementById('btnExitMemberDemoPreview');
+            if (exitDemoBtn) {
+                exitDemoBtn.classList.toggle('hidden', !(isMemberMode && isTrueAdmin));
+            }
+
+            // Thanh điều hướng Tab chính & Mobile Bottom Nav
+            document.getElementById('btnTab_settings')?.classList.toggle('hidden', isMemberMode);
+            document.getElementById('btnTab_analytics')?.classList.toggle('hidden', isMemberMode);
+            const hasInjuries = Array.isArray(selectedInjuries) && selectedInjuries.length > 0;
+            const btnTabInjury = document.getElementById('btnTab_injury');
+            if (btnTabInjury) {
+                btnTabInjury.classList.toggle('hidden', isMemberMode && !hasInjuries);
+            }
+
+            const mobileMoreBtn = document.getElementById('btnMobileNavMore');
+            const mobileBottomBar = document.getElementById('mobileBottomNavBar');
+            if (mobileMoreBtn) {
+                mobileMoreBtn.classList.toggle('hidden', isMemberMode);
+            }
+            if (mobileBottomBar) {
+                mobileBottomBar.classList.toggle('grid-cols-4', isMemberMode);
+                mobileBottomBar.classList.toggle('grid-cols-5', !isMemberMode);
+            }
+
+            // 2. LUỒNG 1 - TAB HÔM NAY
+            const btnToggleTech = document.getElementById('btnToggleSimpleTechMode');
+            if (btnToggleTech) {
+                btnToggleTech.classList.toggle('hidden', isMemberMode);
+            }
+
+            // 3. LUỒNG 2 - TAB LỊCH TẬP
+            const memberHiddenWorkoutIds = [
+                'weeklyVolumeMiniDashboard', 'card1RMCalculator', 'muscleRecoveryHeatmapCard',
+                'workoutTemplateButtons', 'customAddExerciseRow', 'cardExerciseLibrary',
+                'rollingSplitControlGroup', 'workoutPeriodizationBar', 'workoutScheduleHeaderSub'
+            ];
+            memberHiddenWorkoutIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (id === 'rollingSplitControlGroup' && !isMemberMode) {
+                    // Với Admin, giữ đúng trạng thái theo workoutSplitMode
+                    const isRolling = (typeof workoutSplitMode !== 'undefined' && workoutSplitMode === 'rolling');
+                    el.classList.toggle('hidden', !isRolling);
+                } else {
+                    el.classList.toggle('hidden', isMemberMode);
+                }
+            });
+            document.getElementById('memberWorkoutTopFocusCta')?.classList.toggle('hidden', !isMemberMode);
+            document.getElementById('subTabBar_workout')?.classList.toggle('hidden', isMemberMode);
+            if (isMemberMode) {
+                document.getElementById('cardWorkoutSchedule')?.classList.remove('subtab-hidden');
+            }
+
+            // 4. LUỒNG 3A - TAB DINH DƯỠNG
+            const collapseNutrition = isMemberMode && !window._memberNutritionExpanded;
+            const leftTechCol = document.getElementById('nutritionLeftTechCol');
+            const rightMainCol = document.getElementById('nutritionRightMainCol');
+            const foodBuilder = document.getElementById('cardFoodBuilder');
+            const nutritionExpandWrap = document.getElementById('memberNutritionExpandWrap');
+            const nutritionExpandBtn = document.getElementById('btnToggleMemberNutritionDetails');
+
+            if (leftTechCol && rightMainCol) {
+                if (collapseNutrition) {
+                    leftTechCol.classList.add('hidden');
+                    rightMainCol.classList.remove('lg:col-span-8', 'subtab-col-hidden');
+                    rightMainCol.classList.add('lg:col-span-12');
+                } else {
+                    leftTechCol.classList.remove('hidden');
+                    rightMainCol.classList.remove('lg:col-span-12');
+                    rightMainCol.classList.add('lg:col-span-8');
+                }
+            }
+            if (foodBuilder) {
+                foodBuilder.classList.toggle('hidden', collapseNutrition);
+            }
+            if (nutritionExpandWrap) {
+                nutritionExpandWrap.classList.toggle('hidden', !isMemberMode);
+            }
+            if (nutritionExpandBtn) {
+                nutritionExpandBtn.innerHTML = window._memberNutritionExpanded
+                    ? '<span>✨ Thu gọn về Thực đơn Hôm nay</span>'
+                    : '<span>⚙️ Xem chi tiết chỉ số &amp; đổi món</span>';
+            }
+            document.getElementById('subTabBar_nutrition')?.classList.toggle('hidden', collapseNutrition);
+            if (collapseNutrition) {
+                // Đảm bảo học viên thấy thẳng Nước + Tiến độ bữa ăn + Thực đơn từng bữa (không bị subtab ẩn)
+                ['cardMacroSummary', 'cardMealByMealPlan', 'mealCompletionProgressCard'].forEach(id => {
+                    document.getElementById(id)?.classList.remove('subtab-hidden');
+                });
+            }
+
+            // 5. LUỒNG 3B - TAB TIẾN ĐỘ
+            const priceEditor = document.getElementById('cardPriceEditor');
+            const bodyMeas = document.getElementById('cardBodyMeasurements');
+            const shoppingCost = document.getElementById('cardShoppingCost');
+            if (priceEditor) priceEditor.classList.toggle('hidden', isMemberMode);
+            if (bodyMeas) bodyMeas.classList.toggle('hidden', isMemberMode);
+            if (shoppingCost && shoppingCost.tagName === 'DETAILS') {
+                if (isMemberMode) {
+                    shoppingCost.open = false;
+                } else {
+                    shoppingCost.open = true;
+                }
+            }
+            document.getElementById('subTabBar_cost')?.classList.toggle('hidden', isMemberMode);
+            if (isMemberMode) {
+                ['cardWeightTracker', 'cardCheckinBeforeAfter', 'cardShoppingCost'].forEach(id => {
+                    document.getElementById(id)?.classList.remove('subtab-hidden');
+                });
+                ['costLeftCol', 'costRightCol'].forEach(id => {
+                    const col = document.getElementById(id);
+                    if (col) col.classList.remove('subtab-col-hidden', 'subtab-fullwidth');
+                });
+            }
+
+            if (!isMemberMode && typeof refreshAllSubTabs === 'function') {
+                refreshAllSubTabs();
+            }
+
+            renderMemberTodayActionCard();
+        }
+
+        function applyMemberSimpleModeUI() {
+            const isMemberView = !!(currentUser && currentUser.role === 'member');
+            applyMemberLeanUI(isMemberView);
+        }
+
+        function toggleLockElement(id, shouldLock) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (shouldLock) el.classList.add('locked-field');
+            else el.classList.remove('locked-field');
+        }
+
+        function renderPermissionsSettingsUI() {
+            const container = document.getElementById('permissionsToggleList');
+            if (!container) return;
+            container.innerHTML = '';
+            PERMISSION_DEFINITIONS.forEach(p => {
+                const checked = !!memberPermissions[p.key];
+                const row = document.createElement('label');
+                row.className = `flex items-start justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-orange-50/80 border-orange-300' : 'bg-slate-50 border-slate-200'}`;
+                row.innerHTML = `
+                    <div>
+                        <div class="font-bold text-slate-800">${p.label}</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${p.desc}</div>
+                    </div>
+                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleMemberPermission('${p.key}', this.checked)" class="w-4 h-4 accent-orange-600 mt-1">
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function toggleMemberPermission(key, val) {
+            memberPermissions[key] = val;
+            localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
+            applyRolePermissionsUI();
+            if (cloudEndpointUrl) pushAllDataToCloud(false);
+        }
+
+        function renderAccountsTableUI() {
+            const tbody = document.getElementById('accountsTableBody');
+            const assignSelect = document.getElementById('newAccAssignedProfile');
+            if (!tbody || !assignSelect) return;
+
+            const profiles = getProfiles();
+            assignSelect.innerHTML = '<option value="">-- Gắn cố định với Hồ sơ Học viên --</option>';
+            Object.keys(profiles).forEach(pName => {
+                const opt = document.createElement('option');
+                opt.value = pName;
+                opt.innerText = pName;
+                assignSelect.appendChild(opt);
+            });
+
+            tbody.innerHTML = '';
+            userAccounts.forEach((acc, idx) => {
+                const isRootAdmin = acc.username === 'cuong8000';
+                const tr = document.createElement('tr');
+                const uidBadge = acc.uid
+                    ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[9px]" title="Firebase Auth UID: ${acc.uid}">UID:${String(acc.uid).slice(0, 6)}…</span>`
+                    : '';
+                const pwdDisplay = acc.password
+                    ? `<span class="font-mono text-orange-700">${acc.password}</span>`
+                    : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">🔒 Firebase Auth</span>`;
+
+                let assignedProfileCellHtml = '';
+                if (acc.role === 'admin') {
+                    assignedProfileCellHtml = `<span class="text-xs text-amber-700 font-semibold">👑 Toàn quyền (Admin)</span>`;
+                } else {
+                    const profileOptions = Object.keys(profiles).map(pName => {
+                        const sel = (acc.assignedProfile === pName) ? 'selected' : '';
+                        return `<option value="${pName}" ${sel}>${pName}</option>`;
+                    }).join('');
+                    assignedProfileCellHtml = `
+                        <select onchange="updateAccountAssignedProfile(${idx}, this.value)" class="text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:ring-1 focus:ring-orange-500 max-w-[180px]">
+                            <option value="">-- Tất cả / Tự do --</option>
+                            ${profileOptions}
+                        </select>
+                    `;
+                }
+
+                tr.innerHTML = `
+                    <td class="py-2 px-2 font-bold text-slate-800 dark:text-slate-100">${acc.username}${uidBadge} <div class="text-[10px] text-slate-400 font-normal">${acc.displayName || ''}</div></td>
+                    <td class="py-2 px-2">${pwdDisplay}</td>
+                    <td class="py-2 px-2">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${acc.role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">
+                            ${acc.role === 'admin' ? '👑 Admin' : '👤 Học viên'}
+                        </span>
+                    </td>
+                    <td class="py-2 px-2 text-slate-600 font-medium">${assignedProfileCellHtml}</td>
+                    <td class="py-2 px-2 text-right">
+                        ${isRootAdmin ? '<span class="text-[10px] text-slate-400 italic">Admin gốc</span>' : `<button onclick="deleteUserAccount(${idx})" class="text-red-500 hover:text-red-700 font-bold text-xs">Xóa</button>`}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function updateAccountAssignedProfile(idx, newProfile) {
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Chỉ Quản trị viên mới có quyền đổi hồ sơ gắn kèm!', '🔒');
+                return;
+            }
+            if (!userAccounts[idx]) return;
+            userAccounts[idx].assignedProfile = newProfile || '';
+            saveUserAccountsSafe();
+
+            if (currentUser && currentUser.username === userAccounts[idx].username) {
+                currentUser.assignedProfile = newProfile || '';
+                localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
+            }
+
+            showToastNotification(`Đã gắn hồ sơ "${newProfile || 'Tất cả'}" cho tài khoản "${userAccounts[idx].username}"!`, '🔗');
+
+            if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                await pushAllDataToCloud(false);
+            }
+        }
+
+        async function createNewUserAccount() {
+            assertPermission('createNewUserAccount');
+            const u = document.getElementById('newAccUsername').value.trim();
+            const p = document.getElementById('newAccPassword').value.trim();
+            const d = document.getElementById('newAccDisplayName').value.trim();
+            const r = document.getElementById('newAccRole').value;
+            const prof = document.getElementById('newAccAssignedProfile').value;
+
+            if (!u || !p) return showToastNotification('Vui lòng nhập đầy đủ Tên đăng nhập (ID) và Mật khẩu!', '⚠️');
+            if (userAccounts.some(a => a.username.toLowerCase() === u.toLowerCase())) {
+                return showToastNotification('Tên tài khoản (ID) này đã tồn tại!', '⚠️');
+            }
+
+            const apiKeyInput = document.getElementById('firebaseApiKeyInput');
+            if (apiKeyInput && apiKeyInput.value.trim()) {
+                firebaseWebApiKey = apiKeyInput.value.trim();
+                localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
+            }
+
+            let createdUid = '';
+            let createdIdToken = '';
+            let createdEmail = '';
+
+            // Nếu đã cấu hình Firebase Web API Key -> Tạo tài khoản thật trên Firebase Auth (signUp)
+            if (firebaseWebApiKey && firebaseWebApiKey.trim()) {
+                if (p.length < 6) {
+                    return showToastNotification('Firebase Auth yêu cầu mật khẩu tối thiểu 6 ký tự!', '⚠️');
+                }
+                try {
+                    const signUpRes = await firebaseAuthRestCall('signUp', u, p, false);
+                    createdUid = signUpRes.localId || '';
+                    createdIdToken = signUpRes.idToken || '';
+                    createdEmail = signUpRes.email || usernameToFirebaseEmail(u);
+                } catch (err) {
+                    const code = err.message || '';
+                    if (code.includes('EMAIL_EXISTS')) {
+                        // Nếu email đã tồn tại trên Firebase Auth, thử signInWithPassword để lấy đúng UID gắn vào hồ sơ
+                        try {
+                            const signInRes = await firebaseAuthRestCall('signInWithPassword', u, p, false);
+                            createdUid = signInRes.localId || '';
+                            createdIdToken = signInRes.idToken || '';
+                            createdEmail = signInRes.email || usernameToFirebaseEmail(u);
+                        } catch (signInErr) {
+                            return showToastNotification(`Tài khoản "${u}" đã tồn tại trên Firebase Auth với mật khẩu khác!`, '❌');
+                        }
+                    } else if (code.includes('WEAK_PASSWORD')) {
+                        return showToastNotification('Mật khẩu quá yếu (Firebase yêu cầu >= 6 ký tự)!', '⚠️');
+                    } else {
+                        return showToastNotification(`Lỗi tạo tài khoản Firebase Auth: ${code}`, '❌');
+                    }
+                }
+            }
+
+            const targetProfileName = prof || d || u;
+            const newAccountObj = {
+                username: u,
+                password: p, // Chỉ lưu ở Local để Admin test offline; khi pushAllDataToCloud sẽ bị sanitizeUserAccountsForCloud() loại bỏ
+                displayName: d || u,
+                role: r,
+                assignedProfile: targetProfileName
+            };
+            if (createdUid) {
+                newAccountObj.uid = createdUid;
+                newAccountObj.firebaseEmail = createdEmail;
+            }
+
+            userAccounts.push(newAccountObj);
+            saveUserAccountsSafe();
+
+            // Đảm bảo hồ sơ học viên tồn tại và gắn uid + timestamps nhánh
+            const profiles = getProfiles();
+            const nowTs = Date.now();
+            if (!profiles[targetProfileName] && typeof collectCurrentScreenState === 'function') {
+                profiles[targetProfileName] = collectCurrentScreenState();
+                profiles[targetProfileName].clientName = targetProfileName;
+            }
+            if (profiles[targetProfileName]) {
+                if (createdUid) profiles[targetProfileName].uid = createdUid;
+                Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                    const tsField = SECTION_TS_FIELD[sec];
+                    if (!profiles[targetProfileName][tsField]) profiles[targetProfileName][tsField] = nowTs;
+                });
+                saveProfilesSafe(profiles);
+            }
+
+            // Lưu trực tiếp hồ sơ vào nhánh /users/{uid} trên Firebase Realtime DB
+            const baseRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
+            if (baseRoot && createdUid && profiles[targetProfileName]) {
+                try {
+                    const pObj = profiles[targetProfileName];
+                    const userNodePayload = {
+                        uid: createdUid,
+                        username: u,
+                        displayName: d || u,
+                        role: r,
+                        assignedProfile: targetProfileName,
+                        clientName: pObj.clientName || targetProfileName,
+                        nutritionUpdatedAt: Number(pObj.nutritionUpdatedAt) || nowTs,
+                        workoutUpdatedAt: Number(pObj.workoutUpdatedAt) || nowTs,
+                        weightLogsUpdatedAt: Number(pObj.weightLogsUpdatedAt) || nowTs,
+                        packageUpdatedAt: Number(pObj.packageUpdatedAt) || nowTs,
+                        nutrition: extractProfileSectionPayload(pObj, 'nutrition'),
+                        workout: extractProfileSectionPayload(pObj, 'workout'),
+                        weightLogs: extractProfileSectionPayload(pObj, 'weightLogs'),
+                        package: extractProfileSectionPayload(pObj, 'package')
+                    };
+                    // Ưu tiên dùng token của chính UID vừa tạo (luôn thỏa mãn Rule auth.uid === $uid), fallback sang token Admin hiện tại
+                    const authTokenForUserBranch = createdIdToken || getActiveFirebaseIdToken();
+                    let userBranchUrl = `${baseRoot}/users/${encodeURIComponent(createdUid)}.json`;
+                    if (authTokenForUserBranch) {
+                        userBranchUrl += `?auth=${encodeURIComponent(authTokenForUserBranch)}`;
+                    }
+                    await fetch(userBranchUrl, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(userNodePayload)
+                    });
+                } catch (e) {
+                    console.warn('[Firebase /users/{uid}] Không thể ghi nhánh riêng ngay lúc tạo:', e);
+                }
+            }
+
+            document.getElementById('newAccUsername').value = '';
+            document.getElementById('newAccPassword').value = '';
+            document.getElementById('newAccDisplayName').value = '';
+            renderAccountsTableUI();
+            if (cloudEndpointUrl) await pushAllDataToCloud(false);
+            showToastNotification(
+                createdUid
+                    ? `Đã tạo tài khoản Firebase Auth "${u}" (UID: ${createdUid.slice(0, 6)}…) & lưu nhánh /users/${createdUid.slice(0, 6)}…!`
+                    : `Đã tạo tài khoản Local "${u}" thành công!`,
+                '✅'
+            );
+        }
+
+        function deleteUserAccount(idx) {
+            if (userAccounts[idx].username === 'cuong8000') return;
+            userAccounts.splice(idx, 1);
+            saveUserAccountsSafe();
+            renderAccountsTableUI();
+            if (cloudEndpointUrl) pushAllDataToCloud(false);
+            showToastNotification('Đã xóa tài khoản!', '🗑️');
+        }
+
+        // =========================================================================
+        // 4. CƠ SỞ DỮ LIỆU BỆNH LÝ, THỰC PHẨM & BÀI TẬP
+        // =========================================================================
+
+
+
+        // =========================================================================
+        // 5. ĐIỀU HƯỚNG TAB, BOTTOM SHEET MOBILE 1 TAY & XỬ LÝ CHẤN THƯƠNG
+        // =========================================================================
+        const MOBILE_MORE_SHEET_TABS = ['injury', 'settings', 'analytics'];
+
+        function syncMobileMoreSheetRoleVisibility() {
+            const isEffectiveAdmin = !!(currentUser && currentUser.role === 'admin');
+            const sheetSettingsBtn = document.getElementById('mobileSheetBtn_settings');
+            const sheetAnalyticsBtn = document.getElementById('mobileSheetBtn_analytics');
+            if (sheetSettingsBtn) sheetSettingsBtn.classList.toggle('hidden', !isEffectiveAdmin);
+            if (sheetAnalyticsBtn) sheetAnalyticsBtn.classList.toggle('hidden', !isEffectiveAdmin);
+        }
+
+        function toggleMobileMoreSheet(forceOpen) {
+            const overlay = document.getElementById('mobileMoreBottomSheetOverlay');
+            if (!overlay) return;
+            syncMobileMoreSheetRoleVisibility();
+            const isCurrentlyOpen = !overlay.classList.contains('hidden');
+            const shouldOpen = (typeof forceOpen === 'boolean') ? forceOpen : !isCurrentlyOpen;
+            if (shouldOpen) {
+                overlay.classList.remove('hidden');
+                if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        function closeMobileMoreSheet() {
+            const overlay = document.getElementById('mobileMoreBottomSheetOverlay');
+            if (overlay) overlay.classList.add('hidden');
+        }
+
+        function selectTabFromMobileMoreSheet(tabName) {
+            closeMobileMoreSheet();
+            switchMainTab(tabName);
+        }
+
+        function switchMainTab(activeTab) {
+            if ((activeTab === 'settings' || activeTab === 'analytics') && (!currentUser || currentUser.role !== 'admin')) {
+                showToastNotification('Chỉ Quản trị viên (Admin / PT) mới có quyền truy cập mục này!', '🔒');
+                return;
+            }
+            closeMobileMoreSheet();
+            syncMobileMoreSheetRoleVisibility();
+
+            TABS.forEach(t => {
+                const contentEl = document.getElementById('tabContent_' + t);
+                const btnEl = document.getElementById('btnTab_' + t);
+                if (!contentEl || !btnEl) return;
+                if (t === activeTab) {
+                    contentEl.classList.remove('hidden');
+                    if (t === 'nutrition') contentEl.classList.add('grid');
+                    btnEl.classList.add('tab-active');
+                } else {
+                    contentEl.classList.add('hidden');
+                    contentEl.classList.remove('grid');
+                    btnEl.classList.remove('tab-active');
+                }
+            });
+
+            // Đồng bộ trạng thái active cho thanh Bottom Navigation Bar 5 nút trên mobile
+            const isMoreGroupActive = MOBILE_MORE_SHEET_TABS.includes(activeTab);
+            document.querySelectorAll('.mobile-nav-btn').forEach(navBtn => {
+                const tabAttr = navBtn.getAttribute('data-tab');
+                const isBtnActive = (tabAttr === activeTab) || (tabAttr === 'more' && isMoreGroupActive);
+                if (isBtnActive) {
+                    navBtn.classList.add('text-orange-600', 'font-extrabold', 'bg-orange-50');
+                    navBtn.classList.remove('text-slate-600');
+                } else {
+                    navBtn.classList.remove('text-orange-600', 'font-extrabold', 'bg-orange-50');
+                    navBtn.classList.add('text-slate-600');
+                }
+            });
+
+            // Highlight mục tương ứng bên trong Bottom Sheet "☰ Thêm"
+            document.querySelectorAll('.mobile-sheet-item').forEach(itemBtn => {
+                const sTab = itemBtn.getAttribute('data-sheet-tab');
+                if (sTab === activeTab) {
+                    itemBtn.classList.add('border-orange-400', 'bg-orange-50', 'ring-1', 'ring-orange-300');
+                    itemBtn.classList.remove('border-slate-200', 'bg-slate-50');
+                } else {
+                    itemBtn.classList.remove('border-orange-400', 'bg-orange-50', 'ring-1', 'ring-orange-300');
+                    itemBtn.classList.add('border-slate-200', 'bg-slate-50');
+                }
+            });
+
+            if (activeTab === 'today') {
+                if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+            } else if (activeTab === 'workout') {
+                renderDaySelector();
+                renderCurrentDayWorkout();
+                renderExerciseLibrary();
+            } else if (activeTab === 'cost') {
+                renderWeightChart();
+                renderWeightHistoryList();
+            } else if (activeTab === 'injury') {
+                renderInjuryAffectedPreview();
+            } else if (activeTab === 'settings') {
+                renderPermissionsSettingsUI();
+                renderAccountsTableUI();
+            } else if (activeTab === 'analytics') {
+                if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+            }
+            window.currentActiveMainTab = activeTab;
+            if (typeof applyMemberLeanUI === 'function') {
+                applyMemberLeanUI(!!(currentUser && currentUser.role === 'member'));
+            }
+            if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
+            if (typeof renderMuscleRecoveryHeatmap === 'function' && activeTab === 'workout') renderMuscleRecoveryHeatmap();
+        }
+
+        function getExerciseWarnings(exIdOrName) {
+            let matchedId = exIdOrName;
+            const foundEx = EXERCISE_LIBRARY.find(e => e.id === exIdOrName || e.name === exIdOrName);
+            if (foundEx) matchedId = foundEx.id;
+
+            // Chỉ những cặp (bệnh lý, bài tập) thực sự chống chỉ định trực tiếp mới giữ màu Đỏ (Rose-600).
+            // Các bài tập còn lại chuyển sang Vàng Hổ Phách (Amber-600 - Lưu ý điều chỉnh kỹ thuật/RPE) để học viên không bị tâm lý lo sợ.
+
+            const warnings = [];
+            selectedInjuries.forEach(injId => {
+                const cond = INJURY_CONDITIONS.find(c => c.id === injId);
+                if (cond && cond.specificWarnings[matchedId]) {
+                    const isContraindicated = (CONTRAINDICATED_PAIRS[injId] || []).includes(matchedId);
+                    const rawMsg = cond.specificWarnings[matchedId];
+                    const cleanMsg = isContraindicated
+                        ? rawMsg
+                        : rawMsg.replace(/^🚨\s*/, '⚠️ Lưu ý điều chỉnh: ');
+                    warnings.push({
+                        conditionId: cond.id,
+                        conditionName: cond.name,
+                        rpeCap: cond.rpeCap,
+                        severity: isContraindicated ? 'contraindicated' : 'caution',
+                        message: cleanMsg,
+                        safeSwapId: cond.safeSwaps ? cond.safeSwaps[matchedId] : null
+                    });
+                }
+            });
+            return warnings;
+        }
+
+        function swapFlaggedExerciseInSchedule(itemIdx, newExId) {
+            const newEx = EXERCISE_LIBRARY.find(e => e.id === newExId);
+            if (!newEx) return;
+            weeklyWorkoutPlan[currentSelectedDay].items[itemIdx] = {
+                id: newEx.id,
+                name: newEx.name,
+                muscle: newEx.muscle,
+                sets: newEx.defaultSets,
+                reps: newEx.defaultReps,
+                note: '✅ Đã đổi bài an toàn (RPE 7.5)',
+                rest: newEx.defaultRest
+            };
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã đổi sang bài tập thay thế an toàn!', '🔄');
+        }
+
+        // =========================================================================
+        // BẢN ĐỒ ÁNH XẠ 1RM TOÀN DIỆN CHO TẤT CẢ CÁC BÀI TẬP VÀ GIÁO ÁN (EXCEL & THƯ VIỆN)
+        // =========================================================================
+
+        function resolveExercise1RMConfig(ex) {
+            if (!ex) return null;
+            const exId = String(ex.id || '').toLowerCase().trim();
+            if (EXERCISE_1RM_LOOKUP[exId]) return EXERCISE_1RM_LOOKUP[exId];
+
+            // Tra cứu từ EXERCISE_LIBRARY
+            const libEx = EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name);
+            if (libEx && libEx.rmRef) {
+                return { ref: libEx.rmRef, ratio: libEx.rmRatio || 0.7 };
+            }
+
+            // Phân tích thông minh theo tên bài tập
+            const nameStr = String(ex.name || '').toLowerCase();
+            if (nameStr.includes('bench') || nameStr.includes('ngực') || nameStr.includes('chest press') || nameStr.includes('dips')) {
+                return { ref: 'bench', ratio: 0.75 };
+            }
+            if (nameStr.includes('shoulder') || nameStr.includes('ohp') || nameStr.includes('đẩy vai') || nameStr.includes('arnold')) {
+                return { ref: 'bench', ratio: 0.55 };
+            }
+            if (nameStr.includes('squat') || nameStr.includes('gánh tạ') || nameStr.includes('đạp đùi') || nameStr.includes('leg press') || nameStr.includes('thrust')) {
+                return { ref: 'squat', ratio: nameStr.includes('leg press') ? 1.5 : (nameStr.includes('thrust') ? 0.85 : 0.80) };
+            }
+            if (nameStr.includes('deadlift') || nameStr.includes('rdl') || nameStr.includes('kéo lưng') || nameStr.includes('pull') || nameStr.includes('row')) {
+                return { ref: 'deadlift', ratio: (nameStr.includes('row') || nameStr.includes('pull')) ? 0.50 : 0.80 };
+            }
+            return null;
+        }
+
+        function calculateExerciseWeightFrom1RM(ex, optRMs = null) {
+            if (!ex) return null;
+            const bench1RM = optRMs?.bench ?? (parseFloat(document.getElementById('rmBench')?.value) || 110);
+            const squat1RM = optRMs?.squat ?? (parseFloat(document.getElementById('rmSquat')?.value) || 120);
+            const dead1RM = optRMs?.deadlift ?? (parseFloat(document.getElementById('rmDeadlift')?.value) || 165);
+
+            const nameStr = (String(ex.name || '') + ' ' + String(ex.id || '')).toLowerCase();
+
+            // Phân biệt bài tập tạ đơn (Dumbbell - tính trọng lượng cho MỖI BÊN tay) vs Barbell/Machine
+            const isDumbbell = /dumbbell|\bdb\b|_db|\(db\)|db-|tạ đơn|dumbell|single\s*arm|1\s*tay|1\s*bên|mỗi bên/i.test(nameStr) ||
+                ['db_bench_press', 'incline_db_press', 'incline_db_bench', 'arnold_press', 'lateral_raise', 'incline_db_curl', 'hammer_curl', 'single_arm_db_row', 'bulgarian_split_squat', 'poliquin_split_squat', 'db_rdl', 'db_floor_press', 'goblet_squat', 'renegade_row', 'thruster', 'box_step_up'].includes(ex.id);
+
+            const warns = (typeof getExerciseWarnings === 'function') ? getExerciseWarnings(ex.id || ex.name) : [];
+            const isWarn = warns.length > 0;
+            const warnFactor = isWarn ? 0.85 : 1.0;
+
+            if (isDumbbell) {
+                // Nhóm DB Chân 1 bên / 2 tay (Bulgarian Split Squat, DB Lunge, DB RDL, Box Step-Up)
+                const isDbLeg = /bulgarian|split\s*squat|lunge|step[-_\s]*up|rdl|chân|đùi|mông/i.test(nameStr) ||
+                    ['bulgarian_split_squat', 'poliquin_split_squat', 'box_step_up', 'db_rdl'].includes(ex.id);
+
+                // Nhóm DB Isolation cô lập (Lateral Raise, Front Raise, Rear Delt, Fly, Curl, Hammer Curl, Tricep Extension/Kickback)
+                const isDbIso = !isDbLeg && (/lateral|bay vai|front\s*raise|rear\s*delt|fly|pec\s*deck|curl|bắp tay|tay trước|tay sau|tricep|kickback|skull\s*crusher|extension|duỗi tay/i.test(nameStr) ||
+                    ['lateral_raise', 'incline_db_curl', 'hammer_curl'].includes(ex.id));
+
+                // Nhóm DB Compound đẩy/kéo 2 tay (Bench Press, Incline Press, Shoulder Press, Row)
+                const isDbCompound = !isDbLeg && !isDbIso;
+
+                if (isDbCompound) {
+                    // Mức tạ MỖI BÊN = làm tròn bội số 2.5 kg của (Barbell_1RM * 0.32) đến 0.35 (ví dụ Bench 110kg -> ~35–37.5 kg/bên, trần tối đa 42.5 kg/bên nếu 1RM <= 130kg)
+                    const baseRM = bench1RM;
+                    const ratio = 0.33 * warnFactor;
+                    let weightKg = Math.round((baseRM * ratio) / 2.5) * 2.5;
+                    if (baseRM <= 130 && weightKg > 42.5) {
+                        weightKg = 42.5;
+                    }
+                    if (weightKg < 5) weightKg = 5;
+                    return {
+                        weightKg,
+                        isDumbbell: true,
+                        isWarn,
+                        baseRM,
+                        ref: 'bench',
+                        ratio: 0.33
+                    };
+                } else if (isDbIso) {
+                    // Mức tạ MỖI BÊN = làm tròn bội số 2.5 kg (hoặc 1–2 kg nếu dưới 10 kg) của (rmBench * 0.11) đến 0.14 (ví dụ Bench 110kg -> 12–15 kg/bên, trần tối đa 22.5 kg/bên)
+                    const baseRM = bench1RM;
+                    const ratio = 0.125 * warnFactor;
+                    let raw = baseRM * ratio;
+                    let weightKg;
+                    if (raw < 10) {
+                        weightKg = Math.round(raw);
+                    } else {
+                        weightKg = Math.round(raw / 2.5) * 2.5;
+                    }
+                    if (weightKg > 22.5) weightKg = 22.5;
+                    if (weightKg < 2) weightKg = 2;
+                    return {
+                        weightKg,
+                        isDumbbell: true,
+                        isWarn,
+                        baseRM,
+                        ref: 'bench',
+                        ratio: 0.125
+                    };
+                } else {
+                    // Nhóm DB Chân: mức tạ MỖI BÊN = làm tròn bội số 2.5 kg của (rmSquat * 0.22) đến 0.26 (ví dụ Squat 120kg -> 27.5–30 kg/bên)
+                    const baseRM = squat1RM;
+                    const ratio = 0.24 * warnFactor;
+                    let weightKg = Math.round((baseRM * ratio) / 2.5) * 2.5;
+                    if (weightKg > 40) weightKg = 40;
+                    if (weightKg < 5) weightKg = 5;
+                    return {
+                        weightKg,
+                        isDumbbell: true,
+                        isWarn,
+                        baseRM,
+                        ref: 'squat',
+                        ratio: 0.24
+                    };
+                }
+            }
+
+            // Bài tập thanh đòn (Barbell) / Máy (Machine) / Cáp (Cable)
+            const cfg = resolveExercise1RMConfig(ex);
+            let ref = cfg?.ref || 'bench';
+            let ratio = cfg?.ratio || 0.75;
+            if (!cfg) {
+                if (nameStr.includes('bench') || nameStr.includes('ngực') || nameStr.includes('chest') || nameStr.includes('dips')) {
+                    ref = 'bench'; ratio = 0.75;
+                } else if (nameStr.includes('shoulder') || nameStr.includes('ohp') || nameStr.includes('đẩy vai')) {
+                    ref = 'bench'; ratio = 0.55;
+                } else if (nameStr.includes('squat') || nameStr.includes('gánh tạ') || nameStr.includes('đạp đùi') || nameStr.includes('leg press') || nameStr.includes('thrust')) {
+                    ref = 'squat'; ratio = nameStr.includes('leg press') ? 1.5 : (nameStr.includes('thrust') ? 0.85 : 0.80);
+                } else if (nameStr.includes('deadlift') || nameStr.includes('rdl') || nameStr.includes('kéo lưng') || nameStr.includes('pull') || nameStr.includes('row')) {
+                    ref = 'deadlift'; ratio = (nameStr.includes('row') || nameStr.includes('pull')) ? 0.50 : 0.80;
+                }
+            }
+
+            const baseRM = ref === 'bench' ? bench1RM : (ref === 'squat' ? squat1RM : dead1RM);
+            const effectiveRatio = isWarn ? (ratio * 0.85) : ratio;
+            const weightKg = Math.round((baseRM * effectiveRatio) / 2.5) * 2.5;
+
+            return {
+                weightKg,
+                isDumbbell: false,
+                isWarn,
+                baseRM,
+                ref,
+                ratio
+            };
+        }
+
+        let _rmDebounceTimer = null;
+        function on1RMInputChange() {
+            clearTimeout(_rmDebounceTimer);
+            _rmDebounceTimer = setTimeout(() => {
+                autoFillWeightsFrom1RM({ silent: true });
+                saveWorkingDraftToLocal();
+                const b = document.getElementById('rmBench')?.value;
+                const s = document.getElementById('rmSquat')?.value;
+                const d = document.getElementById('rmDeadlift')?.value;
+                recordStudentAuditLog('rm_change', `Cập nhật mức tạ 1RM: Bench ${b}kg, Squat ${s}kg, Deadlift ${d}kg`);
+            }, 350);
+        }
+
+        function autoFillWeightsFrom1RM(opts = {}) {
+            const bench1RM = parseFloat(document.getElementById('rmBench')?.value) || 110;
+            const squat1RM = parseFloat(document.getElementById('rmSquat')?.value) || 120;
+            const dead1RM = parseFloat(document.getElementById('rmDeadlift')?.value) || 165;
+            const rms = { bench: bench1RM, squat: squat1RM, deadlift: dead1RM };
+
+            let updatedCount = 0;
+            Object.keys(weeklyWorkoutPlan || {}).forEach(dayKey => {
+                const day = weeklyWorkoutPlan[dayKey];
+                if (!day || !Array.isArray(day.items)) return;
+                day.items.forEach(item => {
+                    const res = calculateExerciseWeightFrom1RM(item, rms);
+                    if (res && res.weightKg > 0) {
+                        updatedCount++;
+                        // Giữ lại ghi chú kỹ thuật gốc nếu có (VD: Drop Sets to Failure, FST-7, Superset...)
+                        let cleanOldNote = String(item.note || '')
+                            .replace(/^(?:⚠️|🏋️)\s*~\d+(?:\.\d+)?kg(?:\s*\([^)]+\))*\s*•?\s*/gi, '')
+                            .replace(/~?\d+(?:\.\d+)?kg\s*(?:\(mỗi bên\))?/gi, '')
+                            .trim();
+
+                        const sideSuffix = res.isDumbbell ? ' (mỗi bên)' : '';
+                        const rpeTag = res.isWarn ? 'Giảm tải RPE 6.5-7' : 'RPE 8';
+                        const prefix = res.isWarn 
+                            ? `⚠️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})` 
+                            : `🏋️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})`;
+                        item.note = cleanOldNote ? `${prefix} • ${cleanOldNote}` : prefix;
+
+                        // Đồng bộ mức tạ vào các hiệp tập (setLogs) chưa hoàn thành
+                        const numSets = Math.max(1, parseInt(item.sets) || 3);
+                        if (!Array.isArray(item.setLogs)) item.setLogs = [];
+                        const defaultReps = String(item.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
+                        while (item.setLogs.length < numSets) {
+                            item.setLogs.push({ done: false, weight: String(res.weightKg), reps: defaultReps });
+                        }
+                        item.setLogs.forEach(s => {
+                            if (!s.done && (!s.weight || opts.overwriteSets)) {
+                                s.weight = String(res.weightKg);
+                            }
+                        });
+                    }
+                });
+            });
+
+            if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+            if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+            if (!opts.silent && typeof showToastNotification === 'function') {
+                showToastNotification(`Đã chuẩn hóa và tự động điền mức tạ cho ${updatedCount} bài tập (Barbell & Dumbbell mỗi bên)!`, '🏋️');
+            }
+        }
+
+        function renderInjuryCheckboxes() {
+            const container = document.getElementById('injuryCheckboxContainer');
+            if (!container) return;
+            container.innerHTML = '';
+            INJURY_CONDITIONS.forEach(cond => {
+                const checked = selectedInjuries.includes(cond.id);
+                const label = document.createElement('label');
+                label.className = `flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-red-50 border-red-400 text-red-900 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-300'}`;
+                label.innerHTML = `
+                    <input type="checkbox" value="${cond.id}" ${checked ? 'checked' : ''} onchange="toggleInjuryCondition('${cond.id}')" class="mt-0.5 accent-red-600 w-4 h-4">
+                    <div>
+                        <div class="font-bold leading-tight">${cond.name}</div>
+                        <div class="text-[11px] ${checked ? 'text-red-600 font-semibold' : 'text-slate-500'} mt-1">${cond.rpeCap}</div>
+                    </div>
+                `;
+                container.appendChild(label);
+            });
+        }
+
+        function toggleInjuryCondition(id) {
+            if (selectedInjuries.includes(id)) {
+                selectedInjuries = selectedInjuries.filter(item => item !== id);
+            } else {
+                selectedInjuries.push(id);
+            }
+            onInjuryChange();
+            saveWorkingDraftToLocal();
+        }
+
+        function renderInjuryAffectedPreview() {
+            const box = document.getElementById('injuryAffectedExercisesPreview');
+            if (!box) return;
+            box.innerHTML = '';
+            if (selectedInjuries.length === 0) {
+                box.innerHTML = `<div class="text-slate-500 italic">Hiện không có chấn thương nào được đánh dấu. Học viên có thể tập luyện toàn bộ các bài tập với cường độ tiêu chuẩn (RPE 8-9).</div>`;
+                return;
+            }
+            EXERCISE_LIBRARY.forEach(ex => {
+                const warns = getExerciseWarnings(ex.id);
+                if (warns.length > 0) {
+                    const hasContra = warns.some(w => w.severity === 'contraindicated');
+                    const div = document.createElement('div');
+                    div.className = hasContra
+                        ? 'p-2.5 rounded-lg bg-rose-50/80 border border-rose-300'
+                        : 'p-2.5 rounded-lg bg-amber-50/70 border border-amber-300';
+                    div.innerHTML = `
+                        <div class="font-bold ${hasContra ? 'text-rose-700' : 'text-amber-800'}">${hasContra ? '⛔' : '⚠️'} ${ex.name} <span class="text-slate-500 font-normal">(${ex.muscle})</span></div>
+                        ${warns.map(w => `<div class="text-slate-700 mt-1 pl-2 border-l-2 ${w.severity === 'contraindicated' ? 'border-rose-500' : 'border-amber-500'}">${w.message}</div>`).join('')}
+                    `;
+                    box.appendChild(div);
+                }
+            });
+        }
+
+        function onInjuryChange() {
+            renderInjuryCheckboxes();
+            renderInjuryAffectedPreview();
+
+            const badge = document.getElementById('injuryStatusBadge');
+            const rpeText = document.getElementById('rpeGuidelineText');
+            const bannerWorkout = document.getElementById('activeInjuryBannerWorkout');
+            const detailsList = document.getElementById('activeInjuryDetailsList');
+            const digestiveWarn = document.getElementById('digestiveNutritionWarning');
+            const badgeTabInjury = document.getElementById('badgeTabInjury');
+            const badgeTabWorkout = document.getElementById('badgeTabWorkout');
+
+            if (selectedInjuries.includes('digestive_gerd')) digestiveWarn.classList.remove('hidden');
+            else digestiveWarn.classList.add('hidden');
+
+            if (selectedInjuries.length === 0) {
+                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300';
+                badge.innerText = '✅ Không có chấn thương / Thể trạng bình thường';
+                rpeText.className = 'text-lg font-extrabold text-emerald-600 mt-1';
+                rpeText.innerText = 'RPE 8 - 9 (Tiêu chuẩn)';
+                bannerWorkout.classList.add('hidden');
+
+                badgeTabInjury.className = 'text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full';
+                badgeTabInjury.innerText = 'An toàn';
+                badgeTabWorkout.className = 'text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full';
+                badgeTabWorkout.innerText = '7 ngày';
+            } else {
+                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-400';
+                badge.innerText = `⚠️ Đang áp dụng ${selectedInjuries.length} lưu ý điều chỉnh bệnh lý / khớp`;
+                
+                const hasSevere = selectedInjuries.includes('lower_back') || selectedInjuries.includes('cardio_bp');
+                rpeText.className = 'text-lg font-extrabold text-red-600 mt-1';
+                rpeText.innerText = hasSevere ? 'Giới hạn RPE 6.5 - 7.5 (Cấm tập tới Failure)' : 'Giới hạn RPE 7 - 7.5 (Tăng kiểm soát Tempo)';
+
+                bannerWorkout.classList.remove('hidden');
+                detailsList.innerHTML = '';
+                selectedInjuries.forEach(id => {
+                    const c = INJURY_CONDITIONS.find(item => item.id === id);
+                    if (c) {
+                        const div = document.createElement('div');
+                        div.innerHTML = `• <strong>${c.name}:</strong> ${c.generalAdvice} <em>(${c.rpeCap})</em>`;
+                        detailsList.appendChild(div);
+                    }
+                });
+
+                badgeTabInjury.className = 'text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold';
+                badgeTabInjury.innerText = `${selectedInjuries.length} lưu ý`;
+                badgeTabWorkout.className = 'text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold';
+                badgeTabWorkout.innerText = '⚠️ Lưu ý khớp';
+            }
+
+            renderCurrentDayWorkout();
+            renderExerciseLibrary();
+            renderDaySelector();
+        }
+
+        function autoAdjustScheduleRPE() {
+            if (selectedInjuries.length === 0) return showToastNotification('Học viên hiện không có chấn thương nào được đánh dấu ở Tab 2!', 'ℹ️');
+            let updatedCount = 0;
+            Object.keys(weeklyWorkoutPlan).forEach(dayKey => {
+                weeklyWorkoutPlan[dayKey].items.forEach(ex => {
+                    const warns = getExerciseWarnings(ex.id || ex.name);
+                    if (warns.length > 0) {
+                        ex.note = `⚠️ Hạ RPE 6.5-7 | Kiểm soát kỹ thuật`;
+                        updatedCount++;
+                    }
+                });
+            });
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification(`Đã tự động cập nhật RPE an toàn cho ${updatedCount} bài tập thuộc diện cảnh báo!`, '⚡');
+        }
+
+        // =========================================================================
+        // 6. VẼ SƠ ĐỒ GIẢI PHẪU 2D FLAT VECTOR (HEVY STYLE) & QUẢN LÝ LỊCH TẬP (TAB 3)
+        // =========================================================================
+        const ANATOMY_SVG_PATHS = {
+            // Viền silhouette cơ thể người cơ bản (viewBox 0 0 100 200) - Flat 2D Vector tối giản, ít điểm neo
+            outline_front: "M50,6 C55,6 58,10 58,16 C58,22 55,26 50,26 C45,26 42,22 42,16 C42,10 45,6 50,6 Z M45,27 L30,32 C24,34 21,39 20,46 L16,74 L13,98 C12,102 15,105 18,104 L22,98 L26,76 L31,52 L34,74 L35,96 L33,138 L35,178 L33,192 C33,195 39,196 42,194 L44,178 L46,138 L48,104 L52,104 L54,138 L56,178 L58,194 C61,196 67,195 67,192 L65,178 L67,138 L65,96 L66,74 L69,52 L74,76 L78,98 L82,104 C85,105 88,102 87,98 L84,74 L80,46 C79,39 76,34 70,32 L55,27 Z",
+            outline_back:  "M50,6 C55,6 58,10 58,16 C58,22 55,26 50,26 C45,26 42,22 42,16 C42,10 45,6 50,6 Z M44,27 L29,32 C23,34 20,39 19,46 L16,74 L13,98 C12,102 15,105 18,104 L22,98 L26,76 L31,52 L35,74 L35,96 L33,138 L35,178 L33,192 C33,195 39,196 42,194 L44,178 L46,138 L48,104 L52,104 L54,138 L56,178 L58,194 C61,196 67,195 67,192 L65,178 L67,138 L65,96 L65,74 L69,52 L74,76 L78,98 L82,104 C85,105 88,102 87,98 L84,74 L81,46 C80,39 77,34 71,32 L56,27 Z",
+
+            // 4 nhóm cơ cốt lõi (Bản nháp Bước 1: Chest, Quads, Lats, Glutes)
+            chest:      "M32,35 C37,33 45,34 49,36 L49,51 C43,53 35,51 32,46 Z M68,35 C63,33 55,34 51,36 L51,51 C57,53 65,51 68,46 Z",
+            quads:      "M35,98 L47,102 L46,136 C41,138 37,137 34,135 Z M65,98 L53,102 L54,136 C59,138 63,137 66,135 Z",
+            lats:       "M32,40 L48,35 L48,72 L35,68 L31,48 Z M68,40 L52,35 L52,72 L65,68 L69,48 Z",
+            glutes:     "M35,83 L49,83 L49,102 C42,104 36,101 35,95 Z M65,83 L51,83 L51,102 C58,104 64,101 65,95 Z",
+
+            // Các nhóm cơ bổ trợ để hiển thị trọn vẹn Secondary Muscles của Bench Press & Squat
+            shoulders:  "M31,32 C25,34 21,39 21,46 L31,47 L32,35 Z M69,32 C75,34 79,39 79,46 L69,47 L68,35 Z",
+            biceps:     "M21,48 L30,49 L27,71 L18,70 Z M79,48 L70,49 L73,71 L82,70 Z",
+            triceps:    "M21,48 L30,49 L27,71 L18,70 Z M79,48 L70,49 L73,71 L82,70 Z",
+            core:       "M39,53 L61,53 L59,81 L41,81 Z",
+            hamstrings: "M35,104 L47,104 L46,136 L34,135 Z M65,104 L53,104 L54,136 L66,135 Z",
+            calves:     "M34,141 L45,141 L44,173 L35,173 Z M66,141 L55,141 L56,173 L65,173 Z"
+        };
+
+        function renderAnatomySVG(viewType = 'front', primaryMuscles = [], secondaryMuscles = []) {
+            const outlineD = viewType === 'back' ? ANATOMY_SVG_PATHS.outline_back : ANATOMY_SVG_PATHS.outline_front;
+            const secondaryPaths = (secondaryMuscles || [])
+                .filter(m => ANATOMY_SVG_PATHS[m])
+                .map(m => `<path d="${ANATOMY_SVG_PATHS[m]}" class="fill-amber-400/60 dark:fill-amber-400/50"/>`)
+                .join('');
+            const primaryPaths = (primaryMuscles || [])
+                .filter(m => ANATOMY_SVG_PATHS[m])
+                .map(m => `<path d="${ANATOMY_SVG_PATHS[m]}" class="fill-orange-500 dark:fill-orange-500"/>`)
+                .join('');
+
+            return `<svg viewBox="0 0 100 200" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                <path d="${outlineD}" class="fill-slate-100 dark:fill-slate-800 stroke-slate-300 dark:stroke-slate-700" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+                ${secondaryPaths}
+                ${primaryPaths}
+            </svg>`;
+        }
+
+        function generateAnatomySVG(svgTypeOrEx) {
+            if (svgTypeOrEx && typeof svgTypeOrEx === 'object' && svgTypeOrEx.anatomy) {
+                const { view, primary, secondary } = svgTypeOrEx.anatomy;
+                return renderAnatomySVG(view, primary, secondary);
+            }
+            const svgType = typeof svgTypeOrEx === 'string' ? svgTypeOrEx : (svgTypeOrEx?.svgType || 'chest_mid');
+            const fallbackMap = {
+                chest_mid:       { view: 'front', primary: ['chest'],      secondary: ['shoulders', 'triceps'] },
+                chest_upper:     { view: 'front', primary: ['chest'],      secondary: ['shoulders', 'triceps'] },
+                chest_lower:     { view: 'front', primary: ['chest'],      secondary: ['triceps', 'shoulders'] },
+                chest_iso:       { view: 'front', primary: ['chest'],      secondary: ['shoulders'] },
+                back_full:       { view: 'back',  primary: ['lats', 'glutes'], secondary: ['hamstrings', 'shoulders'] },
+                back_lats:       { view: 'back',  primary: ['lats'],       secondary: ['biceps', 'shoulders'] },
+                back_mid:        { view: 'back',  primary: ['lats'],       secondary: ['shoulders', 'biceps'] },
+                back_lower:      { view: 'back',  primary: ['glutes'],     secondary: ['lats', 'hamstrings'] },
+                legs_quads:      { view: 'front', primary: ['quads'],      secondary: ['glutes', 'core'] },
+                legs_iso:        { view: 'front', primary: ['quads'],      secondary: ['calves'] },
+                legs_hams:       { view: 'back',  primary: ['hamstrings'], secondary: ['glutes', 'calves'] },
+                legs_glutes:     { view: 'back',  primary: ['glutes'],     secondary: ['hamstrings', 'quads'] },
+                legs_calves:     { view: 'back',  primary: ['calves'],     secondary: ['hamstrings'] },
+                shoulders_front: { view: 'front', primary: ['shoulders'],  secondary: ['triceps', 'core'] },
+                shoulders_side:  { view: 'front', primary: ['shoulders'],  secondary: [] },
+                shoulders_rear:  { view: 'back',  primary: ['shoulders'],  secondary: ['lats'] },
+                arms_biceps:     { view: 'front', primary: ['biceps'],     secondary: ['shoulders'] },
+                arms_triceps:    { view: 'back',  primary: ['triceps'],    secondary: ['shoulders'] },
+                core_abs:        { view: 'front', primary: ['core'],       secondary: ['shoulders'] }
+            };
+            const mapped = fallbackMap[svgType] || fallbackMap.chest_mid;
+            return renderAnatomySVG(mapped.view, mapped.primary, mapped.secondary);
+        }
+
+        function initDefaultWorkoutPlan() {
+            weeklyWorkoutPlan = {
+                mon: { title: 'Push A (Ngực - Vai - Tay sau)', items: [
+                    { id: 'bench_press', name: 'Barbell Bench Press (Đẩy ngực ngang đòn)', muscle: 'Ngực giữa, Vai trước, Tay sau', sets: 4, reps: '6-8', note: 'RPE 8 (80% 1RM)', rest: 120 },
+                    { id: 'incline_db_press', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', muscle: 'Ngực trên, Vai trước', sets: 3, reps: '8-10', note: 'RPE 8', rest: 90 },
+                    { id: 'pec_deck_fly', name: 'Pec Deck Machine Fly (Máy ép ngực cô lập)', muscle: 'Cô lập Ngực giữa', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
+                    { id: 'lateral_raise', name: 'Dumbbell / Cable Lateral Raise (Bay vai ngang)', muscle: 'Cơ vai giữa (Side Delts)', sets: 4, reps: '12-15', note: 'Kiểm soát', rest: 60 },
+                    { id: 'tricep_pushdown', name: 'Cable Tricep Pushdown (Duỗi cáp tay sau)', muscle: 'Tay sau (Triceps)', sets: 3, reps: '10-15', note: 'RPE 8.5', rest: 60 },
+                    { id: 'overhead_tricep_ext', name: 'Overhead Cable Tricep Extension (Duỗi tay sau qua đầu)', muscle: 'Đầu dài tay sau', sets: 3, reps: '12-15', note: 'Kéo giãn sâu', rest: 60 }
+                ]},
+                tue: { title: 'Pull A (Lưng - Xô - Tay trước)', items: [
+                    { id: 'deadlift', name: 'Conventional / Sumo Deadlift (Kéo lưng đòn)', muscle: 'Chuỗi sau, Lưng dưới', sets: 3, reps: '5', note: 'Dùng Straps, RPE 8', rest: 150 },
+                    { id: 'pull_up', name: 'Pull-Ups / Lat Pulldown (Kéo xà đơn / Kéo cáp xô)', muscle: 'Cơ xô (Lats)', sets: 4, reps: '8-12', note: 'RPE 8', rest: 90 },
+                    { id: 'seated_cable_row', name: 'Seated Cable Row (Ngồi kéo cáp lưng giữa)', muscle: 'Lưng giữa', sets: 3, reps: '10-12', note: 'Ép bả vai', rest: 75 },
+                    { id: 'face_pull', name: 'Rope Face Pull (Kéo cáp dây thừng về mặt)', muscle: 'Vai sau, Cơ xoay vai', sets: 3, reps: '15', note: 'Bảo vệ khớp vai', rest: 60 },
+                    { id: 'barbell_curl', name: 'Barbell / EZ-Bar Bicep Curl (Cuốn tạ đòn tay trước)', muscle: 'Tay trước', sets: 3, reps: '8-12', note: 'RPE 8', rest: 60 },
+                    { id: 'hammer_curl', name: 'Dumbbell Hammer Curl (Cuốn tạ búa dày cánh tay)', muscle: 'Cánh tay quay, Tay trước', sets: 3, reps: '10-12', note: 'Cổ tay thẳng', rest: 60 }
+                ]},
+                wed: { title: 'Legs A (Chân - Mông - Bụng)', items: [
+                    { id: 'barbell_squat', name: 'Barbell Back Squat (Gánh tạ đòn)', muscle: 'Đùi trước, Mông', sets: 4, reps: '6-8', note: 'RPE 8', rest: 150 },
+                    { id: 'romanian_deadlift', name: 'Romanian Deadlift - RDL (Deadlift chân thẳng)', muscle: 'Đùi sau, Mông', sets: 3, reps: '8-10', note: 'Căng đùi sau', rest: 120 },
+                    { id: 'leg_press', name: '45° Leg Press (Đạp đùi máy)', muscle: 'Đùi trước, Mông', sets: 3, reps: '10-12', note: 'RPE 8', rest: 90 },
+                    { id: 'seated_leg_curl', name: 'Seated / Lying Leg Curl (Máy móc đùi sau cô lập)', muscle: 'Đùi sau (Hamstrings)', sets: 3, reps: '12-15', note: 'Móc sâu giữ 1s', rest: 60 },
+                    { id: 'calf_raise', name: 'Standing Calf Raise (Nhón bắp chân)', muscle: 'Bắp chân', sets: 3, reps: '15-20', note: 'Hết biên độ', rest: 60 },
+                    { id: 'hanging_leg_raise', name: 'Hanging Leg Raise / Cable Crunch (Treo người nâng chân)', muscle: 'Cơ bụng', sets: 3, reps: '12-15', note: 'Kiểm soát', rest: 60 }
+                ]},
+                thu: { title: 'Nghỉ ngơi / Phục hồi chủ động', items: [] },
+                fri: { title: 'Upper Body (Thân Trên Toàn Diện)', items: [
+                    { id: 'overhead_press', name: 'Overhead Press - OHP (Đẩy vai đứng/ngồi)', muscle: 'Vai, Tay sau', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
+                    { id: 'barbell_row', name: 'Bent-Over Barbell Row (Gập người kéo tạ đòn)', muscle: 'Lưng giữa, Xô', sets: 4, reps: '8-10', note: 'RPE 8', rest: 90 },
+                    { id: 'chest_dips', name: 'Chest Dips (Xà kép tập ngực)', muscle: 'Ngực dưới, Tay sau', sets: 3, reps: '8-12', note: 'RPE 8', rest: 90 },
+                    { id: 'straight_arm_pulldown', name: 'Straight Arm Pulldown / DB Pullover', muscle: 'Cô lập Cơ xô (Lats)', sets: 3, reps: '12-15', note: 'Ép sát đùi', rest: 60 },
+                    { id: 'reverse_pec_deck', name: 'Reverse Pec Deck / Rear Delt Fly (Ép ngực ngược)', muscle: 'Vai sau (Rear Delts)', sets: 3, reps: '12-15', note: 'Mở rộng vai sau', rest: 60 },
+                    { id: 'incline_db_curl', name: 'Incline Dumbbell Curl (Cuốn tạ đơn ghế dốc)', muscle: 'Đầu dài cơ nhị đầu', sets: 3, reps: '10-12', note: 'Kéo giãn tay trước', rest: 60 }
+                ]},
+                sat: { title: 'Lower Body (Thân Dưới & Core)', items: [
+                    { id: 'hip_thrust', name: 'Barbell / DB Hip Thrust (Đẩy hông kích hoạt mông)', muscle: 'Cơ mông lớn', sets: 4, reps: '8-12', note: 'Siết đỉnh 2s', rest: 90 },
+                    { id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat (Chùng chân một bên)', muscle: 'Đùi trước, Mông', sets: 3, reps: '10/chân', note: 'RPE 8', rest: 90 },
+                    { id: 'leg_extension', name: 'Seated Leg Extension (Máy đá đùi trước cô lập)', muscle: 'Đùi trước (Quadriceps)', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
+                    { id: 'seated_calf_raise', name: 'Seated Calf Raise (Máy nhón bắp chân ngồi - Cơ dép Soleus)', muscle: 'Bắp chân sâu', sets: 3, reps: '15-20', note: 'Giữ đỉnh 1s', rest: 45 },
+                    { id: 'cable_crunch', name: 'Kneeling Cable Crunch (Quỳ gập bụng kéo cáp)', muscle: 'Cơ bụng 6 múi', sets: 3, reps: '12-15', note: 'Cuộn đốt sống ngực', rest: 60 }
+                ]},
+                sun: { title: 'Nghỉ hoàn toàn (Rest Day)', items: [] }
+            };
+        }
+
+        function renderDaySelector() {
+            const bar = document.getElementById('daySelectorBar');
+            if (!bar) return;
+            bar.innerHTML = '';
+            const days = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            days.forEach(d => {
+                const dayData = weeklyWorkoutPlan[d.key] || { title: 'Nghỉ', items: [] };
+                const isSelected = d.key === currentSelectedDay;
+                
+                let redCount = 0;
+                dayData.items.forEach(item => {
+                    if (getExerciseWarnings(item.id || item.name).length > 0) redCount++;
+                });
+
+                const btn = document.createElement('button');
+                btn.onclick = () => { currentSelectedDay = d.key; renderDaySelector(); renderCurrentDayWorkout(); };
+                btn.className = `p-2.5 rounded-xl border text-left transition ${isSelected ? 'day-active shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-400'}`;
+                btn.innerHTML = `
+                    <div class="text-xs font-bold flex justify-between items-center">
+                        <span>${d.label}</span>
+                        <div class="flex items-center gap-1">
+                            ${redCount > 0 ? `<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️${redCount}</span>` : ''}
+                            <span class="text-[10px] px-1.5 py-0.5 rounded ${isSelected ? 'bg-black/20 text-white' : 'bg-slate-200 text-slate-700'}">${dayData.items.length} bài</span>
+                        </div>
+                    </div>
+                    <div class="text-[11px] truncate mt-1 ${isSelected ? 'text-orange-100' : 'text-slate-500'}">${dayData.title || 'Chưa đặt tên'}</div>
+                `;
+                bar.appendChild(btn);
+            });
+        }
+
+        function updateDayTitle(val) {
+            if (!weeklyWorkoutPlan[currentSelectedDay]) weeklyWorkoutPlan[currentSelectedDay] = { title: val, items: [] };
+            weeklyWorkoutPlan[currentSelectedDay].title = val;
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+        }
+
+        function updateWorkoutItem(idx, field, val) {
+            weeklyWorkoutPlan[currentSelectedDay].items[idx][field] = val;
+            if (field === 'sets') {
+                const total = weeklyWorkoutPlan[currentSelectedDay].items.reduce((acc, i) => acc + (parseInt(i.sets) || 0), 0);
+                document.getElementById('dayTotalSets').innerText = total;
+            }
+            if (typeof renderWeeklyVolumeDashboard === 'function') {
+                renderWeeklyVolumeDashboard();
+            }
+            saveWorkingDraftToLocal();
+        }
+
+        function removeWorkoutItem(idx) {
+            weeklyWorkoutPlan[currentSelectedDay].items.splice(idx, 1);
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+        }
+
+        function clearCurrentDayWorkout() {
+            weeklyWorkoutPlan[currentSelectedDay] = { title: 'Nghỉ ngơi (Rest Day)', items: [] };
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã xóa lịch tập của ngày đang chọn!', '🧹');
+        }
+
+        function addExerciseFromLibrary(exId) {
+            const ex = EXERCISE_LIBRARY.find(e => e.id === exId);
+            if (!ex) return;
+            if (!weeklyWorkoutPlan[currentSelectedDay]) {
+                weeklyWorkoutPlan[currentSelectedDay] = { title: 'Buổi tập tùy chỉnh', items: [] };
+            }
+            const warns = getExerciseWarnings(ex.id);
+            const autoNote = warns.length > 0 ? '⚠️ Hạ RPE 6.5-7 (Lưu ý chấn thương)' : (selectedInjuries.length > 0 ? 'RPE 7.5' : 'RPE 8');
+
+            weeklyWorkoutPlan[currentSelectedDay].items.push({
+                id: ex.id,
+                name: ex.name,
+                muscle: ex.muscle,
+                sets: ex.defaultSets,
+                reps: ex.defaultReps,
+                note: autoNote,
+                rest: warns.length > 0 ? Math.max(120, ex.defaultRest) : ex.defaultRest
+            });
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            showToastNotification(`Đã thêm "${ex.name}" vào lịch tập!`, '➕');
+        }
+
+        function addCustomTypedExercise() {
+            const name = document.getElementById('customExName').value.trim();
+            const muscle = document.getElementById('customExMuscle').value;
+            if (!name) return showToastNotification('Vui lòng nhập tên bài tập!', '⚠️');
+            weeklyWorkoutPlan[currentSelectedDay].items.push({
+                id: 'custom_' + Date.now(),
+                name: name,
+                muscle: muscle,
+                sets: 3,
+                reps: '10-12',
+                note: selectedInjuries.length > 0 ? 'RPE 7-7.5' : 'RPE 8',
+                rest: 75
+            });
+            document.getElementById('customExName').value = '';
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            showToastNotification(`Đã thêm bài tập "${name}"!`, '➕');
+        }
+
+        function filterExercises(cat) {
+            currentExerciseFilter = cat;
+            renderExerciseLibrary();
+        }
+
+        function renderExerciseLibrary() {
+            document.querySelectorAll('.js-ex-lib-count').forEach(el => {
+                el.innerText = EXERCISE_LIBRARY.length;
+            });
+            const grid = document.getElementById('exerciseLibraryGrid');
+            if (!grid) return;
+            grid.innerHTML = '';
+
+            let filtered = EXERCISE_LIBRARY;
+            if (currentExerciseFilter === 'flagged') {
+                filtered = EXERCISE_LIBRARY.filter(e => getExerciseWarnings(e.id).length > 0);
+            } else if (currentExerciseFilter !== 'all') {
+                filtered = EXERCISE_LIBRARY.filter(e => e.cat === currentExerciseFilter);
+            }
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-6 text-center text-slate-400 italic">Không có bài tập nào nằm trong bộ lọc này.</div>`;
+                return;
+            }
+
+            filtered.forEach(ex => {
+                const warnings = getExerciseWarnings(ex.id);
+                const isFlagged = warnings.length > 0;
+                const hasContraindicated = warnings.some(w => w.severity === 'contraindicated');
+
+                const card = document.createElement('div');
+                card.className = isFlagged 
+                    ? (hasContraindicated
+                        ? 'contraindicated-rose-card border-2 border-rose-600 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm'
+                        : 'caution-amber-card border border-amber-500 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm')
+                    : 'bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3 hover:border-orange-400 transition';
+
+                const warningBadgesHtml = isFlagged
+                    ? warnings.map(w => w.severity === 'contraindicated'
+                        ? `<div class="text-[11px] bg-rose-100/90 border border-rose-300 text-rose-900 p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
+                        : `<div class="text-[11px] bg-amber-100/80 border border-amber-300 text-amber-900 p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
+                    ).join('')
+                    : '';
+
+                card.innerHTML = `
+                    <div>
+                        <div class="flex gap-3 items-start">
+                            <div class="w-12 h-24 flex-shrink-0">
+                                ${ex.anatomy ? renderAnatomySVG(ex.anatomy.view, ex.anatomy.primary, ex.anatomy.secondary) : generateAnatomySVG(ex)}
+                            </div>
+                            <div class="space-y-1 flex-1">
+                                <div class="flex flex-wrap gap-1">
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded ${ex.type === 'Compound' ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-700'}">${ex.type}</span>
+                                    ${isFlagged ? (hasContraindicated
+                                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white uppercase">⛔ Chống chỉ định</span>'
+                                        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-600 text-white">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                </div>
+                                <h3 class="text-xs font-bold ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-900') : 'text-slate-800'} leading-snug">${ex.name}</h3>
+                                <p class="text-[11px] text-orange-600 font-semibold">🎯 ${ex.muscle}</p>
+                                <p class="text-[11px] text-slate-500 leading-relaxed">${ex.cue}</p>
+                            </div>
+                        </div>
+                        ${warningBadgesHtml}
+                    </div>
+                    <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[11px]">
+                        <span class="text-slate-500">Đề xuất: <strong class="text-slate-800">${ex.defaultSets}x${ex.defaultReps}</strong></span>
+                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-red-600 hover:bg-red-500' : 'bg-orange-600 hover:bg-orange-500'} text-white font-bold rounded-lg transition">
+                            + Thêm vào ngày chọn
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            if (document.documentElement.classList.contains('dark')) {
+                applyDarkModeUI(true);
+            }
+        }
+
+        function applyWorkoutTemplate(tpl) {
+            const infoBanner = document.getElementById('excelProgramInfoBanner');
+            const selectEl = document.getElementById('excelWorkoutTemplateSelect');
+
+            if (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tpl]) {
+                const prog = EXCEL_WORKOUT_PROGRAMS[tpl];
+                weeklyWorkoutPlan = JSON.parse(JSON.stringify(prog.schedule));
+
+                if (infoBanner) {
+                    infoBanner.classList.remove('hidden');
+                    document.getElementById('excelProgramTitleBadge').innerText = '📋 ' + prog.title;
+                    document.getElementById('excelProgramDescText').innerText = prog.desc;
+                    document.getElementById('excelProgramWarmupText').innerText = prog.warmup;
+                }
+
+                // Tự động nhận diện giáo án lệch nhịp dạng Buổi 1..N (Rolling Split)
+                const isRollingProg = Object.keys(prog.schedule).some(k => k.startsWith('day_'));
+                if (isRollingProg) {
+                    workoutSplitMode = 'rolling';
+                    currentSelectedDay = Object.keys(prog.schedule)[0] || 'day_1';
+                } else {
+                    workoutSplitMode = 'calendar';
+                    currentSelectedDay = 'mon';
+                }
+                if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
+                showToastNotification(`Đã nạp giáo án "${prog.title}"!`, '📂');
+            } else {
+                if (infoBanner) infoBanner.classList.add('hidden');
+                if (selectEl) selectEl.value = '';
+                if (tpl === 'ppl') initDefaultWorkoutPlan();
+                else if (tpl === 'ul') {
+                    weeklyWorkoutPlan = {
+                        mon: { title: 'Upper A (Thân Trên Sức Mạnh)', items: [
+                            { id: 'bench_press', name: 'Barbell Bench Press (Đẩy ngực ngang đòn)', muscle: 'Ngực, Vai, Tay sau', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
+                            { id: 'barbell_row', name: 'Bent-Over Barbell Row (Gập người kéo tạ đòn)', muscle: 'Lưng giữa, Xô', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
+                            { id: 'overhead_press', name: 'Overhead Press - OHP (Đẩy vai đứng/ngồi)', muscle: 'Vai', sets: 3, reps: '8-10', note: 'RPE 8', rest: 90 },
+                            { id: 'pull_up', name: 'Pull-Ups / Lat Pulldown (Kéo xà đơn / Kéo cáp xô)', muscle: 'Cơ xô', sets: 3, reps: '10-12', note: 'RPE 8', rest: 90 },
+                            { id: 'tricep_pushdown', name: 'Cable Tricep Pushdown (Duỗi cáp tay sau)', muscle: 'Tay sau (Triceps)', sets: 3, reps: '10-12', note: 'Khóa khuỷu tay', rest: 60 },
+                            { id: 'barbell_curl', name: 'Barbell / EZ-Bar Bicep Curl (Cuốn tạ đòn tay trước)', muscle: 'Tay trước', sets: 3, reps: '10-12', note: 'RPE 8', rest: 60 }
+                        ]},
+                        tue: { title: 'Lower A (Thân Dưới Trọng Tâm Squat)', items: [
+                            { id: 'barbell_squat', name: 'Barbell Back Squat (Gánh tạ đòn)', muscle: 'Đùi trước, Mông', sets: 4, reps: '6-8', note: 'RPE 8', rest: 150 },
+                            { id: 'romanian_deadlift', name: 'Romanian Deadlift - RDL (Deadlift chân thẳng)', muscle: 'Đùi sau, Mông', sets: 3, reps: '8-10', note: 'RPE 8', rest: 120 },
+                            { id: 'leg_extension', name: 'Seated Leg Extension (Máy đá đùi trước cô lập)', muscle: 'Đùi trước', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
+                            { id: 'seated_leg_curl', name: 'Seated / Lying Leg Curl (Máy móc đùi sau cô lập)', muscle: 'Đùi sau', sets: 3, reps: '12-15', note: 'Kiểm soát', rest: 60 },
+                            { id: 'calf_raise', name: 'Standing Calf Raise (Nhón bắp chân)', muscle: 'Bắp chân', sets: 4, reps: '15', note: 'Kiểm soát', rest: 60 }
+                        ]},
+                        wed: { title: 'Nghỉ ngơi (Rest Day)', items: [] },
+                        thu: { title: 'Upper B (Thân Trên Hypertrophy)', items: [
+                            { id: 'incline_db_press', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', muscle: 'Ngực trên', sets: 4, reps: '8-12', note: 'RPE 8', rest: 90 },
+                            { id: 'seated_cable_row', name: 'Seated Cable Row (Ngồi kéo cáp lưng giữa)', muscle: 'Lưng giữa', sets: 4, reps: '10-12', note: 'Ép bả vai', rest: 75 },
+                            { id: 'pec_deck_fly', name: 'Pec Deck Machine Fly (Máy ép ngực cô lập)', muscle: 'Ngực giữa', sets: 3, reps: '12-15', note: 'Ép sâu', rest: 60 },
+                            { id: 'lateral_raise', name: 'Dumbbell / Cable Lateral Raise (Bay vai ngang)', muscle: 'Vai giữa', sets: 4, reps: '12-15', note: 'RPE 8.5', rest: 60 },
+                            { id: 'face_pull', name: 'Rope Face Pull (Kéo cáp dây thừng về mặt)', muscle: 'Vai sau, Khớp vai', sets: 3, reps: '15', note: 'Bảo vệ vai', rest: 60 },
+                            { id: 'hammer_curl', name: 'Dumbbell Hammer Curl (Cuốn tạ búa dày cánh tay)', muscle: 'Tay trước', sets: 3, reps: '10-12', note: 'RPE 8', rest: 60 }
+                        ]},
+                        fri: { title: 'Lower B (Thân Dưới Trọng Tâm Deadlift & Mông)', items: [
+                            { id: 'deadlift', name: 'Conventional / Sumo Deadlift (Kéo lưng đòn)', muscle: 'Chuỗi sau', sets: 3, reps: '5', note: 'Dùng Straps', rest: 150 },
+                            { id: 'hip_thrust', name: 'Barbell / DB Hip Thrust (Đẩy hông kích hoạt mông)', muscle: 'Cơ mông lớn', sets: 4, reps: '8-12', note: 'Siết đỉnh 2s', rest: 90 },
+                            { id: 'leg_press', name: '45° Leg Press (Đạp đùi máy)', muscle: 'Đùi trước', sets: 3, reps: '10-12', note: 'RPE 8', rest: 90 },
+                            { id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat (Chùng chân một bên)', muscle: 'Đùi trước, Mông', sets: 3, reps: '10/chân', note: 'Cân bằng 2 chân', rest: 90 },
+                            { id: 'hanging_leg_raise', name: 'Hanging Leg Raise / Cable Crunch (Treo người nâng chân)', muscle: 'Cơ bụng', sets: 3, reps: '15', note: 'Core', rest: 60 }
+                        ]},
+                        sat: { title: 'Nghỉ ngơi / Cardio', items: [] },
+                        sun: { title: 'Nghỉ ngơi hoàn toàn', items: [] }
+                    };
+                } else if (tpl === 'fullbody') {
+                    weeklyWorkoutPlan = {
+                        mon: { title: 'Full Body A (Toàn Thân Buổi 1)', items: [
+                            { id: 'barbell_squat', name: 'Barbell Back Squat (Gánh tạ đòn)', muscle: 'Chân - Mông', sets: 4, reps: '6-8', note: 'RPE 8', rest: 150 },
+                            { id: 'bench_press', name: 'Barbell Bench Press (Đẩy ngực ngang đòn)', muscle: 'Ngực - Vai - Tay sau', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
+                            { id: 'barbell_row', name: 'Bent-Over Barbell Row (Gập người kéo tạ đòn)', muscle: 'Lưng - Xô', sets: 4, reps: '8-10', note: 'RPE 8', rest: 90 },
+                            { id: 'seated_leg_curl', name: 'Seated / Lying Leg Curl (Máy móc đùi sau cô lập)', muscle: 'Đùi sau', sets: 3, reps: '12-15', note: 'Cô lập đùi sau', rest: 60 },
+                            { id: 'lateral_raise', name: 'Dumbbell / Cable Lateral Raise (Bay vai ngang)', muscle: 'Vai giữa', sets: 3, reps: '12-15', note: 'Kiểm soát', rest: 60 },
+                            { id: 'plank_ab_wheel', name: 'Ab Wheel Rollout / Weighted Plank (Con lăn bụng)', muscle: 'Core bụng', sets: 3, reps: '10-12', note: 'Gồng chặt bụng', rest: 60 }
+                        ]},
+                        tue: { title: 'Nghỉ ngơi', items: [] },
+                        wed: { title: 'Full Body B (Toàn Thân Buổi 2)', items: [
+                            { id: 'deadlift', name: 'Conventional / Sumo Deadlift (Kéo lưng đòn)', muscle: 'Chuỗi sau', sets: 3, reps: '5', note: 'Dùng Straps', rest: 150 },
+                            { id: 'overhead_press', name: 'Overhead Press - OHP (Đẩy vai đứng/ngồi)', muscle: 'Vai - Tay sau', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
+                            { id: 'pull_up', name: 'Pull-Ups / Lat Pulldown (Kéo xà đơn / Kéo cáp xô)', muscle: 'Cơ xô', sets: 4, reps: '8-12', note: 'RPE 8', rest: 90 },
+                            { id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat (Chùng chân một bên)', muscle: 'Đùi trước - Mông', sets: 3, reps: '10/chân', note: 'RPE 8', rest: 90 },
+                            { id: 'barbell_curl', name: 'Barbell / EZ-Bar Bicep Curl (Cuốn tạ đòn tay trước)', muscle: 'Tay trước', sets: 3, reps: '10-12', note: 'Cô lập tay', rest: 60 },
+                            { id: 'tricep_pushdown', name: 'Cable Tricep Pushdown (Duỗi cáp tay sau)', muscle: 'Tay sau', sets: 3, reps: '10-12', note: 'Cô lập tay sau', rest: 60 }
+                        ]},
+                        thu: { title: 'Nghỉ ngơi', items: [] },
+                        fri: { title: 'Full Body C (Toàn Thân Buổi 3)', items: [
+                            { id: 'hip_thrust', name: 'Barbell / DB Hip Thrust (Đẩy hông kích hoạt mông)', muscle: 'Cơ mông lớn', sets: 4, reps: '8-12', note: 'Siết đỉnh 2s', rest: 90 },
+                            { id: 'leg_press', name: '45° Leg Press (Đạp đùi máy)', muscle: 'Đùi trước - Mông', sets: 3, reps: '10-12', note: 'RPE 8', rest: 90 },
+                            { id: 'incline_db_press', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', muscle: 'Ngực trên', sets: 4, reps: '8-10', note: 'RPE 8', rest: 90 },
+                            { id: 'seated_cable_row', name: 'Seated Cable Row (Ngồi kéo cáp lưng giữa)', muscle: 'Lưng giữa', sets: 4, reps: '10-12', note: 'RPE 8', rest: 75 },
+                            { id: 'face_pull', name: 'Rope Face Pull (Kéo cáp dây thừng về mặt)', muscle: 'Vai sau', sets: 3, reps: '15', note: 'Bảo vệ vai', rest: 60 },
+                            { id: 'hanging_leg_raise', name: 'Hanging Leg Raise / Cable Crunch (Treo người nâng chân)', muscle: 'Cơ bụng', sets: 3, reps: '12-15', note: 'Core', rest: 60 }
+                        ]},
+                        sat: { title: 'Nghỉ ngơi', items: [] },
+                        sun: { title: 'Nghỉ ngơi', items: [] }
+                    };
+                }
+            }
+            if (selectedInjuries.length > 0) autoAdjustScheduleRPE();
+            // Tự động liên kết mức tạ 1RM của tài khoản vào toàn bộ bài tập trong giáo án vừa chọn
+            autoFillWeightsFrom1RM({ silent: true, overwriteSets: true });
+            recordStudentAuditLog('workout_tpl', `Đổi giáo án tập luyện sang: "${tpl}"`);
+            renderDaySelector();
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+        }
+
+        // =========================================================================
+        // 7. TÍNH TOÁN DINH DƯỠNG & CHI PHÍ ĐI CHỢ
+        // =========================================================================
+        function initPrices() {
+            const saved = localStorage.getItem('macro_prices_v11') || localStorage.getItem('macro_prices_v10');
+            const parsed = saved ? JSON.parse(saved) : {};
+            Object.keys(FOOD_DB).forEach(key => {
+                customPrices[key] = parsed[key] !== undefined ? parsed[key] : FOOD_DB[key].defaultPrice;
+            });
+            renderPriceInputs();
+        }
+
+        function renderPriceInputs() {
+            const container = document.getElementById('priceInputsGrid');
+            if (!container) return;
+            container.innerHTML = '';
+            Object.keys(FOOD_DB).forEach(key => {
+                const item = FOOD_DB[key];
+                const div = document.createElement('div');
+                div.className = 'bg-slate-50 p-2.5 rounded-lg border border-slate-200';
+                div.innerHTML = `
+                    <label class="block text-slate-700 font-bold truncate" title="${item.name}">${item.name}</label>
+                    <span class="text-[10px] text-slate-400 block mb-1">Đơn vị: 1 ${item.unit}</span>
+                    <input type="number" step="500" value="${customPrices[key]}" 
+                        oninput="updateSinglePrice('${key}', this.value)"
+                        class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-orange-600 font-extrabold outline-none">
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function updateSinglePrice(key, val) {
+            customPrices[key] = parseFloat(val) || 0;
+            localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
+            calculateAll();
+        }
+
+        function onTargetWeightChange() {
+            const currentW = parseFloat(document.getElementById('weight').value) || 72;
+            const targetW = parseFloat(document.getElementById('targetWeight').value) || 72;
+            const diff = targetW - currentW;
+            const goalSelect = document.getElementById('goal');
+
+            if (diff <= -3) goalSelect.value = '-500';
+            else if (diff < -0.3) goalSelect.value = '-300';
+            else if (Math.abs(diff) <= 0.3) goalSelect.value = '0';
+            else if (diff <= 3) goalSelect.value = '300';
+            else goalSelect.value = '500';
+
+            calculateAll();
+        }
+
+        // =========================================================================
+        // CÔNG CỤ THƯỚC ĐO CHU VI CỔ - EO - MÔNG HẢI QUÂN HOA KỲ (US NAVY TAPE MEASURE)
+        // =========================================================================
+        function toggleNavyTapeBox() {
+            const box = document.getElementById('navyTapeCalculatorBox');
+            const arrow = document.getElementById('navyToggleArrow');
+            if (!box) return;
+            const isHidden = box.classList.toggle('hidden');
+            if (arrow) arrow.innerText = isHidden ? '▼ Mở thước đo' : '▲ Thu gọn';
+            if (!isHidden) previewNavyBodyFat();
+        }
+
+        function computeUSNavyBodyFatValue() {
+            const gender = document.getElementById('gender')?.value || 'male';
+            const height = parseFloat(document.getElementById('height')?.value) || 170;
+            const neck = parseFloat(document.getElementById('navyNeck')?.value) || 38;
+            const waist = parseFloat(document.getElementById('navyWaist')?.value) || 82;
+            const hip = parseFloat(document.getElementById('navyHip')?.value) || 95;
+
+            const hipContainer = document.getElementById('navyHipContainer');
+            if (hipContainer) {
+                if (gender === 'female') hipContainer.classList.remove('opacity-50');
+                else hipContainer.classList.add('opacity-50');
+            }
+
+            if (height <= 0 || neck <= 0 || waist <= 0) return null;
+
+            let bf = null;
+            if (gender === 'male') {
+                const diff = waist - neck;
+                if (diff <= 0) return null;
+                bf = 495 / (1.0324 - 0.19077 * Math.log10(diff) + 0.15456 * Math.log10(height)) - 450;
+            } else {
+                const diff = waist + hip - neck;
+                if (diff <= 0) return null;
+                bf = 495 / (1.29579 - 0.35004 * Math.log10(diff) + 0.22100 * Math.log10(height)) - 450;
+            }
+
+            if (isNaN(bf) || !isFinite(bf)) return null;
+            return Math.max(3, Math.min(60, +bf.toFixed(1)));
+        }
+
+        function previewNavyBodyFat() {
+            const est = computeUSNavyBodyFatValue();
+            const textEl = document.getElementById('navyEstimatedBfText');
+            if (!textEl) return;
+            if (est === null) {
+                textEl.innerText = 'Số đo chưa hợp lệ';
+            } else {
+                let category = 'Bình thường';
+                const gender = document.getElementById('gender')?.value || 'male';
+                if (gender === 'male') {
+                    if (est <= 10) category = 'Rất khô nét (Fitness)';
+                    else if (est <= 15) category = 'Thể thao (Athletic)';
+                    else if (est <= 20) category = 'Cân đối';
+                    else if (est <= 25) category = 'Hơi thừa mỡ';
+                    else category = 'Thừa mỡ cao';
+                } else {
+                    if (est <= 18) category = 'Rất săn chắc (Fitness)';
+                    else if (est <= 23) category = 'Thể thao (Athletic)';
+                    else if (est <= 28) category = 'Cân đối';
+                    else if (est <= 32) category = 'Hơi thừa mỡ';
+                    else category = 'Thừa mỡ cao';
+                }
+                textEl.innerText = `${est}% (${category})`;
+            }
+        }
+
+        function applyNavyBodyFatToInput() {
+            const est = computeUSNavyBodyFatValue();
+            if (est === null) {
+                showToastNotification('Vui lòng kiểm tra lại số đo Cổ, Eo, Chiều cao (Vòng eo phải lớn hơn vòng cổ)!', '⚠️');
+                return;
+            }
+            const bfInput = document.getElementById('bodyFat');
+            if (bfInput) {
+                bfInput.value = est;
+                calculateAll();
+                saveWorkingDraftToLocal();
+                showToastNotification(`Đã áp dụng ${est}% Body Fat (Chuẩn US Navy) và chuyển sang tính năng lượng theo LBM!`, '📏');
+            }
+        }
+
+        // =========================================================================
+        // TỪ ĐIỂN 20 MÓN ĂN NGOÀI PHỔ BIẾN TẠI VIỆT NAM (SOCIAL_FOODS_DB) & CỐC NƯỚC
+        // =========================================================================
+
+        let waterCupsConsumed = 0;
+
+        function populateSocialMealSelects() {
+            const sel1 = document.getElementById('socialMealSelect1');
+            const sel2 = document.getElementById('socialMealSelect2');
+            if (!sel1 || !sel2) return;
+            if (sel1.options.length > 5) return; // Đã khởi tạo đầy đủ
+
+            const groups = {};
+            Object.entries(SOCIAL_FOODS_DB).forEach(([k, item]) => {
+                const grp = item.group || 'Khác';
+                if (!groups[grp]) groups[grp] = [];
+                groups[grp].push({ key: k, ...item });
+            });
+
+            [sel1, sel2].forEach((sel, idx) => {
+                const defaultLabel = idx === 0 ? '-- Không ăn ngoài (0 kcal) --' : '-- Không thêm món thứ 2 (0 kcal) --';
+                let html = `<option value="none">${defaultLabel}</option>`;
+                Object.keys(groups).forEach(grpName => {
+                    html += `<optgroup label="${grpName}">`;
+                    groups[grpName].forEach(it => {
+                        html += `<option value="${it.key}">${it.name} (${it.cal} kcal | P:${it.pro}g C:${it.carb}g F:${it.fat}g)</option>`;
+                    });
+                    html += `</optgroup>`;
+                });
+                sel.innerHTML = html;
+            });
+        }
+
+        function getSocialMealDeduction() {
+            populateSocialMealSelects();
+            const k1 = document.getElementById('socialMealSelect1')?.value || 'none';
+            const k2 = document.getElementById('socialMealSelect2')?.value || 'none';
+            const items = [];
+            if (k1 !== 'none' && SOCIAL_FOODS_DB[k1]) items.push(SOCIAL_FOODS_DB[k1]);
+            if (k2 !== 'none' && SOCIAL_FOODS_DB[k2]) items.push(SOCIAL_FOODS_DB[k2]);
+            return {
+                hasSocialMeal: items.length > 0,
+                names: items.map(i => i.name),
+                cal: items.reduce((s, i) => s + i.cal, 0),
+                pro: items.reduce((s, i) => s + i.pro, 0),
+                carb: items.reduce((s, i) => s + i.carb, 0),
+                fat: items.reduce((s, i) => s + i.fat, 0)
+            };
+        }
+
+        function onSocialMealChange() {
+            calculateAll();
+            saveWorkingDraftToLocal();
+            const ded = getSocialMealDeduction();
+            if (ded.hasSocialMeal) {
+                showToastNotification(`🍜 Đã bù trừ "${ded.names.join(' + ')}" (-${ded.cal} kcal)! Định lượng Ức gà & Cơm các bữa còn lại đã tự động co gọn.`, '🍜');
+            }
+        }
+
+        function clearSocialMeals() {
+            const sel1 = document.getElementById('socialMealSelect1');
+            const sel2 = document.getElementById('socialMealSelect2');
+            if (sel1) sel1.value = 'none';
+            if (sel2) sel2.value = 'none';
+            calculateAll();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã xóa món ăn ngoài, quay về định lượng thực đơn chuẩn!', '🧹');
+        }
+
+        function renderWaterCupsTracker(minLiters) {
+            const targetLiters = parseFloat(minLiters) || parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
+            const totalCups = Math.max(6, Math.min(20, Math.round((targetLiters * 1000) / 250)));
+            if (waterCupsConsumed > totalCups) waterCupsConsumed = totalCups;
+
+            const consumedLiters = ((waterCupsConsumed * 250) / 1000).toFixed(2).replace(/\.00$/, '');
+            const pct = totalCups > 0 ? Math.min(100, Math.round((waterCupsConsumed / totalCups) * 100)) : 0;
+
+            const statusEl = document.getElementById('waterConsumedStatusText');
+            const barEl = document.getElementById('waterConsumedProgressBar');
+            const gridEl = document.getElementById('waterCupsGrid');
+
+            if (statusEl) statusEl.innerText = `${consumedLiters} / ${targetLiters.toFixed(1)} Lít (${waterCupsConsumed}/${totalCups} cốc)`;
+            if (barEl) barEl.style.width = `${pct}%`;
+
+            if (gridEl) {
+                let html = '';
+                for (let i = 1; i <= totalCups; i++) {
+                    const isFilled = i <= waterCupsConsumed;
+                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-sky-500 text-white border-sky-600 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-sky-300'}" title="Cốc ${i} (${i * 250}ml)">
+                        <span>${isFilled ? '🥤' : '🥛'}</span>
+                        <span class="text-[9px]">${i}</span>
+                    </button>`;
+                }
+                gridEl.innerHTML = html;
+            }
+        }
+
+        function toggleWaterCup(cupIndex) {
+            if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+            if (waterCupsConsumed === cupIndex) {
+                waterCupsConsumed = cupIndex - 1;
+            } else {
+                waterCupsConsumed = cupIndex;
+            }
+            const targetLiters = parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
+            const totalCups = Math.max(6, Math.min(20, Math.round((targetLiters * 1000) / 250)));
+            renderWaterCupsTracker(targetLiters);
+
+            if (waterCupsConsumed >= totalCups) {
+                const chkWater = document.getElementById('chkAdhereWater');
+                if (chkWater && !chkWater.checked) {
+                    chkWater.checked = true;
+                    if (typeof updateWeeklyAdherenceScore === 'function') updateWeeklyAdherenceScore(false);
+                }
+                showToastNotification(`💧 Tuyệt vời! Bạn đã uống đủ ${targetLiters.toFixed(1)} Lít nước hôm nay!`, '🥤');
+                if (typeof triggerMicroCelebration === 'function') {
+                    triggerMicroCelebration('💧 Hoàn thành 100% Mục tiêu Nước!', `Tuyệt vời quá {name} ơi! Cơ bắp đã được cấp đủ ${targetLiters.toFixed(1)} Lít nước hôm nay!`);
+                }
+            }
+            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+            saveWorkingDraftToLocal();
+        }
+
+        function resetWaterCupsToday() {
+            waterCupsConsumed = 0;
+            renderWaterCupsTracker();
+            saveWorkingDraftToLocal();
+        }
+
+        // =========================================================================
+        // TỰ ĐỘNG HIỆU CHỈNH CALO THEO TIẾN ĐỘ (1-CLICK DIET COACH / PLATEAU ADJUST)
+        // =========================================================================
+        let plateauCalorieAdjustment = 0;
+
+        function renderPlateauAdjustmentStatusUI() {
+            const rowEl = document.getElementById('plateauAdjustmentStatusRow');
+            const textEl = document.getElementById('plateauAdjustmentStatusText');
+            if (!rowEl || !textEl) return;
+            const adj = parseInt(plateauCalorieAdjustment) || 0;
+            if (adj !== 0) {
+                rowEl.classList.remove('hidden');
+                const sign = adj > 0 ? '+' : '';
+                const carbDelta = Math.round(adj / 4);
+                textEl.innerText = `${sign}${adj} kcal Tinh bột (${sign}${carbDelta}g Carb/ngày)`;
+            } else {
+                rowEl.classList.add('hidden');
+            }
+        }
+
+        function applyPlateauAdjustment(deltaKcal = -150) {
+            const delta = parseInt(deltaKcal) || -150;
+            plateauCalorieAdjustment = (parseInt(plateauCalorieAdjustment) || 0) + delta;
+            calculateAll();
+            renderWeightHistoryList();
+            saveWorkingDraftToLocal();
+            const sign = delta > 0 ? '+' : '';
+            const carbDelta = Math.round(Math.abs(delta) / 4);
+            showToastNotification(`⚡ Đã áp dụng ${sign}${delta} kcal Tinh bột (~${carbDelta}g Carb/ngày)! Tổng hiệu chỉnh hiện tại: ${plateauCalorieAdjustment > 0 ? '+' : ''}${plateauCalorieAdjustment} kcal.`, '⚡');
+        }
+
+        function resetPlateauAdjustment() {
+            plateauCalorieAdjustment = 0;
+            calculateAll();
+            renderWeightHistoryList();
+            saveWorkingDraftToLocal();
+            showToastNotification('↺ Đã đặt lại hiệu chỉnh Calo tự động về 0 kcal (Theo mục tiêu gốc).', '↺');
+        }
+
+        function calculateAll() {
+            populateSocialMealSelects();
+            renderPlateauAdjustmentStatusUI();
+            const gender = document.getElementById('gender').value;
+            const age = parseFloat(document.getElementById('age').value) || 31;
+            const weight = parseFloat(document.getElementById('weight').value) || 72;
+            const targetWeight = parseFloat(document.getElementById('targetWeight').value) || weight;
+            const height = parseFloat(document.getElementById('height').value) || 170;
+            const bodyFatRaw = document.getElementById('bodyFat')?.value;
+            const bodyFat = (bodyFatRaw !== undefined && bodyFatRaw !== '') ? parseFloat(bodyFatRaw) : NaN;
+            const activity = parseFloat(document.getElementById('activity').value) || 1.55;
+            const goal = parseFloat(document.getElementById('goal').value) || 0;
+            const dayType = document.getElementById('dayType').value;
+            const proPerKg = parseFloat(document.getElementById('proPerKg').value) || 2.2;
+            const fatPerKg = parseFloat(document.getElementById('fatPerKg').value) || 0.8;
+            const meals = parseInt(document.getElementById('mealsCount').value) || 4;
+
+            previewNavyBodyFat();
+
+            document.getElementById('proPerKgVal').innerText = proPerKg.toFixed(1);
+            document.getElementById('fatPerKgVal').innerText = fatPerKg.toFixed(1);
+
+            const weightDiff = +(targetWeight - weight).toFixed(1);
+            let goalTextHtml = '';
+            if (Math.abs(weightDiff) < 0.2) {
+                goalTextHtml = `✅ Đang ở mức <strong>Cân nặng mục tiêu (${targetWeight} kg)</strong>. Chế độ: <strong>Giữ cân / Recomp</strong>.`;
+            } else {
+                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-emerald-600">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-orange-600">${weightDiff} kg</strong>`;
+                const dailyCalDiff = Math.abs(goal) || 300;
+                const estWeeks = Math.max(1, Math.round((Math.abs(weightDiff) * 7700) / (dailyCalDiff * 7)));
+                const ratePerWeek = ((dailyCalDiff * 7) / 7700).toFixed(2);
+                goalTextHtml = `📌 Lộ trình: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⏱️ Tốc độ ~<strong>${ratePerWeek} kg/tuần</strong> ➔ Dự kiến hoàn thành sau <strong>~${estWeeks} tuần</strong>.`;
+            }
+            document.getElementById('weightGoalSummary').innerHTML = goalTextHtml;
+            document.getElementById('progressGoalSummaryBox').innerHTML = goalTextHtml;
+
+            const minWaterLiters = ((weight * 40) / 1000).toFixed(1);
+            document.getElementById('waterIntake').innerText = minWaterLiters;
+            document.getElementById('waterIntakeMax').innerText = ((weight * 45) / 1000).toFixed(1);
+            renderWaterCupsTracker(parseFloat(minWaterLiters));
+
+            // Chuyển đổi thông minh giữa Katch-McArdle (theo LBM khi có % mỡ) và Mifflin-St Jeor
+            let bmr = 0;
+            let lbm = 0;
+            const hasValidBodyFat = !isNaN(bodyFat) && bodyFat >= 3 && bodyFat <= 60;
+            const lbmBadge = document.getElementById('lbmSummaryBadge');
+            const bfStatusBadge = document.getElementById('bfFormulaStatusBadge');
+            const bmrFormulaLabel = document.getElementById('bmrFormulaNameLabel');
+
+            if (hasValidBodyFat) {
+                const fatMass = +(weight * (bodyFat / 100)).toFixed(1);
+                lbm = +(weight - fatMass).toFixed(1);
+                bmr = 370 + (21.6 * lbm);
+
+                if (lbmBadge) {
+                    lbmBadge.classList.remove('hidden');
+                    document.getElementById('lbmValueText').innerText = lbm;
+                    document.getElementById('fatMassValueText').innerText = fatMass;
+                }
+                if (bfStatusBadge) {
+                    bfStatusBadge.className = 'text-[10px] text-emerald-700 font-bold';
+                    bfStatusBadge.innerText = `✓ Đang tính theo LBM (Katch-McArdle: ${lbm}kg nạc)`;
+                }
+                if (bmrFormulaLabel) bmrFormulaLabel.innerText = 'Theo LBM Katch-McArdle';
+            } else {
+                bmr = (10 * weight) + (6.25 * height) - (5 * age);
+                bmr += (gender === 'male') ? 5 : -161;
+
+                if (lbmBadge) lbmBadge.classList.add('hidden');
+                if (bfStatusBadge) {
+                    bfStatusBadge.className = 'text-[10px] text-slate-500 font-medium';
+                    bfStatusBadge.innerText = 'Trống = Công thức Mifflin-St Jeor';
+                }
+                if (bmrFormulaLabel) bmrFormulaLabel.innerText = 'Trao đổi chất';
+            }
+
+            const tdee = Math.round(bmr * activity);
+
+            let dayAdjustment = 0;
+            if (dayType === 'training') dayAdjustment = 150;
+            if (dayType === 'rest') dayAdjustment = -150;
+            const plateauAdj = parseInt(plateauCalorieAdjustment) || 0;
+            const targetCal = Math.max(1200, tdee + goal + dayAdjustment + plateauAdj);
+
+            document.getElementById('badgeTabNutrition').innerText = targetCal.toLocaleString() + ' kcal';
+
+            const proGrams = Math.round(weight * proPerKg);
+            const proCals = proGrams * 4;
+            const fatGrams = Math.round(weight * fatPerKg);
+            const fatCals = fatGrams * 9;
+            const remainingCals = Math.max(0, targetCal - proCals - fatCals);
+            const carbGrams = Math.round(remainingCals / 4);
+            const carbCals = carbGrams * 4;
+
+            const proPct = Math.round((proCals / targetCal) * 100);
+            const fatPct = Math.round((fatCals / targetCal) * 100);
+            const carbPct = Math.max(0, 100 - proPct - fatPct);
+
+            // BÙ TRỪ "CỨU NGUY ĂN NGOÀI" (SOCIAL MEAL COMPENSATOR)
+            const socialDed = getSocialMealDeduction();
+            const compensatedTargetCal = Math.max(0, targetCal - socialDed.cal);
+            const compensatedProGrams = Math.max(0, proGrams - socialDed.pro);
+            const compensatedCarbGrams = Math.max(0, carbGrams - socialDed.carb);
+            const compensatedFatGrams = Math.max(0, fatGrams - socialDed.fat);
+
+            const vegTotalGrams = parseInt(document.getElementById('veggieTotalSelect').value) || 0;
+            const veg1Key = document.getElementById('vegSource1').value;
+            const veg2Key = document.getElementById('vegSource2').value;
+
+            let veg1G = 0, veg2G = 0;
+            if (vegTotalGrams > 0) {
+                if (veg1Key !== 'none' && veg2Key !== 'none') {
+                    veg1G = Math.round(vegTotalGrams * 0.5);
+                    veg2G = vegTotalGrams - veg1G;
+                } else if (veg1Key !== 'none' && veg2Key === 'none') {
+                    veg1G = vegTotalGrams;
+                } else if (veg1Key === 'none' && veg2Key !== 'none') {
+                    veg2G = vegTotalGrams;
+                }
+            }
+
+            const veg1Obj = veg1Key !== 'none' ? FOOD_DB[veg1Key] : { name: 'Không dùng', fiber: 0, cal: 0, carb: 0 };
+            const veg2Obj = veg2Key !== 'none' ? FOOD_DB[veg2Key] : { name: 'Không dùng', fiber: 0, cal: 0, carb: 0 };
+
+            const totalFiber = ((veg1G * veg1Obj.fiber + veg2G * veg2Obj.fiber) / 100).toFixed(1);
+            const vegCalories = Math.round((veg1G * veg1Obj.cal + veg2G * veg2Obj.cal) / 100);
+            const vegCarbs = Math.round((veg1G * veg1Obj.carb + veg2G * veg2Obj.carb) / 100);
+
+            document.getElementById('bmrResult').innerText = Math.round(bmr).toLocaleString();
+            document.getElementById('tdeeResult').innerText = tdee.toLocaleString();
+            document.getElementById('targetCalResult').innerText = targetCal.toLocaleString();
+
+            document.getElementById('proGrams').innerText = proGrams;
+            document.getElementById('proCals').innerText = proCals;
+            document.getElementById('proPercent').innerText = proPct + '%';
+
+            document.getElementById('carbGrams').innerText = carbGrams;
+            document.getElementById('carbCals').innerText = carbCals;
+            document.getElementById('carbPercent').innerText = carbPct + '%';
+
+            document.getElementById('fatGrams').innerText = fatGrams;
+            document.getElementById('fatCals').innerText = fatCals;
+            document.getElementById('fatPercent').innerText = fatPct + '%';
+
+            document.getElementById('fiberGrams').innerText = totalFiber;
+            document.getElementById('veggieTotalGrams').innerText = veg1G + veg2G;
+
+            document.getElementById('mealCountLabel').innerText = meals;
+            document.getElementById('proPerMeal').innerText = Math.round(compensatedProGrams / meals);
+            document.getElementById('carbPerMeal').innerText = Math.round(compensatedCarbGrams / meals);
+            document.getElementById('fatPerMeal').innerText = Math.round(compensatedFatGrams / meals);
+            document.getElementById('vegPerMeal').innerText = Math.round((veg1G + veg2G) / meals);
+
+            document.getElementById('veg1GramsResult').innerText = veg1G;
+            document.getElementById('veg1NameResult').innerText = veg1Obj.name;
+            document.getElementById('veg2GramsResult').innerText = veg2G;
+            document.getElementById('veg2NameResult').innerText = veg2Obj.name;
+            document.getElementById('vegCalResult').innerText = vegCalories;
+            document.getElementById('vegFiberResult').innerText = totalFiber;
+
+            document.getElementById('builderProTarget').innerText = socialDed.hasSocialMeal ? `${compensatedProGrams} (Đã trừ ${socialDed.pro}g ăn ngoài)` : proGrams;
+            const wholeEggs = parseFloat(document.getElementById('customWholeEggs').value) || 0;
+            const eggWhites = parseFloat(document.getElementById('customEggWhites').value) || 0;
+            const wheyScoops = parseFloat(document.getElementById('customWhey').value) || 0;
+            const subFixedVal = document.getElementById('subProteinFixed').value;
+
+            let subProG = 0, subFatG = 0, subFixedWeight = 0, subFixedKey = null;
+            if (subFixedVal === 'tofu_150') { subProG = 12; subFatG = 6.5; subFixedWeight = 150; subFixedKey = 'tofu'; }
+            if (subFixedVal === 'tofu_300') { subProG = 24; subFatG = 13; subFixedWeight = 300; subFixedKey = 'tofu'; }
+            if (subFixedVal === 'yogurt_100') { subProG = 10; subFatG = 2; subFixedWeight = 100; subFixedKey = 'greek_yogurt'; }
+
+            const fixedPro = (wholeEggs * FOOD_DB.whole_egg.pro) + (eggWhites * FOOD_DB.egg_white.pro) + (wheyScoops * FOOD_DB.whey_scoop.pro) + subProG;
+            const remainProForMeat = Math.max(0, compensatedProGrams - fixedPro);
+
+            const meat1Key = document.getElementById('meatSource1').value;
+            const meat2Key = document.getElementById('meatSource2').value;
+            let splitRatio1 = parseInt(document.getElementById('meatSplitRatio').value) || 70;
+
+            if (meat1Key !== 'none' && meat2Key === 'none') splitRatio1 = 100;
+            else if (meat1Key === 'none' && meat2Key !== 'none') splitRatio1 = 0;
+            else if (meat1Key === 'none' && meat2Key === 'none') splitRatio1 = 0;
+
+            const splitRatio2 = (meat1Key === 'none' && meat2Key === 'none') ? 0 : (100 - splitRatio1);
+
+            document.getElementById('meat1RatioLabel').innerText = splitRatio1 + '%';
+            document.getElementById('meat2RatioLabel').innerText = splitRatio2 + '%';
+
+            const meat1Obj = meat1Key !== 'none' ? FOOD_DB[meat1Key] : { name: 'Không dùng', pro: 1, fat: 0, cookedRatio: 0.74 };
+            const meat2Obj = meat2Key !== 'none' ? FOOD_DB[meat2Key] : { name: 'Không dùng', pro: 1, fat: 0, cookedRatio: 0.74 };
+
+            const meat1Grams = meat1Key !== 'none' ? Math.round(((remainProForMeat * (splitRatio1 / 100)) / meat1Obj.pro) * 100) : 0;
+            const meat2Grams = meat2Key !== 'none' ? Math.round(((remainProForMeat * (splitRatio2 / 100)) / meat2Obj.pro) * 100) : 0;
+
+            document.getElementById('meat1GramsResult').innerText = meat1Grams;
+            document.getElementById('meat1NameResult').innerText = meat1Obj.name;
+            document.getElementById('meat2GramsResult').innerText = meat2Grams;
+            document.getElementById('meat2NameResult').innerText = meat2Obj.name;
+
+            const meat1CookedEl = document.getElementById('meat1CookedSub');
+            if (meat1CookedEl) meat1CookedEl.innerHTML = formatMeatCookedNote(meat1Key, meat1Grams);
+            const meat2CookedEl = document.getElementById('meat2CookedSub');
+            if (meat2CookedEl) meat2CookedEl.innerHTML = formatMeatCookedNote(meat2Key, meat2Grams);
+
+            renderProteinEquivalentTable(remainProForMeat);
+
+            document.getElementById('builderCarbTarget').innerText = socialDed.hasSocialMeal ? `${compensatedCarbGrams} (Đã trừ ${socialDed.carb}g ăn ngoài)` : carbGrams;
+            const netStarchCarbs = Math.max(0, compensatedCarbGrams - vegCarbs);
+
+            const carb1Key = document.getElementById('carbSource1').value;
+            const carb2Key = document.getElementById('carbSource2').value;
+
+            let cRatio1 = 0.7, cRatio2 = 0.3;
+            if (carb1Key !== 'none' && carb2Key === 'none') { cRatio1 = 1.0; cRatio2 = 0; }
+            else if (carb1Key === 'none' && carb2Key !== 'none') { cRatio1 = 0; cRatio2 = 1.0; }
+            else if (carb1Key === 'none' && carb2Key === 'none') { cRatio1 = 0; cRatio2 = 0; }
+
+            const carb1Obj = carb1Key !== 'none' ? FOOD_DB[carb1Key] : { name: 'Không dùng', carb: 1 };
+            const carb2Obj = carb2Key !== 'none' ? FOOD_DB[carb2Key] : { name: 'Không dùng', carb: 1 };
+
+            const carb1Grams = carb1Key !== 'none' ? Math.round(((netStarchCarbs * cRatio1) / carb1Obj.carb) * 100) : 0;
+            const carb2Grams = carb2Key !== 'none' ? Math.round(((netStarchCarbs * cRatio2) / carb2Obj.carb) * 100) : 0;
+
+            document.getElementById('customCarb1Result').innerText = carb1Grams;
+            document.getElementById('customCarb1Name').innerText = carb1Obj.name;
+            document.getElementById('customCarb2Result').innerText = carb2Grams;
+            document.getElementById('customCarb2Name').innerText = carb2Obj.name;
+
+            const carb1CookedEl = document.getElementById('carb1CookedSub');
+            if (carb1CookedEl) carb1CookedEl.innerHTML = formatCarbConversionNote(carb1Key, carb1Grams);
+            const carb2CookedEl = document.getElementById('carb2CookedSub');
+            if (carb2CookedEl) carb2CookedEl.innerHTML = formatCarbConversionNote(carb2Key, carb2Grams);
+
+            const naturalFat = Math.round(
+                (wholeEggs * FOOD_DB.whole_egg.fat) +
+                (wheyScoops * FOOD_DB.whey_scoop.fat) +
+                subFatG +
+                ((meat1Grams / 100) * meat1Obj.fat) +
+                ((meat2Grams / 100) * meat2Obj.fat)
+            );
+            const fatSourceSelect = document.getElementById('fatSourceSelect').value;
+            const addedFat = fatSourceSelect === 'none' ? 0 : Math.max(0, compensatedFatGrams - naturalFat);
+
+            document.getElementById('naturalFatGrams').innerText = naturalFat;
+            document.getElementById('addedFat').innerText = addedFat;
+
+            // Hiển thị thông báo chi tiết Bù trừ "Cứu Nguy Ăn Ngoài"
+            const socialBadge = document.getElementById('socialMealActiveBadge');
+            const socialBox = document.getElementById('socialMealCompensationBox');
+            if (socialDed.hasSocialMeal) {
+                if (socialBadge) {
+                    socialBadge.classList.remove('hidden');
+                    socialBadge.innerText = `-${socialDed.cal} kcal bù trừ`;
+                }
+                if (socialBox) {
+                    socialBox.classList.remove('hidden');
+                    socialBox.innerHTML = `
+                        <div class="font-extrabold text-orange-800">🍜 Đang kích hoạt bù trừ: ${socialDed.names.join(' + ')}</div>
+                        <div>• <strong>Đã nạp từ món ăn ngoài:</strong> <span class="text-red-600 font-bold">${socialDed.cal} kcal</span> (Đạm: <strong>${socialDed.pro}g</strong> • Tinh bột: <strong>${socialDed.carb}g</strong> • Béo: <strong>${socialDed.fat}g</strong>)</div>
+                        <div>• <strong>Quỹ Macro còn lại trong ngày:</strong> <span class="text-emerald-700 font-bold">${compensatedTargetCal} kcal</span> (Đạm còn: <strong>${compensatedProGrams}g</strong> • Tinh bột còn: <strong>${compensatedCarbGrams}g</strong> • Béo còn: <strong>${compensatedFatGrams}g</strong>)</div>
+                        <div class="text-slate-600 italic">👉 Định lượng <strong>${meat1Obj.name} (${meat1Grams}g sống)</strong> và <strong>${carb1Obj.name} (${carb1Grams}g)</strong> bên dưới đã tự động co lại vừa khít mục tiêu!</div>
+                    `;
+                }
+            } else {
+                if (socialBadge) socialBadge.classList.add('hidden');
+                if (socialBox) {
+                    socialBox.classList.add('hidden');
+                    socialBox.innerHTML = '';
+                }
+            }
+
+            renderMealByMealPlan({
+                meals,
+                targetCal: compensatedTargetCal,
+                proGrams: compensatedProGrams,
+                carbGrams: compensatedCarbGrams,
+                fatGrams: compensatedFatGrams,
+                wholeEggs,
+                eggWhites,
+                wheyScoops,
+                subFixedKey,
+                subFixedWeight,
+                meat1Key,
+                meat1Obj,
+                meat1Grams,
+                meat2Key,
+                meat2Obj,
+                meat2Grams,
+                carb1Key,
+                carb1Obj,
+                carb1Grams,
+                carb2Key,
+                carb2Obj,
+                carb2Grams,
+                veg1Key,
+                veg1Obj,
+                veg1G,
+                veg2Key,
+                veg2Obj,
+                veg2G,
+                addedFat
+            });
+
+            const costItems = [];
+            if (meat1Grams > 0 && meat1Key !== 'none') {
+                const priceVal = customPrices[meat1Key] || meat1Obj.defaultPrice || 90000;
+                const c = Math.round((meat1Grams / 1000) * priceVal);
+                costItems.push({ group: 'Đạm 1', label: `${meat1Grams}g ${meat1Obj.name}`, weekQty: `${((meat1Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (meat2Grams > 0 && meat2Key !== 'none') {
+                const priceVal = customPrices[meat2Key] || meat2Obj.defaultPrice || 140000;
+                const c = Math.round((meat2Grams / 1000) * priceVal);
+                costItems.push({ group: 'Đạm 2', label: `${meat2Grams}g ${meat2Obj.name}`, weekQty: `${((meat2Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (wholeEggs > 0) {
+                const c = Math.round(wholeEggs * customPrices.whole_egg);
+                costItems.push({ group: 'Trứng', label: `${wholeEggs} quả trứng gà nguyên`, weekQty: `${wholeEggs * 7} quả`, unitPrice: `${customPrices.whole_egg.toLocaleString()}đ/quả`, cost: c });
+            }
+            if (eggWhites > 0) {
+                const c = Math.round(eggWhites * customPrices.egg_white);
+                costItems.push({ group: 'Lòng trắng', label: `${eggWhites} lòng trắng trứng`, weekQty: `${eggWhites * 7} lòng`, unitPrice: `${customPrices.egg_white.toLocaleString()}đ/lòng`, cost: c });
+            }
+            if (wheyScoops > 0) {
+                const c = Math.round(wheyScoops * customPrices.whey_scoop);
+                costItems.push({ group: 'Whey', label: `${wheyScoops} muỗng Whey Protein`, weekQty: `${wheyScoops * 7} muỗng`, unitPrice: `${customPrices.whey_scoop.toLocaleString()}đ/muỗng`, cost: c });
+            }
+            if (subFixedKey && subFixedWeight > 0) {
+                const c = Math.round((subFixedWeight / 1000) * customPrices[subFixedKey]);
+                costItems.push({ group: 'Đạm phụ', label: `${subFixedWeight}g ${FOOD_DB[subFixedKey].name}`, weekQty: `${((subFixedWeight * 7)/1000).toFixed(2)} kg`, unitPrice: `${customPrices[subFixedKey].toLocaleString()}đ/kg`, cost: c });
+            }
+            if (carb1Grams > 0 && carb1Key !== 'none') {
+                const priceVal = customPrices[carb1Key] || carb1Obj.defaultPrice || 15000;
+                const c = Math.round((carb1Grams / 1000) * priceVal);
+                costItems.push({ group: 'Tinh bột 1', label: `${carb1Grams}g ${carb1Obj.name}`, weekQty: `${((carb1Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (carb2Grams > 0 && carb2Key !== 'none') {
+                const priceVal = customPrices[carb2Key] || carb2Obj.defaultPrice || 30000;
+                const c = Math.round((carb2Grams / 1000) * priceVal);
+                costItems.push({ group: 'Tinh bột 2', label: `${carb2Grams}g ${carb2Obj.name}`, weekQty: `${((carb2Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (veg1G > 0 && veg1Key !== 'none') {
+                const priceVal = customPrices[veg1Key] || veg1Obj?.defaultPrice || 30000;
+                const c = Math.round((veg1G / 1000) * priceVal);
+                costItems.push({ group: 'Rau củ 1', label: `${veg1G}g ${veg1Obj.name}`, weekQty: `${((veg1G * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (veg2G > 0 && veg2Key !== 'none') {
+                const priceVal = customPrices[veg2Key] || veg2Obj?.defaultPrice || 25000;
+                const c = Math.round((veg2G / 1000) * priceVal);
+                costItems.push({ group: 'Rau củ 2', label: `${veg2G}g ${veg2Obj.name}`, weekQty: `${((veg2G * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
+            }
+            if (addedFat > 0) {
+                const customFatObj = (fatSourceSelect && FOOD_DB[fatSourceSelect]?.isCustom) ? FOOD_DB[fatSourceSelect] : null;
+                if (customFatObj) {
+                    const fatRatio = Math.max(0.1, (parseFloat(customFatObj.fat) || 100) / 100);
+                    const rawFatFoodGrams = Math.round(addedFat / fatRatio);
+                    const pricePerKg = customPrices[fatSourceSelect] || customFatObj.defaultPrice || 200000;
+                    const c = Math.round((rawFatFoodGrams / 1000) * pricePerKg);
+                    costItems.push({
+                        group: 'Chất béo tốt',
+                        label: `${rawFatFoodGrams}g ${customFatObj.name} (~${addedFat}g Fat)`,
+                        weekQty: `${((rawFatFoodGrams * 7) / 1000).toFixed(2)} kg`,
+                        unitPrice: `${pricePerKg.toLocaleString()}đ/kg`,
+                        cost: c
+                    });
+                } else {
+                    const c = Math.round((addedFat / 100) * customPrices.good_fat);
+                    costItems.push({ group: 'Chất béo tốt', label: `${addedFat}g Fat (Dầu oliu / Hạt)`, weekQty: `${addedFat * 7}g Fat`, unitPrice: `${customPrices.good_fat.toLocaleString()}đ/100g`, cost: c });
+                }
+            }
+
+            const totalDailyCost = costItems.reduce((acc, item) => acc + item.cost, 0);
+            document.getElementById('costPerDay').innerText = totalDailyCost.toLocaleString();
+            document.getElementById('costPerMeal').innerText = Math.round(totalDailyCost / meals).toLocaleString();
+            document.getElementById('costPerWeek').innerText = (totalDailyCost * 7).toLocaleString();
+            document.getElementById('costPerMonth').innerText = (totalDailyCost * 30).toLocaleString();
+            document.getElementById('badgeTabCost').innerText = Math.round(totalDailyCost / 1000) + 'k/ngày';
+
+            const tbody = document.getElementById('costBreakdownBody');
+            tbody.innerHTML = '';
+            costItems.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="py-2 px-2 text-slate-500 font-medium">${item.group}</td>
+                    <td class="py-2 px-2 text-slate-800 font-bold">${item.label}</td>
+                    <td class="py-2 px-2 text-center font-semibold text-orange-700 bg-orange-50/50">${item.weekQty}</td>
+                    <td class="py-2 px-2 text-right text-slate-500">${item.unitPrice}</td>
+                    <td class="py-2 px-2 text-right font-extrabold text-emerald-700">${item.cost.toLocaleString()}đ</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            window.latestCostItems = costItems;
+            renderWeightChart();
+            renderWeightHistoryList();
+            if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI();
+            if (typeof updateWeeklyAdherenceScore === 'function') updateWeeklyAdherenceScore(false);
+        }
+
+        // =========================================================================
+        // 7B. QUY ĐỔI SỐNG ⇄ CHÍN, BÀN TAY & BÁT ĂN CƠM (KHÔNG CẦN CÂN TIỂU LY), ĐỔI MÓN 1 CHẠM & THỰC ĐƠN TỪNG BỮA
+        // =========================================================================
+        let latestGeneratedMealsText = '';
+        let isHouseholdPortionMode = false;
+
+
+        /**
+         * Quy đổi trực quan khẩu phần sang "Bàn tay & Bát ăn cơm" (Không cần cân tiểu ly):
+         * - Thịt/Cá (Đạm): Mỗi 100g thịt chín ≈ 1 lòng bàn tay (dày cỡ bộ bài).
+         * - Cơm/Bún (Tinh bột): Mỗi 130g cơm chín ≈ 1 lưng bát ăn cơm gia đình.
+         * - Rau củ: Mỗi 100g rau ≈ 1 nắm tay đầy.
+         * - Chất béo tốt: Mỗi 10g dầu/hạt ≈ 1 muỗng canh hoặc 1 đốt ngón tay cái.
+         */
+        function formatHouseholdPortion(foodKey, grams, opts = {}) {
+            const g = Math.max(0, parseFloat(grams) || 0);
+            if (!g || foodKey === 'none') return '';
+
+            const customCategory = FOOD_DB[foodKey]?.category || '';
+            const meatKeys = ['chicken_breast', 'chicken_thigh', 'pork_lean', 'beef_lean', 'tilapia', 'salmon', 'shrimp', 'duck_breast', 'squid', 'tuna_can'];
+            const carbKeys = ['white_rice', 'brown_rice', 'noodles', 'pho_banh', 'sweet_potato', 'potato', 'oats', 'banana', 'whole_bread', 'corn'];
+            const vegKeys = ['broccoli', 'bok_choy', 'morning_glory', 'cabbage', 'cucumber', 'mushroom'];
+
+            const shortName = HOUSEHOLD_PORTION_SHORT_NAMES[foodKey] || (FOOD_DB[foodKey]?.name || foodKey);
+
+            // 1. THỊT / CÁ (ĐẠM): Mỗi 100g thịt chín ≈ 1 lòng bàn tay (dày cỡ bộ bài)
+            if (meatKeys.includes(foodKey) || customCategory === 'protein') {
+                const ratio = FOOD_DB[foodKey]?.cookedRatio || 0.74;
+                const cookedG = opts.isRaw ? Math.round(g * ratio) : Math.round(g);
+                const rawG = opts.isRaw ? Math.round(g) : Math.round(g / ratio);
+                const palms = Math.max(0.5, +(cookedG / 100).toFixed(1));
+                const summaryText = `🥩 ${palms} lòng bàn tay ${shortName}`;
+                if (opts.detailedHtml) {
+                    return `🥩 <strong>${palms} lòng bàn tay ${shortName}</strong> <span class="text-slate-500 text-[11px]">(dày cỡ bộ bài • ~${cookedG}g chín / ${rawG}g sống)</span>`;
+                }
+                if (opts.unitOnly) {
+                    return `${palms} lòng bàn tay`;
+                }
+                return summaryText;
+            }
+
+            // 2. CƠM / BÚN / TINH BỘT: Mỗi 130g cơm chín ≈ 1 lưng bát ăn cơm gia đình
+            if (carbKeys.includes(foodKey) || customCategory === 'carb') {
+                const effectiveCookedG = (foodKey === 'oats') ? Math.round(g * 3.5) : Math.round(g);
+                const bowls = Math.max(0.5, +(effectiveCookedG / 130).toFixed(1));
+                const summaryText = `🍚 ${bowls} lưng bát ${shortName}`;
+                if (opts.detailedHtml) {
+                    const extraNote = (foodKey === 'oats')
+                        ? `(~${g}g khô nấu thành ~${effectiveCookedG}g cháo)`
+                        : `(bát ăn cơm gia đình • ~${g}g)`;
+                    return `🍚 <strong>${bowls} lưng bát ${shortName}</strong> <span class="text-slate-500 text-[11px]">${extraNote}</span>`;
+                }
+                if (opts.unitOnly) {
+                    return `${bowls} lưng bát ăn cơm`;
+                }
+                return summaryText;
+            }
+
+            // 3. RAU CỦ: Mỗi 100g rau ≈ 1 nắm tay đầy
+            if (vegKeys.includes(foodKey) || customCategory === 'veg') {
+                const fists = Math.max(0.5, +(g / 100).toFixed(1));
+                const summaryText = `🥦 ${fists} nắm tay ${shortName}`;
+                if (opts.detailedHtml) {
+                    return `🥦 <strong>${fists} nắm tay ${shortName}</strong> <span class="text-slate-500 text-[11px]">(1 nắm tay đầy ≈ 100g • ~${Math.round(g)}g)</span>`;
+                }
+                if (opts.unitOnly) {
+                    return `${fists} nắm tay đầy`;
+                }
+                return summaryText;
+            }
+
+            // 4. CHẤT BÉO TỐT: Mỗi 10g dầu/hạt ≈ 1 muỗng canh hoặc 1 đốt ngón tay cái
+            if (foodKey === 'good_fat' || foodKey === 'fat' || customCategory === 'fat') {
+                const units = Math.max(0.5, +(g / 10).toFixed(1));
+                const summaryText = `🥑 ${units} muỗng canh / đốt ngón cái ${shortName}`;
+                if (opts.detailedHtml) {
+                    return `🥑 <strong>${units} muỗng canh</strong> <span class="text-slate-600">(hoặc <strong>${units} đốt ngón tay cái</strong>) Chất béo tốt</span> <span class="text-slate-500 text-[11px]">(~${Math.round(g)}g Dầu oliu / Hạt)</span>`;
+                }
+                if (opts.unitOnly) {
+                    return `${units} muỗng canh (${units} đốt ngón tay cái)`;
+                }
+                return summaryText;
+            }
+
+            // 5. ĐẠM PHỤ (Đậu phụ / Sữa chua Hy Lạp)
+            if (foodKey === 'tofu') {
+                const blocks = Math.max(0.5, +(g / 100).toFixed(1));
+                if (opts.detailedHtml) {
+                    return `🧀 <strong>${blocks} lòng bàn tay (${blocks} bìa) ${shortName}</strong> <span class="text-slate-500 text-[11px]">(~${Math.round(g)}g)</span>`;
+                }
+                return `🧀 ${blocks} lòng bàn tay ${shortName}`;
+            }
+            if (foodKey === 'greek_yogurt') {
+                const cups = Math.max(0.5, +(g / 100).toFixed(1));
+                if (opts.detailedHtml) {
+                    return `🧀 <strong>${cups} hộp nhỏ (${cups} lưng chén) ${shortName}</strong> <span class="text-slate-500 text-[11px]">(~${Math.round(g)}g)</span>`;
+                }
+                return `🧀 ${cups} hộp ${shortName}`;
+            }
+
+            return `${Math.round(g)}g ${shortName}`;
+        }
+
+        function renderHouseholdPortionToggleUI() {
+            const btnMealPlan = document.getElementById('btnTogglePortionUnitMealPlan');
+            const textMealPlan = document.getElementById('portionUnitToggleText');
+            const btnBuilder = document.getElementById('btnTogglePortionUnitBuilder');
+            const legendBanner = document.getElementById('householdPortionLegendBanner');
+
+            if (legendBanner) {
+                legendBanner.classList.toggle('hidden', !isHouseholdPortionMode);
+            }
+
+            if (btnMealPlan && textMealPlan) {
+                if (isHouseholdPortionMode) {
+                    btnMealPlan.className = 'px-3 py-1.5 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white border-2 border-orange-600 rounded-xl text-xs font-extrabold transition shadow-md flex items-center gap-1.5';
+                    textMealPlan.innerText = '✋ Đang bật: Ước lượng Bàn tay / Chén bát (Bấm ⇄ Gram chuẩn)';
+                } else {
+                    btnMealPlan.className = 'px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-2 border-amber-400 rounded-xl text-xs font-extrabold transition shadow-sm flex items-center gap-1.5';
+                    textMealPlan.innerText = '⚖️ Đơn vị: Gram chuẩn ⇄ ✋ Ước lượng Bàn tay / Chén bát';
+                }
+            }
+
+            if (btnBuilder) {
+                if (isHouseholdPortionMode) {
+                    btnBuilder.className = 'px-2.5 py-1 bg-orange-600 hover:bg-orange-500 text-white border border-orange-700 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
+                    btnBuilder.innerText = '✋ Đang bật: Ước lượng Bàn tay / Bát ăn cơm';
+                } else {
+                    btnBuilder.className = 'px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
+                    btnBuilder.innerText = '⚖️ Đơn vị: Gram chuẩn ⇄ ✋ Ước lượng';
+                }
+            }
+        }
+
+        function toggleHouseholdPortionMode() {
+            isHouseholdPortionMode = !isHouseholdPortionMode;
+            renderHouseholdPortionToggleUI();
+            calculateAll();
+            saveWorkingDraftToLocal();
+            if (isHouseholdPortionMode) {
+                showToastNotification('✋ Đã chuyển sang chế độ Ước lượng Bàn tay & Bát ăn cơm (Không cần cân tiểu ly)!', '✋');
+            } else {
+                showToastNotification('⚖️ Đã chuyển về chế độ Cân tiểu ly chính xác theo từng Gram!', '⚖️');
+            }
+        }
+
+        function formatMeatCookedNote(key, rawGrams) {
+            if (!rawGrams || key === 'none' || !FOOD_DB[key]) {
+                return '⚖️ Không sử dụng nguồn đạm này';
+            }
+            const ratio = FOOD_DB[key].cookedRatio || 0.74;
+            const cookedG = key === 'tuna_can' ? Math.round(rawGrams) : Math.round(rawGrams * ratio);
+            const palmUnit = formatHouseholdPortion(key, cookedG, { unitOnly: true });
+            if (isHouseholdPortionMode) {
+                return `✋ Ước lượng: <strong class="text-orange-700">~${palmUnit} thịt chín</strong> (~${cookedG}g chín / ${rawGrams}g sống)`;
+            }
+            if (key === 'tuna_can') {
+                return `⚖️ Ăn liền (đã vắt nước): <strong class="text-red-700">${rawGrams}g</strong> (~${palmUnit})`;
+            }
+            return `⚖️ Cân khi chín: ~<strong class="text-red-700">${cookedG}g chín</strong> (hao ~${Math.round((1 - ratio) * 100)}% • ✋ ~<strong>${palmUnit}</strong>)`;
+        }
+
+        function formatCarbConversionNote(key, grams) {
+            if (!grams || key === 'none' || !FOOD_DB[key]) {
+                return '⚖️ Không sử dụng nguồn tinh bột này';
+            }
+            const bowlUnit = formatHouseholdPortion(key, grams, { unitOnly: true });
+            if (isHouseholdPortionMode) {
+                return `✋ Ước lượng: <strong class="text-emerald-800">~${bowlUnit}</strong> (~${grams}g ${FOOD_DB[key].name})`;
+            }
+            if (FOOD_DB[key].isCustom && FOOD_DB[key].cookedRatio && FOOD_DB[key].cookedRatio !== 1) {
+                const cRatio = parseFloat(FOOD_DB[key].cookedRatio) || 1;
+                if (cRatio > 1) {
+                    const rawDryG = Math.round(grams / cRatio);
+                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-emerald-800">${rawDryG}g sống/khô</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
+                } else {
+                    const rawFreshG = Math.round(grams / cRatio);
+                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-emerald-800">${rawFreshG}g sống</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
+                }
+            }
+            if (key === 'white_rice' || key === 'brown_rice') {
+                const rawRiceG = Math.round(grams * 0.38);
+                const bowls = (grams / 130).toFixed(1).replace('.0', '');
+                return `⚖️ Tương đương ~<strong class="text-emerald-800">${rawRiceG}g gạo khô</strong> (✋ ~${bowls} lưng bát ăn cơm)`;
+            }
+            if (key === 'sweet_potato' || key === 'potato') {
+                const rawPotatoG = Math.round(grams * 1.12);
+                const tubers = Math.max(0.5, +(grams / 130).toFixed(1));
+                return `⚖️ Cân sống: ~<strong class="text-emerald-800">${rawPotatoG}g củ tươi</strong> (~${tubers} củ vừa / ${bowlUnit})`;
+            }
+            if (key === 'oats') {
+                const cookedPorridge = Math.round(grams * 3.5);
+                return `⚖️ Cân khô ${grams}g ➔ Nấu chín ~<strong class="text-emerald-800">${cookedPorridge}g cháo yến mạch</strong> (~${bowlUnit})`;
+            }
+            if (key === 'banana') {
+                const fruits = Math.max(0.5, +(grams / 100).toFixed(1));
+                return `⚖️ Khoảng ~<strong class="text-emerald-800">${fruits} quả chuối chín</strong> (bỏ vỏ • ~${bowlUnit})`;
+            }
+            if (key === 'whole_bread') {
+                const slices = Math.max(1, +(grams / 35).toFixed(1));
+                return `⚖️ Khoảng ~<strong class="text-emerald-800">${slices} lát bánh mì</strong> nguyên cám (~${bowlUnit})`;
+            }
+            if (key === 'corn') {
+                const cobs = Math.max(0.5, +(grams / 140).toFixed(1));
+                return `⚖️ Khoảng ~<strong class="text-emerald-800">${cobs} bắp ngô luộc</strong> (phần hạt • ~${bowlUnit})`;
+            }
+            if (key === 'noodles' || key === 'pho_banh') {
+                const bowls = (grams / 130).toFixed(1).replace('.0', '');
+                return `⚖️ Cân sợi trụng chín (✋ ~<strong class="text-emerald-800">${bowls} lưng bát ăn cơm</strong>)`;
+            }
+            return `⚖️ Cân thực tế: <strong>${grams}g</strong> (~${bowlUnit})`;
+        }
+
+        function quickSwapFoodSelect(selectId) {
+            const selectEl = document.getElementById(selectId);
+            if (!selectEl) return;
+            const validOpts = Array.from(selectEl.options).filter(o => o.value !== 'none');
+            if (validOpts.length === 0) return;
+
+            const currentVal = selectEl.value;
+            const currentIdx = validOpts.findIndex(o => o.value === currentVal);
+            const nextOpt = validOpts[(currentIdx + 1) % validOpts.length];
+            selectEl.value = nextOpt.value;
+            calculateAll();
+            saveWorkingDraftToLocal();
+            const foodName = FOOD_DB[nextOpt.value]?.name || nextOpt.text;
+            showToastNotification(`Đã đổi sang món tương đương: ${foodName}!`, '🔄');
+        }
+
+        function renderProteinEquivalentTable(targetProFromMeat) {
+            const container = document.getElementById('proteinEquivalentTable');
+            if (!container) return;
+            const meatKeys = ['chicken_breast', 'beef_lean', 'pork_lean', 'tilapia', 'shrimp', 'salmon', 'duck_breast', 'squid'];
+            const proRef = Math.max(20, Math.round(targetProFromMeat));
+            container.innerHTML = meatKeys.map(k => {
+                const item = FOOD_DB[k];
+                const rawG = Math.round((proRef / item.pro) * 100);
+                const cookedG = Math.round(rawG * (item.cookedRatio || 0.74));
+                const palmUnit = formatHouseholdPortion(k, cookedG, { unitOnly: true });
+                return `
+                    <div onclick="document.getElementById('meatSource1').value='${k}'; calculateAll();" class="p-2 rounded-lg bg-slate-50 hover:bg-orange-50 border border-slate-200 hover:border-orange-300 cursor-pointer transition">
+                        <div class="font-bold text-slate-800 truncate">${item.name}</div>
+                        <div class="text-red-600 font-extrabold mt-0.5">${rawG}g sống <span class="text-slate-500 font-normal">(~${cookedG}g chín)</span></div>
+                        <div class="text-[10px] text-amber-800 font-semibold mt-0.5">✋ ~${palmUnit}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderMealByMealPlan(ctx) {
+            renderHouseholdPortionToggleUI();
+            const grid = document.getElementById('mealByMealCardsGrid');
+            if (!grid) return;
+
+            const timingMode = document.getElementById('mealTimingMode')?.value || 'afternoon';
+            const mealsCount = ctx.meals || 4;
+
+            let mealConfigs = [];
+            if (mealsCount === 3) {
+                if (timingMode === 'morning') {
+                    mealConfigs = [
+                        { title: '🌅 Bữa 1 • Sáng (Trước/Sau tập)', tag: 'Ưu tiên Carb + Đạm', pShare: 0.36, cShare: 0.45, vShare: 0.25, fShare: 0.25 },
+                        { title: '☀️ Bữa 2 • Trưa (12:00)', tag: 'Phục hồi cơ', pShare: 0.34, cShare: 0.35, vShare: 0.40, fShare: 0.35 },
+                        { title: '🌙 Bữa 3 • Tối (19:00)', tag: 'Ít tinh bột, giàu xơ', pShare: 0.30, cShare: 0.20, vShare: 0.35, fShare: 0.40 }
+                    ];
+                } else {
+                    mealConfigs = [
+                        { title: '🌅 Bữa 1 • Sáng (7:30)', tag: 'Khởi động ngày mới', pShare: 0.30, cShare: 0.30, vShare: 0.25, fShare: 0.35 },
+                        { title: '☀️ Bữa 2 • Trưa (12:30)', tag: 'Nạp năng lượng tập', pShare: 0.35, cShare: 0.40, vShare: 0.40, fShare: 0.30 },
+                        { title: '🌙 Bữa 3 • Tối / Sau tập (19:00)', tag: 'Phục hồi cơ bắp', pShare: 0.35, cShare: 0.30, vShare: 0.35, fShare: 0.35 }
+                    ];
+                }
+            } else if (mealsCount === 5) {
+                mealConfigs = [
+                    { title: '🌅 Bữa 1 • Sáng (7:00)', tag: 'Đạm + Carb chậm', pShare: 0.20, cShare: 0.22, vShare: 0.15, fShare: 0.25 },
+                    { title: '🍎 Bữa 2 • Phụ sáng (10:00)', tag: 'Bữa nhẹ chống dị hóa', pShare: 0.15, cShare: 0.13, vShare: 0.15, fShare: 0.15 },
+                    { title: '☀️ Bữa 3 • Trưa (12:30)', tag: 'Bữa chính chuẩn bị tập', pShare: 0.25, cShare: 0.28, vShare: 0.35, fShare: 0.25 },
+                    { title: '⚡ Bữa 4 • Quanh buổi tập (16:30)', tag: 'Pre/Post-Workout', pShare: 0.20, cShare: 0.22, vShare: 0.05, fShare: 0.10 },
+                    { title: '🌙 Bữa 5 • Tối (19:30)', tag: 'Phục hồi ban đêm', pShare: 0.20, cShare: 0.15, vShare: 0.30, fShare: 0.25 }
+                ];
+            } else {
+                // Mặc định 4 bữa
+                if (timingMode === 'morning') {
+                    mealConfigs = [
+                        { title: '⚡ Bữa 1 • Sáng & Quanh giờ tập (7:00)', tag: 'Pre/Post-Workout', pShare: 0.28, cShare: 0.35, vShare: 0.15, fShare: 0.15 },
+                        { title: '☀️ Bữa 2 • Trưa (12:00)', tag: 'Bữa chính phục hồi', pShare: 0.28, cShare: 0.30, vShare: 0.35, fShare: 0.30 },
+                        { title: '🕒 Bữa 3 • Xế chiều (16:00)', tag: 'Duy trì tổng hợp cơ', pShare: 0.20, cShare: 0.20, vShare: 0.15, fShare: 0.25 },
+                        { title: '🌙 Bữa 4 • Tối (19:30)', tag: 'Giàu đạm & rau xanh', pShare: 0.24, cShare: 0.15, vShare: 0.35, fShare: 0.30 }
+                    ];
+                } else if (timingMode === 'evening') {
+                    mealConfigs = [
+                        { title: '🌅 Bữa 1 • Sáng (7:30)', tag: 'Năng lượng ổn định', pShare: 0.24, cShare: 0.22, vShare: 0.20, fShare: 0.30 },
+                        { title: '☀️ Bữa 2 • Trưa (12:00)', tag: 'Bữa chính giữa ngày', pShare: 0.26, cShare: 0.28, vShare: 0.35, fShare: 0.30 },
+                        { title: '⚡ Bữa 3 • Trước tập (17:30)', tag: 'Nạp Glycogen tập tối', pShare: 0.22, cShare: 0.30, vShare: 0.15, fShare: 0.15 },
+                        { title: '🌙 Bữa 4 • Sau tập / Tối (20:30)', tag: 'Phục hồi cơ nhanh', pShare: 0.28, cShare: 0.20, vShare: 0.30, fShare: 0.25 }
+                    ];
+                } else if (timingMode === 'even') {
+                    mealConfigs = [
+                        { title: '🌅 Bữa 1 • Sáng (7:30)', tag: 'Cân bằng 25%', pShare: 0.25, cShare: 0.25, vShare: 0.25, fShare: 0.25 },
+                        { title: '☀️ Bữa 2 • Trưa (12:00)', tag: 'Cân bằng 25%', pShare: 0.25, cShare: 0.25, vShare: 0.25, fShare: 0.25 },
+                        { title: '🕒 Bữa 3 • Chiều (16:00)', tag: 'Cân bằng 25%', pShare: 0.25, cShare: 0.25, vShare: 0.25, fShare: 0.25 },
+                        { title: '🌙 Bữa 4 • Tối (19:30)', tag: 'Cân bằng 25%', pShare: 0.25, cShare: 0.25, vShare: 0.25, fShare: 0.25 }
+                    ];
+                } else {
+                    // Tập chiều (16h-19h)
+                    mealConfigs = [
+                        { title: '🌅 Bữa 1 • Sáng (7:00)', tag: 'Đạm + Tinh bột phụ', pShare: 0.24, cShare: 0.22, vShare: 0.20, fShare: 0.30 },
+                        { title: '☀️ Bữa 2 • Trưa (12:00)', tag: 'Bữa chính giàu năng lượng', pShare: 0.28, cShare: 0.30, vShare: 0.35, fShare: 0.30 },
+                        { title: '⚡ Bữa 3 • Trước/Sau tập (16:00)', tag: 'Tối ưu hiệu suất tập', pShare: 0.23, cShare: 0.30, vShare: 0.10, fShare: 0.10 },
+                        { title: '🌙 Bữa 4 • Tối (19:30)', tag: 'Phục hồi cơ & Giảm tích mỡ', pShare: 0.25, cShare: 0.18, vShare: 0.35, fShare: 0.30 }
+                    ];
+                }
+            }
+
+            const totalMeatRaw = ctx.meat1Grams + ctx.meat2Grams;
+            const totalCarbG = ctx.carb1Grams + ctx.carb2Grams;
+            const totalVegG = ctx.veg1G + ctx.veg2G;
+
+            // XỬ LÝ "CỨU NGUY ĂN NGOÀI" & DÀNH BỤNG CHO TIỆC TỐI / TIẾP KHÁCH TRƯA
+            const socialDed = (typeof getSocialMealDeduction === 'function') ? getSocialMealDeduction() : { hasSocialMeal: false };
+            const socialTargetSlot = document.getElementById('socialMealTargetSlot')?.value || 'dinner';
+
+            if (socialDed.hasSocialMeal && socialTargetSlot === 'dinner') {
+                // Tối nay đi nhậu: Bữa Sáng & Trưa giảm Carb/Fat xuống tối thiểu, giữ 100% Protein (Ức gà, Trứng, Whey)
+                const mLen = mealConfigs.length;
+                mealConfigs.forEach((mc, mIdx) => {
+                    if (mIdx < mLen - 1) {
+                        mc.cShare = Math.max(0.05, mc.cShare * 0.25);
+                        mc.fShare = Math.max(0.05, mc.fShare * 0.25);
+                        mc.tag = 'Dành bụng tối: Đạm tinh khiết + Rau xanh (Cắt Carb & Fat)';
+                    } else {
+                        mc.title = `🍻 Bữa ${mIdx + 1} • Đi Nhậu / Tiệc Tùng Tối (Đã Bù Trừ)`;
+                        mc.tag = `Nạp ${socialDed.cal} kcal (${socialDed.names.join(' + ')})`;
+                    }
+                });
+            } else if (socialDed.hasSocialMeal && socialTargetSlot === 'lunch') {
+                const mLen = mealConfigs.length;
+                mealConfigs.forEach((mc, mIdx) => {
+                    if (mIdx !== 1) {
+                        mc.cShare = Math.max(0.05, mc.cShare * 0.25);
+                        mc.fShare = Math.max(0.05, mc.fShare * 0.25);
+                        mc.tag = 'Dành bụng trưa: Đạm tinh khiết + Rau xanh';
+                    } else {
+                        mc.title = `☀️ Bữa 2 • Liên Hoan / Ăn Ngoài Trưa`;
+                        mc.tag = `Nạp ${socialDed.cal} kcal (${socialDed.names.join(' + ')})`;
+                    }
+                });
+            }
+
+            const cardsHtml = [];
+            const zaloLines = [];
+            const structuredMeals = [];
+            const checkedMeals = (typeof getTodayCheckedMeals === 'function') ? getTodayCheckedMeals() : [];
+
+            mealConfigs.forEach((mc, idx) => {
+                const mPro = Math.round(ctx.proGrams * mc.pShare);
+                const mCarb = Math.round(ctx.carbGrams * mc.cShare);
+                const mFat = Math.round(ctx.fatGrams * mc.fShare);
+                const mCal = (mPro * 4) + (mCarb * 4) + (mFat * 9);
+
+                const items = [];
+                const householdFormulaParts = [];
+
+                // Phân bổ trứng vào bữa sáng và Whey vào bữa tập
+                if (idx === 0 && (ctx.wholeEggs > 0 || ctx.eggWhites > 0)) {
+                    const eggParts = [];
+                    if (ctx.wholeEggs > 0) eggParts.push(`${ctx.wholeEggs} trứng nguyên quả`);
+                    if (ctx.eggWhites > 0) eggParts.push(`${ctx.eggWhites} lòng trắng`);
+                    items.push(`🥚 <strong>${eggParts.join(' + ')}</strong>`);
+                }
+
+                const isWorkoutMeal = mc.title.includes('tập') || (idx === mealConfigs.length - 2 && mealsCount >= 4);
+                if (isWorkoutMeal && ctx.wheyScoops > 0) {
+                    items.push(`🥤 <strong>${ctx.wheyScoops} muỗng Whey Protein</strong>`);
+                }
+
+                // Phân bổ thịt/cá vào các bữa
+                if (totalMeatRaw > 0) {
+                    const mealMeatRaw = Math.round((totalMeatRaw * mc.pShare) / 5) * 5;
+                    if (mealMeatRaw > 0) {
+                        const useMeat1 = (idx % 2 === 0 && ctx.meat1Grams > 0) || !(ctx.meat2Grams > 0);
+                        const primaryMeatKey = useMeat1 ? ctx.meat1Key : ctx.meat2Key;
+                        const primaryMeatObj = useMeat1 ? ctx.meat1Obj : ctx.meat2Obj;
+                        const cookedG = Math.round(mealMeatRaw * (primaryMeatObj.cookedRatio || 0.74));
+
+                        const hhShort = formatHouseholdPortion(primaryMeatKey, cookedG);
+                        householdFormulaParts.push(hhShort);
+
+                        if (isHouseholdPortionMode) {
+                            items.push(formatHouseholdPortion(primaryMeatKey, cookedG, { detailedHtml: true }));
+                        } else {
+                            items.push(`🥩 <strong>${mealMeatRaw}g sống</strong> (~${cookedG}g chín) ${primaryMeatObj.name}`);
+                        }
+                    }
+                }
+
+                if (idx === mealConfigs.length - 1 && ctx.subFixedKey && ctx.subFixedWeight > 0) {
+                    if (isHouseholdPortionMode) {
+                        items.push(formatHouseholdPortion(ctx.subFixedKey, ctx.subFixedWeight, { detailedHtml: true }));
+                    } else {
+                        items.push(`🧀 <strong>${ctx.subFixedWeight}g ${FOOD_DB[ctx.subFixedKey].name}</strong>`);
+                    }
+                }
+
+                // Phân bổ Tinh bột
+                if (totalCarbG > 0) {
+                    const useCarb2 = (idx === 0 || isWorkoutMeal) && ctx.carb2Grams > 0;
+                    const chosenCarbKey = useCarb2 ? ctx.carb2Key : (ctx.carb1Grams > 0 ? ctx.carb1Key : ctx.carb2Key);
+                    const chosenCarbObj = useCarb2 ? ctx.carb2Obj : (ctx.carb1Grams > 0 ? ctx.carb1Obj : ctx.carb2Obj);
+                    const mealCarbFoodG = Math.round(((mCarb * 0.9) / (chosenCarbObj.carb || 25)) * 100 / 5) * 5;
+                    if (mealCarbFoodG > 0) {
+                        const hhShort = formatHouseholdPortion(chosenCarbKey, mealCarbFoodG);
+                        householdFormulaParts.push(hhShort);
+
+                        if (isHouseholdPortionMode) {
+                            items.push(formatHouseholdPortion(chosenCarbKey, mealCarbFoodG, { detailedHtml: true }));
+                        } else {
+                            items.push(`🍚 <strong>${mealCarbFoodG}g ${chosenCarbObj.name}</strong>`);
+                        }
+                    }
+                }
+
+                // Phân bổ Rau củ
+                if (totalVegG > 0) {
+                    const mealVegG = Math.round((totalVegG * mc.vShare) / 10) * 10;
+                    if (mealVegG > 0) {
+                        const useVeg1 = (idx % 2 === 0 && ctx.veg1G > 0) || !(ctx.veg2G > 0);
+                        const chosenVegKey = useVeg1 ? ctx.veg1Key : ctx.veg2Key;
+                        const chosenVegName = useVeg1 ? ctx.veg1Obj.name : ctx.veg2Obj.name;
+
+                        const hhShort = formatHouseholdPortion(chosenVegKey, mealVegG);
+                        householdFormulaParts.push(hhShort);
+
+                        if (isHouseholdPortionMode) {
+                            items.push(formatHouseholdPortion(chosenVegKey, mealVegG, { detailedHtml: true }));
+                        } else {
+                            items.push(`🥦 <strong>${mealVegG}g ${chosenVegName}</strong>`);
+                        }
+                    }
+                }
+
+                if (ctx.addedFat > 0 && mc.fShare >= 0.25) {
+                    const mealFatG = Math.max(3, Math.round(ctx.addedFat * mc.fShare));
+                    if (isHouseholdPortionMode) {
+                        items.push(formatHouseholdPortion('good_fat', mealFatG, { detailedHtml: true }));
+                    } else {
+                        items.push(`🥑 <strong>+${mealFatG}g Fat tốt</strong> (Dầu oliu / Hạt)`);
+                    }
+                }
+
+                const householdSummaryLine = householdFormulaParts.join(' + ');
+
+                structuredMeals.push({
+                    title: mc.title,
+                    tag: mc.tag,
+                    cal: mCal,
+                    pro: mPro,
+                    carb: mCarb,
+                    fat: mFat,
+                    householdSummary: householdSummaryLine,
+                    items: [...items]
+                });
+
+                const zaloHeaderLine = `${mc.title} (~${mCal} kcal | ${mPro}P-${mCarb}C-${mFat}F):`;
+                const zaloHhLine = (isHouseholdPortionMode && householdSummaryLine) ? `\n   ✋ Ước lượng nhanh: ${householdSummaryLine}` : '';
+                zaloLines.push(zaloHeaderLine + zaloHhLine + `\n   • ` + items.map(x => x.replace(/<[^>]+>/g, '')).join('\n   • '));
+
+                const isMealDone = checkedMeals.includes(idx);
+                const isDinnerPartyCard = (socialDed.hasSocialMeal && socialTargetSlot === 'dinner' && idx === mealConfigs.length - 1);
+                
+                if (isDinnerPartyCard) {
+                    items.unshift(`🍻 <strong>${socialDed.names.join(' + ')}</strong> (~${socialDed.cal} kcal | P:${socialDed.pro}g • C:${socialDed.carb}g • F:${socialDed.fat}g)`);
+                    items.push(`💡 <em>Nhờ các bữa Sáng &amp; Trưa đã cắt giảm Carb/Fat và nạp Đạm tinh khiết, bạn có thể tự tin tham gia tiệc tối mà không lo vượt Calo ngày!</em>`);
+                }
+
+                cardsHtml.push(`
+                    <div class="rounded-2xl p-3.5 space-y-2.5 transition ${isMealDone ? 'bg-emerald-50/80 border-2 border-emerald-400 shadow-sm' : (isHouseholdPortionMode ? 'bg-slate-50 border border-amber-300 ring-1 ring-amber-200/70' : 'bg-slate-50 border border-slate-200 hover:border-orange-300')}">
+                        <div class="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                            <div>
+                                <div class="font-extrabold text-slate-800 text-xs">${mc.title}</div>
+                                <span class="text-[10px] text-orange-700 font-semibold">${mc.tag}</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="bg-orange-100 text-orange-800 font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
+                                <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${mPro}g P • ${mCarb}g C • ${mFat}g F</div>
+                            </div>
+                        </div>
+                        ${isHouseholdPortionMode && householdSummaryLine ? `
+                        <div class="bg-amber-100/80 border border-amber-300 rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-amber-950 leading-snug shadow-sm">
+                            <span class="text-[10px] uppercase tracking-wider bg-orange-600 text-white px-1.5 py-0.5 rounded mr-1">✋ Khẩu phần mắt thường</span>
+                            ${householdSummaryLine}
+                        </div>
+                        ` : ''}
+                        ${typeof buildFamilyMealCardInstructionHtml === 'function' ? buildFamilyMealCardInstructionHtml(idx, mPro, mCarb, mFat, totalMeatRaw, mc) : ''}
+                        <ul class="space-y-1 text-slate-700 text-xs leading-relaxed">
+                            ${items.map(it => `<li>${it}</li>`).join('')}
+                        </ul>
+
+                        <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN (MEAL CHECK-OFF) -->
+                        <div class="pt-2 border-t border-slate-200/70 no-print">
+                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
+                                <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH KHI ĂN XONG BỮA NÀY'}</span>
+                            </button>
+                        </div>
+                    </div>
+                `);
+            });
+
+            grid.innerHTML = cardsHtml.join('');
+            latestGeneratedMealsText = zaloLines.join('\n\n');
+            window.latestStructuredMeals = structuredMeals;
+            if (typeof renderMealCheckoffProgressUI === 'function') renderMealCheckoffProgressUI();
+            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+        }
+
+        function copyMealPlanToZalo() {
+            const name = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            const cal = document.getElementById('targetCalResult')?.innerText || '0';
+            const header = `🍽️ THỰC ĐƠN CHI TIẾT TỪNG BỮA - ${name.toUpperCase()} (${cal} kcal/ngày)\n━━━━━━━━━━━━━━━━━━━━\n`;
+            copyTextSafe(header + latestGeneratedMealsText, 'Đã sao chép Thực đơn chi tiết từng bữa để gửi Zalo!');
+        }
+
+        // =========================================================================
+        // 8. QUẢN LÝ HỒ SƠ, SAO LƯU & ĐỒNG BỘ TỰ ĐỘNG
+        // =========================================================================
+        function migrateLegacyProfiles() {
+            const v11Raw = localStorage.getItem('macro_profiles_v11');
+            let v11Profiles = v11Raw ? JSON.parse(v11Raw) : {};
+
+            ['macro_profiles_v2', 'macro_profiles_v3', 'macro_profiles_v4', 'macro_profiles_v5', 'macro_profiles_v6', 'macro_profiles_v8', 'macro_profiles_v9', 'macro_profiles_v10'].forEach(oldKey => {
+                const oldRaw = localStorage.getItem(oldKey);
+                if (oldRaw) {
+                    try {
+                        const oldData = JSON.parse(oldRaw);
+                        Object.keys(oldData).forEach(profileName => {
+                            if (!v11Profiles[profileName]) v11Profiles[profileName] = oldData[profileName];
+                        });
+                    } catch (e) {}
+                }
+            });
+            saveProfilesSafe(v11Profiles);
+        }
+
+        function getProfiles() {
+            if (_inMemoryProfilesCache && typeof _inMemoryProfilesCache === 'object') {
+                return _inMemoryProfilesCache;
+            }
+            const raw = localStorage.getItem('macro_profiles_v11');
+            const parsed = raw ? JSON.parse(raw) : {};
+            const normalized = {};
+            if (parsed && typeof parsed === 'object') {
+                Object.keys(parsed).forEach(k => {
+                    normalized[k] = normalizeProfileSchema(parsed[k], k);
+                });
+            }
+            _inMemoryProfilesCache = normalized;
+            return _inMemoryProfilesCache;
+        }
+
+        function updateProfileDropdown() {
+            const profiles = getProfiles();
+            const select = document.getElementById('profileList');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- Chọn hồ sơ đã lưu --</option>';
+            Object.keys(profiles).forEach(name => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.innerText = name;
+                select.appendChild(opt);
+            });
+        }
+
+        // =========================================================================
+        // QUẢN LÝ GÓI COACHING PT 1-1 & CẢNH BÁO GIA HẠN TỰ ĐỘNG (ptPackage)
+        // =========================================================================
+        let currentPtPackage = {
+            totalSessions: 24,
+            usedSessions: 18,
+            startDate: '2026-10-01',
+            expiryDate: '2026-12-31',
+            paymentStatus: 'paid', // 'paid' | 'installment' | 'unpaid'
+            attendanceLog: ['2026-11-02', '2026-11-04']
+        };
+
+        function getDefaultPtPackage() {
+            return {
+                totalSessions: 24,
+                usedSessions: 18,
+                startDate: '2026-10-01',
+                expiryDate: '2026-12-31',
+                paymentStatus: 'paid',
+                attendanceLog: ['2026-11-02', '2026-11-04']
+            };
+        }
+
+        function normalizePtPackage(pkg) {
+            const def = getDefaultPtPackage();
+            if (!pkg || typeof pkg !== 'object') return def;
+            return {
+                totalSessions: Math.max(1, parseInt(pkg.totalSessions) || def.totalSessions),
+                usedSessions: Math.max(0, parseInt(pkg.usedSessions) ?? def.usedSessions),
+                startDate: pkg.startDate || def.startDate,
+                expiryDate: pkg.expiryDate || def.expiryDate,
+                paymentStatus: ['paid', 'installment', 'unpaid'].includes(pkg.paymentStatus) ? pkg.paymentStatus : def.paymentStatus,
+                attendanceLog: Array.isArray(pkg.attendanceLog) ? [...pkg.attendanceLog] : [...def.attendanceLog]
+            };
+        }
+
+        function renderPtPackageHeaderUI() {
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            const total = currentPtPackage.totalSessions;
+            const used = currentPtPackage.usedSessions;
+            const remaining = total - used;
+            const isLowSessions = remaining <= 3;
+
+            const badgeBtn = document.getElementById('ptPackageStatusBadge');
+            const badgeText = document.getElementById('ptPackageBadgeText');
+            const paymentPill = document.getElementById('ptPackagePaymentPill');
+            const renewalBtn = document.getElementById('btnCopyPtRenewalZalo');
+            const remDetailEl = document.getElementById('ptPackageRemainingDetailText');
+
+            if (badgeText) {
+                badgeText.innerText = isLowSessions
+                    ? `⚠️ Gói PT: ${used}/${total} buổi (Còn ${Math.max(0, remaining)})`
+                    : `🎟️ Gói Coaching: ${used}/${total} buổi`;
+            }
+
+            if (paymentPill) {
+                if (currentPtPackage.paymentStatus === 'paid') {
+                    paymentPill.innerText = 'Đã TT';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold';
+                } else if (currentPtPackage.paymentStatus === 'installment') {
+                    paymentPill.innerText = 'Trả góp';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-white font-bold';
+                } else {
+                    paymentPill.innerText = 'Chưa TT';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-red-600 text-white font-bold';
+                }
+            }
+
+            if (badgeBtn) {
+                if (isLowSessions) {
+                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border-2 text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-orange-100 text-orange-900 border-orange-500 hover:bg-orange-200 danger-pulse';
+                } else {
+                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+                }
+            }
+
+            if (renewalBtn) {
+                if (isLowSessions) {
+                    renewalBtn.classList.remove('hidden');
+                } else {
+                    renewalBtn.classList.add('hidden');
+                }
+            }
+
+            if (remDetailEl) {
+                remDetailEl.innerText = remaining <= 0
+                    ? `(⚠️ Đã hết gói ${total} buổi — Cần gia hạn!)`
+                    : (isLowSessions ? `(⚠️ Sắp hết gói: chỉ còn ${remaining} buổi!)` : `(Còn lại ${remaining} buổi • Hạn: ${currentPtPackage.expiryDate})`);
+                remDetailEl.className = isLowSessions ? 'text-[11px] font-extrabold text-red-600' : 'text-[11px] font-bold text-emerald-700';
+            }
+
+            // Đồng bộ các ô input trong bảng chỉnh sửa nhanh
+            const usedInput = document.getElementById('ptPkgUsedSessions');
+            const totalInput = document.getElementById('ptPkgTotalSessions');
+            const startInput = document.getElementById('ptPkgStartDate');
+            const expInput = document.getElementById('ptPkgExpiryDate');
+            const paySelect = document.getElementById('ptPkgPaymentStatus');
+            const attCount = document.getElementById('ptPkgAttendanceCount');
+            const attText = document.getElementById('ptPkgAttendanceLogText');
+
+            if (usedInput) usedInput.value = used;
+            if (totalInput) totalInput.value = total;
+            if (startInput) startInput.value = currentPtPackage.startDate;
+            if (expInput) expInput.value = currentPtPackage.expiryDate;
+            if (paySelect) paySelect.value = currentPtPackage.paymentStatus;
+            if (attCount) attCount.innerText = currentPtPackage.attendanceLog.length;
+            if (attText) {
+                attText.innerText = currentPtPackage.attendanceLog.length > 0
+                    ? currentPtPackage.attendanceLog.slice(-8).join(', ')
+                    : 'Chưa có ngày điểm danh';
+            }
+        }
+
+        function togglePtPackageEditorPanel() {
+            const panel = document.getElementById('ptPackageEditorPanel');
+            if (!panel) return;
+            panel.classList.toggle('hidden');
+            renderPtPackageHeaderUI();
+        }
+
+        function adjustPtPackageSessions(field, delta) {
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            if (field === 'usedSessions') {
+                currentPtPackage.usedSessions = Math.max(0, currentPtPackage.usedSessions + delta);
+            } else if (field === 'totalSessions') {
+                currentPtPackage.totalSessions = Math.max(1, currentPtPackage.totalSessions + delta);
+            }
+            renderPtPackageHeaderUI();
+            saveWorkingDraftToLocal();
+        }
+
+        function onPtPackageFieldInput() {
+            currentPtPackage = normalizePtPackage({
+                totalSessions: parseInt(document.getElementById('ptPkgTotalSessions')?.value) || 24,
+                usedSessions: parseInt(document.getElementById('ptPkgUsedSessions')?.value) || 0,
+                startDate: document.getElementById('ptPkgStartDate')?.value || '2026-10-01',
+                expiryDate: document.getElementById('ptPkgExpiryDate')?.value || '2026-12-31',
+                paymentStatus: document.getElementById('ptPkgPaymentStatus')?.value || 'paid',
+                attendanceLog: currentPtPackage.attendanceLog || []
+            });
+            renderPtPackageHeaderUI();
+            saveWorkingDraftToLocal();
+        }
+
+        function getTodayLocalISODate() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function copyPtPackageRenewalZaloMessage() {
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            const studentName = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            const used = currentPtPackage.usedSessions;
+            const total = currentPtPackage.totalSessions;
+            const remaining = Math.max(0, total - used);
+
+            // Tính toán kết quả cân nặng & số đo trong khóa vừa qua
+            const currentW = parseFloat(document.getElementById('weight')?.value) || 65;
+            const targetW = parseFloat(document.getElementById('targetWeight')?.value) || 60;
+            let weightSummaryLine = `• Cân nặng hiện tại: ${currentW} kg (Mục tiêu: ${targetW} kg)`;
+            if (Array.isArray(currentWeightLogs) && currentWeightLogs.length >= 2) {
+                const sortedW = [...currentWeightLogs].sort((a, b) => a.date.localeCompare(b.date));
+                const startW = parseFloat(sortedW[0].weight) || currentW;
+                const latestW = parseFloat(sortedW[sortedW.length - 1].weight) || currentW;
+                const diffW = +(latestW - startW).toFixed(1);
+                const diffSign = diffW > 0 ? `+${diffW}` : `${diffW}`;
+                weightSummaryLine = `• Biến chuyển cân nặng: ${startW} kg ➔ ${latestW} kg (${diffSign} kg so với đầu khóa)`;
+            }
+
+            let bodyMeasLine = '';
+            if (typeof bodyMeasurementLogs !== 'undefined' && Array.isArray(bodyMeasurementLogs) && bodyMeasurementLogs.length >= 2) {
+                const firstM = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
+                const lastM = bodyMeasurementLogs[0];
+                const waistDiff = +((lastM.waist || 0) - (firstM.waist || 0)).toFixed(1);
+                bodyMeasLine = `\n• Số đo vòng eo: ${firstM.waist} cm ➔ ${lastM.waist} cm (${waistDiff > 0 ? '+' + waistDiff : waistDiff} cm)`;
+            }
+
+            const prCount = typeof exercisePrRecords !== 'undefined' ? Object.keys(exercisePrRecords || {}).length : 0;
+            const prLine = prCount > 0 ? `\n• Sức mạnh & Cơ bắp: Thiết lập kỷ lục mức tạ (PR) ở ${prCount} bài tập chính` : '';
+
+            const payMap = {
+                paid: 'Đã hoàn tất học phí gói hiện tại',
+                installment: 'Đang thanh toán theo đợt (Trả góp)',
+                unpaid: 'Chưa hoàn tất thanh toán'
+            };
+
+            const msg = [
+                `🔔 THÔNG BÁO TIẾN ĐỘ & NHẮC GIA HẠN GÓI COACHING 1-1`,
+                `👤 Học viên: ${studentName}`,
+                `🎟️ Tiến độ gói tập: Đã hoàn thành ${used}/${total} buổi (Còn lại: ${remaining} buổi)`,
+                `📅 Thời hạn gói: ${currentPtPackage.startDate} ➔ ${currentPtPackage.expiryDate} (${payMap[currentPtPackage.paymentStatus] || ''})`,
+                `━━━━━━━━━━━━━━━━━━━━`,
+                `🏆 TỔNG KẾT KẾT QUẢ ĐẠT ĐƯỢC TRONG KHÓA VỪA QUA:`,
+                `${weightSummaryLine}${bodyMeasLine}${prLine}`,
+                `• Ngày điểm danh gần nhất: ${(currentPtPackage.attendanceLog || []).slice(-4).join(', ') || 'Hôm nay'}`,
+                `━━━━━━━━━━━━━━━━━━━━`,
+                `💡 Gói Coaching hiện tại của ${studentName} chỉ còn ${remaining} buổi là kết thúc. Để duy trì đà giảm mỡ / tăng cơ liên tục và bước sang giai đoạn giáo án tiếp theo không bị gián đoạn, mình đăng ký gia hạn sớm gói mới trong tuần này nhé! 💪🔥`
+            ].join('\n');
+
+            copyTextSafe(msg, '📋 Đã copy mẫu tin nhắn Báo cáo kết quả & Nhắc gia hạn Gói PT gửi Zalo!');
+        }
+
+        function collectCurrentScreenState() {
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            const stateObj = {
+                clientName: document.getElementById('clientName').value.trim(),
+                gender: document.getElementById('gender').value,
+                age: document.getElementById('age').value,
+                weight: document.getElementById('weight').value,
+                targetWeight: document.getElementById('targetWeight').value,
+                height: document.getElementById('height').value,
+                bodyFat: document.getElementById('bodyFat')?.value || '',
+                navyNeck: document.getElementById('navyNeck')?.value || 38,
+                navyWaist: document.getElementById('navyWaist')?.value || 82,
+                navyHip: document.getElementById('navyHip')?.value || 95,
+                activity: document.getElementById('activity').value,
+                goal: document.getElementById('goal').value,
+                dayType: document.getElementById('dayType').value,
+                proPerKg: document.getElementById('proPerKg').value,
+                fatPerKg: document.getElementById('fatPerKg').value,
+                mealsCount: document.getElementById('mealsCount').value,
+                customWholeEggs: document.getElementById('customWholeEggs').value,
+                customEggWhites: document.getElementById('customEggWhites').value,
+                customWhey: document.getElementById('customWhey').value,
+                subProteinFixed: document.getElementById('subProteinFixed').value,
+                meatSource1: document.getElementById('meatSource1').value,
+                meatSource2: document.getElementById('meatSource2').value,
+                meatSplitRatio: document.getElementById('meatSplitRatio').value,
+                carbSource1: document.getElementById('carbSource1').value,
+                carbSource2: document.getElementById('carbSource2').value,
+                veggieTotalSelect: document.getElementById('veggieTotalSelect').value,
+                vegSource1: document.getElementById('vegSource1').value,
+                vegSource2: document.getElementById('vegSource2').value,
+                fatSourceSelect: document.getElementById('fatSourceSelect').value,
+                mealTimingMode: document.getElementById('mealTimingMode')?.value || 'afternoon',
+                isHouseholdPortionMode: typeof isHouseholdPortionMode !== 'undefined' ? !!isHouseholdPortionMode : false,
+                socialMeal1: document.getElementById('socialMealSelect1')?.value || 'none',
+                socialMeal2: document.getElementById('socialMealSelect2')?.value || 'none',
+                waterCupsConsumed: typeof waterCupsConsumedCount !== 'undefined' ? waterCupsConsumedCount : 0,
+                plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
+                isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
+                selectedInjuries: selectedInjuries,
+                clinicalNotes: document.getElementById('clinicalNotes').value,
+                rmBench: document.getElementById('rmBench')?.value || 110,
+                rmSquat: document.getElementById('rmSquat')?.value || 120,
+                rmDeadlift: document.getElementById('rmDeadlift')?.value || 165,
+                weightLogs: currentWeightLogs,
+                workoutPlan: weeklyWorkoutPlan,
+                workoutSessionHistory: typeof workoutSessionHistory !== 'undefined' ? workoutSessionHistory : [],
+                exercisePrRecords: typeof exercisePrRecords !== 'undefined' ? exercisePrRecords : {},
+                bodyMeasurementLogs: typeof bodyMeasurementLogs !== 'undefined' ? bodyMeasurementLogs : [],
+                beforePhotoLabel: document.getElementById('beforePhotoLabel')?.value || 'Tuần 1',
+                afterPhotoLabel: document.getElementById('afterPhotoLabel')?.value || 'Hiện tại',
+                photoUpdatedAt: (typeof beforeAfterPhotoData !== 'undefined' && beforeAfterPhotoData?.updatedAt) ? beforeAfterPhotoData.updatedAt : null,
+                weeklyCheckinNote: document.getElementById('weeklyCheckinStudentNote')?.value || '',
+                coachReviewNote: document.getElementById('coachReviewNoteInput')?.value || '',
+                isTravelWorkoutMode: typeof isTravelWorkoutMode !== 'undefined' ? !!isTravelWorkoutMode : false,
+                workoutSplitMode: typeof workoutSplitMode !== 'undefined' ? workoutSplitMode : 'calendar',
+                isFemaleLutealPhaseActive: typeof isFemaleLutealPhaseActive !== 'undefined' ? !!isFemaleLutealPhaseActive : false,
+                isFamilyMealPrepMode: typeof isFamilyMealPrepMode !== 'undefined' ? !!isFamilyMealPrepMode : false,
+                familyMemberCount: parseInt(document.getElementById('familyMemberCountSelect')?.value) || 4,
+                dailyBioReadiness: typeof dailyBioReadiness !== 'undefined' ? { ...dailyBioReadiness } : { doms: 'good', sleep: 'good', energy: 'good', autoRegApplied: false },
+                socialMealTargetSlot: document.getElementById('socialMealTargetSlot')?.value || 'dinner',
+                todayCheckedMeals: typeof getTodayCheckedMeals === 'function' ? getTodayCheckedMeals() : [],
+                disciplineStreakLog: typeof getStudentStreakLog === 'function' ? getStudentStreakLog() : [],
+                weeklyAdherenceFlags: {
+                    macro: document.getElementById('chkAdhereMacro')?.checked ?? true,
+                    workout: document.getElementById('chkAdhereWorkout')?.checked ?? true,
+                    water: document.getElementById('chkAdhereWater')?.checked ?? true,
+                    sleep: document.getElementById('chkAdhereSleep')?.checked ?? true
+                },
+                ptPackage: {
+                    totalSessions: currentPtPackage.totalSessions,
+                    usedSessions: currentPtPackage.usedSessions,
+                    startDate: currentPtPackage.startDate,
+                    expiryDate: currentPtPackage.expiryDate,
+                    paymentStatus: currentPtPackage.paymentStatus, // 'paid' | 'installment' | 'unpaid'
+                    attendanceLog: [...(currentPtPackage.attendanceLog || [])]
+                }
+            };
+            // Bảo toàn uid và tự động cập nhật timestamp riêng cho từng nhánh có thay đổi
+            const cName = stateObj.clientName || document.getElementById('profileList')?.value || '';
+            const allProfs = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
+            const prevProf = cName && allProfs[cName] ? allProfs[cName] : null;
+            if (prevProf && prevProf.uid) stateObj.uid = prevProf.uid;
+            if (typeof stampChangedProfileSections === 'function') {
+                stampChangedProfileSections(prevProf, stateObj);
+            }
+            return stateObj;
+        }
+
+        function applyStateToScreen(p) {
+            if (p.clientName !== undefined) document.getElementById('clientName').value = p.clientName;
+            document.getElementById('gender').value = p.gender || 'male';
+            document.getElementById('age').value = p.age || 31;
+            document.getElementById('weight').value = p.weight || 72;
+            document.getElementById('targetWeight').value = p.targetWeight || 68;
+            document.getElementById('height').value = p.height || 170;
+            if (document.getElementById('bodyFat')) document.getElementById('bodyFat').value = p.bodyFat !== undefined ? p.bodyFat : '';
+            if (p.navyNeck && document.getElementById('navyNeck')) document.getElementById('navyNeck').value = p.navyNeck;
+            if (p.navyWaist && document.getElementById('navyWaist')) document.getElementById('navyWaist').value = p.navyWaist;
+            if (p.navyHip && document.getElementById('navyHip')) document.getElementById('navyHip').value = p.navyHip;
+            document.getElementById('activity').value = p.activity || '1.55';
+            document.getElementById('goal').value = p.goal || '-300';
+            document.getElementById('dayType').value = p.dayType || 'normal';
+            document.getElementById('proPerKg').value = p.proPerKg || 2.2;
+            document.getElementById('fatPerKg').value = p.fatPerKg || 0.8;
+            document.getElementById('mealsCount').value = p.mealsCount || '4';
+            document.getElementById('customWholeEggs').value = p.customWholeEggs ?? 2;
+            document.getElementById('customEggWhites').value = p.customEggWhites ?? 4;
+            document.getElementById('customWhey').value = p.customWhey ?? 0;
+            if (p.subProteinFixed) document.getElementById('subProteinFixed').value = p.subProteinFixed;
+            if (p.meatSource1) document.getElementById('meatSource1').value = p.meatSource1;
+            if (p.meatSource2) document.getElementById('meatSource2').value = p.meatSource2;
+            if (p.meatSplitRatio !== undefined) document.getElementById('meatSplitRatio').value = p.meatSplitRatio;
+            if (p.carbSource1) document.getElementById('carbSource1').value = p.carbSource1;
+            if (p.carbSource2) document.getElementById('carbSource2').value = p.carbSource2;
+            if (p.veggieTotalSelect) document.getElementById('veggieTotalSelect').value = p.veggieTotalSelect;
+            if (p.vegSource1) document.getElementById('vegSource1').value = p.vegSource1;
+            if (p.vegSource2) document.getElementById('vegSource2').value = p.vegSource2;
+            if (p.fatSourceSelect) document.getElementById('fatSourceSelect').value = p.fatSourceSelect;
+            if (p.mealTimingMode && document.getElementById('mealTimingMode')) document.getElementById('mealTimingMode').value = p.mealTimingMode;
+            isHouseholdPortionMode = !!p.isHouseholdPortionMode;
+            if (typeof renderHouseholdPortionToggleUI === 'function') renderHouseholdPortionToggleUI();
+            if (typeof populateSocialMealSelects === 'function') populateSocialMealSelects();
+            if (document.getElementById('socialMealSelect1')) document.getElementById('socialMealSelect1').value = p.socialMeal1 || 'none';
+            if (document.getElementById('socialMealSelect2')) document.getElementById('socialMealSelect2').value = p.socialMeal2 || 'none';
+            waterCupsConsumedCount = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
+            plateauCalorieAdjustment = Number.isFinite(parseInt(p.plateauCalorieAdjustment)) ? parseInt(p.plateauCalorieAdjustment) : 0;
+            isDeloadWeek = !!p.isDeloadWeek;
+            if (typeof renderDeloadModeUI === 'function') renderDeloadModeUI();
+
+            selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
+            document.getElementById('clinicalNotes').value = p.clinicalNotes || '';
+            if (p.rmBench !== undefined && document.getElementById('rmBench')) document.getElementById('rmBench').value = p.rmBench;
+            if (p.rmSquat !== undefined && document.getElementById('rmSquat')) document.getElementById('rmSquat').value = p.rmSquat;
+            if (p.rmDeadlift !== undefined && document.getElementById('rmDeadlift')) document.getElementById('rmDeadlift').value = p.rmDeadlift;
+            currentWeightLogs = p.weightLogs || [];
+            if (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0) { weeklyWorkoutPlan = JSON.parse(JSON.stringify(p.workoutPlan)); }
+            workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
+            exercisePrRecords = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
+            bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
+            if (document.getElementById('beforePhotoLabel')) {
+                document.getElementById('beforePhotoLabel').value = p.beforePhotoLabel || 'Tuần 1';
+            }
+            if (document.getElementById('afterPhotoLabel')) {
+                document.getElementById('afterPhotoLabel').value = p.afterPhotoLabel || 'Hiện tại';
+            }
+            if (typeof loadClientPhotosFromIdb === 'function') {
+                loadClientPhotosFromIdb(p.clientName || document.getElementById('clientName')?.value || '');
+            }
+
+            currentPtPackage = normalizePtPackage(p.ptPackage);
+            renderPtPackageHeaderUI();
+
+            if (document.getElementById('weeklyCheckinStudentNote')) {
+                document.getElementById('weeklyCheckinStudentNote').value = p.weeklyCheckinNote || '';
+            }
+            if (document.getElementById('coachReviewNoteInput')) {
+                document.getElementById('coachReviewNoteInput').value = p.coachReviewNote || '';
+            }
+            isTravelWorkoutMode = !!p.isTravelWorkoutMode;
+            if (typeof applyTravelWorkoutModeUI === 'function') applyTravelWorkoutModeUI();
+            workoutSplitMode = p.workoutSplitMode || 'calendar';
+            if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
+            if (typeof applyHumanCentricProfileState === 'function') applyHumanCentricProfileState(p);
+            if (p.socialMealTargetSlot && document.getElementById('socialMealTargetSlot')) {
+                document.getElementById('socialMealTargetSlot').value = p.socialMealTargetSlot;
+            }
+            if (Array.isArray(p.todayCheckedMeals) && typeof setTodayCheckedMeals === 'function') {
+                setTodayCheckedMeals(p.todayCheckedMeals);
+            }
+            if (Array.isArray(p.disciplineStreakLog) && typeof setStudentStreakLog === 'function') {
+                setStudentStreakLog(p.disciplineStreakLog);
+            }
+            if (typeof updateStudentStreakUI === 'function') updateStudentStreakUI();
+            if (p.weeklyAdherenceFlags) {
+                if (document.getElementById('chkAdhereMacro')) document.getElementById('chkAdhereMacro').checked = !!p.weeklyAdherenceFlags.macro;
+                if (document.getElementById('chkAdhereWorkout')) document.getElementById('chkAdhereWorkout').checked = !!p.weeklyAdherenceFlags.workout;
+                if (document.getElementById('chkAdhereWater')) document.getElementById('chkAdhereWater').checked = !!p.weeklyAdherenceFlags.water;
+                if (document.getElementById('chkAdhereSleep')) document.getElementById('chkAdhereSleep').checked = !!p.weeklyAdherenceFlags.sleep;
+            }
+
+            if (typeof renderWorkoutSessionHistoryUI === 'function') renderWorkoutSessionHistoryUI();
+            if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI();
+            if (typeof updateWeeklyAdherenceScore === 'function') updateWeeklyAdherenceScore(false);
+        }
+
+        async function saveProfile() {
+            assertPermission('saveProfile');
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Học viên không có quyền sửa đổi hoặc lưu vào Kho dữ liệu!', '🔒');
+                return;
+            }
+            await quickSaveCurrentData(false);
+            const clientName = document.getElementById('clientName')?.value.trim();
+            if (clientName && document.getElementById('profileList')) {
+                document.getElementById('profileList').value = clientName;
+            }
+        }
+
+        
+        function restoreActiveProfileAndWorkoutPlan() {
+            const profiles = getProfiles();
+            const pList = document.getElementById('profileList');
+            if (currentUser) {
+                if ((currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.assignedProfile) {
+                    const pName = currentUser.assignedProfile;
+                    if (profiles[pName]) {
+                        if (pList) {
+                            pList.value = pName;
+                            pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
+                        }
+                        loadSelectedProfile();
+                        return true;
+                    }
+                } else if (currentUser.role === 'admin' || currentUser.actualRole === 'admin') {
+                    if (pList) pList.disabled = false;
+                    const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
+                    if (activePName && profiles[activePName]) {
+                        if (pList) pList.value = activePName;
+                        loadSelectedProfile();
+                        return true;
+                    }
+                }
+            } else {
+                const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
+                if (activePName && profiles[activePName]) {
+                    if (pList) pList.value = activePName;
+                    loadSelectedProfile();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+function loadSelectedProfile() {
+            const pList = document.getElementById('profileList');
+            const name = pList ? pList.value : '';
+            if (!name) return;
+            const p = getProfiles()[name];
+            if (!p) return;
+            p.clientName = name;
+            applyStateToScreen(p);
+            localStorage.setItem('macro_active_profile_v11', name);
+            localStorage.setItem('macro_last_active_profile_v11', name);
+            onInjuryChange();
+            calculateAll();
+            // Đảm bảo mức tạ 1RM của hồ sơ được liên kết và cập nhật đầy đủ sang lịch tập
+            if (typeof autoFillWeightsFrom1RM === 'function') {
+                autoFillWeightsFrom1RM({ silent: true });
+            }
+            if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+            if (typeof renderDaySelector === 'function') renderDaySelector();
+            if (typeof loadClientPhotosFromIdb === 'function') loadClientPhotosFromIdb(name);
+        }
+
+        function deleteProfile() {
+            assertPermission('deleteProfile');
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Học viên không có quyền xóa hồ sơ trong Kho dữ liệu!', '🔒');
+                return;
+            }
+            const name = document.getElementById('profileList').value || document.getElementById('clientName').value.trim();
+            if (!name) {
+                showToastNotification('Vui lòng chọn một hồ sơ trong danh sách để xóa!', '⚠️');
+                return;
+            }
+            openConfirmModal('delete_single_profile', name);
+        }
+
+        function exportFullBackupJSON() {
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Chỉ PT / Quản trị viên mới có quyền xuất bản sao lưu!', '🔒');
+                return;
+            }
+            // Mặc định xuất file JSON nhẹ không chứa Base64 ảnh Before/After
+            const backupPayload = {
+                app: 'Macro_Workout_Pro',
+                version: '11.0',
+                exportedAt: new Date().toISOString(),
+                profiles: stripPhotosFromProfilesMap(getProfiles()),
+                customPrices: customPrices,
+                userAccounts: userAccounts,
+                memberPermissions: memberPermissions,
+                cloudEndpointUrl: cloudEndpointUrl,
+                currentDraft: stripPhotosFromProfile(collectCurrentScreenState())
+            };
+
+            const jsonStr = JSON.stringify(backupPayload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+            const link = document.createElement('a');
+            const dateTag = new Date().toISOString().slice(0, 10);
+            link.href = URL.createObjectURL(blob);
+            link.download = `Backup_HeThong_MacroPro_v11_${dateTag}.json`;
+            link.click();
+            showToastNotification('Đã tải file sao lưu (.json) thành công!', '📥');
+        }
+
+        function importFullBackupJSON(event) {
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Chỉ PT / Quản trị viên mới có quyền khôi phục dữ liệu!', '🔒');
+                return;
+            }
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    let importedCount = 0;
+
+                    if (data.profiles && typeof data.profiles === 'object') {
+                        const existing = getProfiles();
+                        Object.keys(data.profiles).forEach(k => {
+                            existing[k] = normalizeProfileSchema(data.profiles[k], k);
+                            importedCount++;
+                        });
+                        saveProfilesSafe(existing);
+                    }
+                    if (data.customPrices) {
+                        customPrices = { ...customPrices, ...data.customPrices };
+                        localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
+                        renderPriceInputs();
+                    }
+                    if (Array.isArray(data.userAccounts)) {
+                        userAccounts = data.userAccounts;
+                        initAuthAndPermissions();
+                    }
+                    if (data.memberPermissions) {
+                        memberPermissions = { ...memberPermissions, ...data.memberPermissions };
+                        localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
+                    }
+                    if (data.cloudEndpointUrl) {
+                        cloudEndpointUrl = data.cloudEndpointUrl;
+                        localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+                        initCloudSyncConfig();
+                    }
+                    if (data.currentDraft) {
+                        applyStateToScreen(normalizeProfileSchema(data.currentDraft));
+                    }
+
+                    updateProfileDropdown();
+                    updateSavedProfilesBadges();
+                    calculateAll();
+                    onInjuryChange();
+                    renderAccountsTableUI();
+                    showToastNotification(`Đã khôi phục thành công ${importedCount} hồ sơ học viên!`, '✅');
+                } catch (err) {
+                    showToastNotification('Tệp JSON không hợp lệ!', '❌');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // =========================================================================
+        // 8B. BIỂU ĐỒ CÂN NẶNG XU HƯỚNG (7-DAY MOVING AVERAGE), SỐ ĐO 3 VÒNG & CHECK-IN
+        // =========================================================================
+        let bodyMeasurementLogs = [
+            { date: '2026-10-20', waist: 83.0, hip: 94.0, chest: 96.0, arm: 34.0, thigh: 55.0 },
+            { date: '2026-11-03', waist: 80.5, hip: 95.0, chest: 97.5, arm: 35.0, thigh: 56.0 }
+        ];
+        let beforeAfterPhotoData = {
+            before: null,
+            after: null
+        };
+
+        async function addWeightLog() {
+            const dateInput = document.getElementById('logDate').value || new Date().toISOString().slice(0, 10);
+            const weightInput = parseFloat(document.getElementById('logWeight').value);
+            if (!weightInput) return showToastNotification('Vui lòng nhập số cân nặng hợp lệ!', '⚠️');
+            currentWeightLogs.push({ date: dateInput, weight: weightInput });
+            currentWeightLogs.sort((a, b) => new Date(a.date) - new Date(b.date));
+            document.getElementById('weight').value = weightInput;
+            document.getElementById('logWeight').value = '';
+            calculateAll();
+            saveWorkingDraftToLocal();
+
+            const cName = document.getElementById('clientName').value.trim();
+            if (cName) {
+                const profiles = getProfiles();
+                profiles[cName] = collectCurrentScreenState();
+                saveProfilesSafe(profiles);
+                if (cloudEndpointUrl) await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: cName });
+            }
+            showToastNotification(`Đã ghi nhận mốc cân nặng ${weightInput}kg!`, '📈');
+        }
+
+        function removeSingleWeightLog(idx) {
+            if (idx < 0 || idx >= currentWeightLogs.length) return;
+            currentWeightLogs.splice(idx, 1);
+            renderWeightChart();
+            renderWeightHistoryList();
+            saveWorkingDraftToLocal();
+        }
+
+        function clearWeightLogs() {
+            currentWeightLogs = [];
+            renderWeightChart();
+            renderWeightHistoryList();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã xóa lịch sử cân nặng!', '🧹');
+        }
+
+        function computeMovingAverageSeries(weights, windowSize = 3) {
+            return weights.map((_, idx) => {
+                const start = Math.max(0, idx - windowSize + 1);
+                const slice = weights.slice(start, idx + 1);
+                const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+                return +avg.toFixed(2);
+            });
+        }
+
+        function renderWeightHistoryList() {
+            const listEl = document.getElementById('weightHistoryList');
+            const totalBadge = document.getElementById('weightTotalChangeBadge');
+            const trendBox = document.getElementById('weightTrendCoachingBox');
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            if (currentWeightLogs.length >= 2) {
+                const firstW = currentWeightLogs[0].weight;
+                const lastW = currentWeightLogs[currentWeightLogs.length - 1].weight;
+                const diff = +(lastW - firstW).toFixed(1);
+                const sign = diff > 0 ? '+' : '';
+                if (totalBadge) {
+                    totalBadge.innerText = `Tổng thay đổi: ${sign}${diff} kg (${firstW} ➔ ${lastW}kg)`;
+                    totalBadge.className = `text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${diff <= 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-orange-700 bg-orange-50 border-orange-200'}`;
+                }
+
+                const maSeries = computeMovingAverageSeries(currentWeightLogs.map(x => x.weight), 3);
+                const maFirst = maSeries[0];
+                const maLast = maSeries[maSeries.length - 1];
+                const maDiff = +(maLast - maFirst).toFixed(2);
+                const goalVal = parseFloat(document.getElementById('goal')?.value) || 0;
+
+                if (trendBox) {
+                    const isLuteal = typeof isFemaleLutealPhaseActive !== 'undefined' && isFemaleLutealPhaseActive;
+                    let advice = '';
+                    if (isLuteal) {
+                        advice = `🌸 <strong>Đang trong Chu kỳ Sinh lý Nữ / Tuần tiền kinh nguyệt (Luteal Phase):</strong> Trung bình trượt hiện tại là <strong>${maLast} kg</strong> (Biến động ${maDiff > 0 ? '+' : ''}${maDiff}kg). Dao động tăng 1–2kg giai đoạn này là <strong>tích nước nội tiết tự nhiên</strong>, hoàn toàn KHÔNG phải tăng mỡ hay chững cân! Hãy giữ tâm lý thoải mái, ăn thêm thực phẩm giàu Sắt/Magie và tập mức tạ kiểm soát RPE 7–7.5.`;
+                    } else if (goalVal < 0) {
+                        if (maDiff < -0.1) {
+                            advice = `✅ <strong>Đang giảm mỡ đúng hướng:</strong> Đường trung bình trượt giảm <strong>${maDiff} kg</strong> (từ ${maFirst}kg xuống ${maLast}kg). Hãy giữ nguyên mức Calo và lượng Đạm hiện tại!`;
+                        } else if (Math.abs(maDiff) <= 0.1) {
+                            advice = `⚠️ <strong>Dấu hiệu chững cân (Plateau):</strong> Trung bình trượt đang đi ngang (${maLast}kg). Nếu đã giữ 2 tuần không giảm, hãy giảm nhẹ <strong>150 kcal Tinh bột</strong> hoặc tăng thêm <strong>2,000 bước đi bộ/ngày</strong>.`;
+                        } else {
+                            advice = `🚨 <strong>Cân nặng xu hướng đang tăng (+${maDiff}kg) dù mục tiêu là Giảm mỡ:</strong> Kiểm tra lại gia vị, dầu ăn ẩn hoặc nước ngọt ngoài thực đơn.`;
+                        }
+                    } else if (goalVal > 0) {
+                        if (maDiff > 0.1) {
+                            advice = `✅ <strong>Tăng cơ chuẩn lộ trình (Lean Bulk):</strong> Trung bình trượt tăng <strong>+${maDiff} kg</strong> (${maFirst}kg ➔ ${maLast}kg). Kết hợp tăng tạ Progressive Overload ở Tab 3 để tối ưu cơ nạc!`;
+                        } else {
+                            advice = `💡 <strong>Cân nặng chưa tăng:</strong> Hãy cộng thêm <strong>+150 đến +200 kcal</strong> từ Tinh bột hoặc uống thêm 1 ly sinh tố/sữa chua để vượt ngưỡng TDEE.`;
+                        }
+                    } else {
+                        advice = `⚖️ <strong>Chế độ Giữ cân / Recomp:</strong> Trung bình trượt ổn định ở mức <strong>${maLast} kg</strong> (Biến động ${maDiff > 0 ? '+' : ''}${maDiff}kg). Hãy theo dõi thêm vòng Eo &amp; Mông ở khung bên phải!`;
+                    }
+
+                    // Kiểm tra điều kiện Chững cân Math.abs(maDiff) <= 0.1 & Điểm tuân thủ #weeklyAdherenceScoreBadge >= 75%
+                    const badgeEl = document.getElementById('weeklyAdherenceScoreBadge');
+                    const badgeMatch = badgeEl ? String(badgeEl.innerText || '').match(/(\d+)\s*%/) : null;
+                    const adherenceScore = badgeMatch ? parseInt(badgeMatch[1], 10) : (typeof updateWeeklyAdherenceScore === 'function' ? updateWeeklyAdherenceScore(false) : 100);
+                    const curAdj = typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0;
+
+                    let plateauActionHtml = '';
+                    if (Math.abs(maDiff) <= 0.1 && !(typeof isFemaleLutealPhaseActive !== 'undefined' && isFemaleLutealPhaseActive)) {
+                        if (adherenceScore >= 75) {
+                            plateauActionHtml = `
+                                <div class="mt-2.5 pt-2 border-t border-indigo-200/80 flex flex-wrap items-center gap-2 no-print">
+                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
+                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
+                                    <span class="text-[11px] text-indigo-700 font-semibold">✓ Tuân thủ đạt ${adherenceScore}% (Đủ điều kiện hiệu chỉnh 1-Click)</span>
+                                </div>
+                            `;
+                        } else {
+                            plateauActionHtml = `
+                                <div class="mt-2 pt-1.5 border-t border-indigo-200/60 text-[11px] text-amber-800 no-print">
+                                    🔒 <strong>Chưa mở khóa hiệu chỉnh Calo tự động:</strong> Điểm tuân thủ hiện tại đạt <strong>${adherenceScore}% (&lt; 75%)</strong>. Hãy hoàn thành đủ các mục Check-in tuần (≥ 75%) trước khi cắt giảm thêm Calo!
+                                </div>
+                            `;
+                        }
+                    }
+
+                    if (curAdj !== 0) {
+                        const sign = curAdj > 0 ? '+' : '';
+                        plateauActionHtml += `
+                            <div class="mt-2 bg-white/90 border border-indigo-300 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span>🎯 <strong>Đang áp dụng 1-Click Diet Coach:</strong> <strong class="text-orange-600">${sign}${curAdj} kcal Tinh bột</strong> (${sign}${Math.round(curAdj / 4)}g Carb/ngày)</span>
+                                <button type="button" onclick="resetPlateauAdjustment()" class="text-slate-500 hover:text-red-600 font-bold underline no-print">↺ Đặt lại (0 kcal)</button>
+                            </div>
+                        `;
+                    }
+
+                    trendBox.innerHTML = advice + plateauActionHtml;
+                }
+            } else {
+                if (totalBadge) totalBadge.innerText = 'Tổng thay đổi: 0.0 kg';
+                if (trendBox) {
+                    trendBox.innerHTML = '💡 Nhập ít nhất 2 mốc cân nặng để hệ thống phân tích <strong>Xu hướng Trung bình trượt</strong> và gợi ý điều chỉnh Calo.';
+                }
+            }
+
+            currentWeightLogs.slice().reverse().forEach((item, revIdx) => {
+                const origIdx = currentWeightLogs.length - 1 - revIdx;
+                const prevItem = origIdx > 0 ? currentWeightLogs[origIdx - 1] : null;
+                const stepDiff = prevItem ? +(item.weight - prevItem.weight).toFixed(1) : 0;
+                const diffTag = prevItem
+                    ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${stepDiff < 0 ? 'bg-emerald-100 text-emerald-700' : (stepDiff > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600')}">${stepDiff > 0 ? '+' : ''}${stepDiff}kg</span>`
+                    : `<span class="text-[10px] text-slate-400">Mốc đầu</span>`;
+
+                const row = document.createElement('div');
+                row.className = 'flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200';
+                row.innerHTML = `
+                    <span class="text-slate-600">📅 ${item.date}</span>
+                    <div class="flex items-center gap-2">
+                        ${diffTag}
+                        <strong class="text-orange-600 font-extrabold">${item.weight} kg</strong>
+                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-300 hover:text-red-500 font-bold text-[11px] pl-1 no-print" title="Xóa mốc này">✕</button>
+                    </div>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        function renderWeightChart() {
+            if (typeof Chart === 'undefined') {
+                if (typeof showToastNotification === 'function' && !window._offlineWeightChartNotified) {
+                    window._offlineWeightChartNotified = true;
+                    showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                }
+                return;
+            }
+            const canvas = document.getElementById('weightChart');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const labels = currentWeightLogs.map(item => item.date.slice(5));
+            const data = currentWeightLogs.map(item => item.weight);
+            const maData = computeMovingAverageSeries(data, 3);
+            const targetW = parseFloat(document.getElementById('targetWeight').value) || 68;
+            const targetLine = labels.map(() => targetW);
+
+            if (weightChartInstance) {
+                weightChartInstance.destroy();
+                weightChartInstance = null;
+            }
+            const existingWeightChart = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : null;
+            if (existingWeightChart) existingWeightChart.destroy();
+
+            if (Chart.defaults && Chart.defaults.font) {
+                Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+            }
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const legendTextColor = isDark ? '#f8fafc' : '#0f172a';
+            const axisTickColor = isDark ? '#cbd5e1' : '#475569';
+            const gridLineColor = isDark ? 'rgba(51, 65, 85, 0.55)' : 'rgba(226, 232, 240, 0.85)';
+            const dailyBorderColor = isDark ? '#f97316' : '#ea580c';
+            const dailyBgFill = isDark ? 'rgba(249, 115, 22, 0.18)' : 'rgba(234, 88, 12, 0.12)';
+            const trendBorderColor = isDark ? '#38bdf8' : '#0ea5e9';
+            const targetBorderColor = isDark ? '#34d399' : '#10b981';
+
+            weightChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Cân hàng ngày (kg)',
+                            data: data,
+                            borderColor: dailyBorderColor,
+                            backgroundColor: dailyBgFill,
+                            pointBackgroundColor: dailyBorderColor,
+                            borderWidth: 2,
+                            pointRadius: 3.5,
+                            fill: true,
+                            tension: 0.25
+                        },
+                        {
+                            label: 'Xu hướng Trung bình trượt (Trend)',
+                            data: maData,
+                            borderColor: trendBorderColor,
+                            pointBackgroundColor: trendBorderColor,
+                            borderWidth: 2.5,
+                            pointRadius: 2,
+                            fill: false,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Mục tiêu (kg)',
+                            data: targetLine,
+                            borderColor: targetBorderColor,
+                            borderDash: [5, 5],
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: {
+                                color: legendTextColor,
+                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '700' }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: gridLineColor },
+                            ticks: { color: axisTickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' } }
+                        },
+                        y: {
+                            grid: { color: gridLineColor },
+                            ticks: { color: axisTickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function addBodyMeasurementLog() {
+            const dateVal = document.getElementById('measDateInput')?.value || new Date().toISOString().slice(0, 10);
+            const waist = parseFloat(document.getElementById('measWaistInput')?.value) || 0;
+            const hip = parseFloat(document.getElementById('measHipInput')?.value) || 0;
+            const chest = parseFloat(document.getElementById('measChestInput')?.value) || 0;
+            const arm = parseFloat(document.getElementById('measArmInput')?.value) || 0;
+            const thigh = parseFloat(document.getElementById('measThighInput')?.value) || 0;
+
+            if (waist <= 0 && hip <= 0 && chest <= 0 && arm <= 0 && thigh <= 0) {
+                showToastNotification('Vui lòng nhập ít nhất 1 số đo chu vi (VD: Vòng Eo hoặc Vòng Mông)!', '⚠️');
+                return;
+            }
+
+            const prev = bodyMeasurementLogs.length > 0 ? bodyMeasurementLogs[bodyMeasurementLogs.length - 1] : {};
+            const entry = {
+                date: dateVal,
+                waist: waist || prev.waist || 78,
+                hip: hip || prev.hip || 94,
+                chest: chest || prev.chest || 96,
+                arm: arm || prev.arm || 34,
+                thigh: thigh || prev.thigh || 55
+            };
+
+            bodyMeasurementLogs.push(entry);
+            bodyMeasurementLogs.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+            if (waist > 0 && document.getElementById('navyWaist')) document.getElementById('navyWaist').value = waist;
+            if (hip > 0 && document.getElementById('navyHip')) document.getElementById('navyHip').value = hip;
+
+            ['measWaistInput', 'measHipInput', 'measChestInput', 'measArmInput', 'measThighInput'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+
+            renderBodyMeasurementsUI();
+            previewNavyBodyFat();
+            saveWorkingDraftToLocal();
+            showToastNotification('📏 Đã lưu mốc số đo chu vi cơ thể mới!', '✅');
+        }
+
+        function removeSingleBodyMeasurement(idx) {
+            if (idx < 0 || idx >= bodyMeasurementLogs.length) return;
+            bodyMeasurementLogs.splice(idx, 1);
+            renderBodyMeasurementsUI();
+            saveWorkingDraftToLocal();
+        }
+
+        function clearBodyMeasurementLogs() {
+            bodyMeasurementLogs = [];
+            renderBodyMeasurementsUI();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã xóa lịch sử số đo cơ thể!', '🧹');
+        }
+
+        function renderBodyMeasurementsUI() {
+            const deltaGrid = document.getElementById('measurementDeltaSummaryGrid');
+            const whrBar = document.getElementById('whrHealthAssessmentBar');
+            const listEl = document.getElementById('bodyMeasurementHistoryList');
+            const dateInput = document.getElementById('measDateInput');
+            if (dateInput && !dateInput.value) {
+                dateInput.value = new Date().toISOString().slice(0, 10);
+            }
+            if (!deltaGrid || !listEl) return;
+
+            const metrics = [
+                { key: 'waist', label: 'Vòng Eo', invertGood: true },
+                { key: 'hip', label: 'Vòng Mông', invertGood: false },
+                { key: 'chest', label: 'Vòng Ngực', invertGood: false },
+                { key: 'arm', label: 'Bắp Tay', invertGood: false },
+                { key: 'thigh', label: 'Bắp Đùi', invertGood: false }
+            ];
+
+            if (bodyMeasurementLogs.length === 0) {
+                deltaGrid.innerHTML = metrics.map(m => `
+                    <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                        <span class="text-[10px] text-slate-400 block">${m.label}</span>
+                        <strong class="text-sm text-slate-600">-- cm</strong>
+                    </div>
+                `).join('');
+                if (whrBar) whrBar.innerHTML = '📏 Nhập số đo <strong>Vòng Eo &amp; Vòng Mông</strong> để tính tỷ lệ <strong>Eo/Mông (WHR)</strong> và theo dõi tiến độ Recomp.';
+                listEl.innerHTML = `<div class="text-center text-slate-400 italic py-3">Chưa có mốc số đo nào.</div>`;
+                return;
+            }
+
+            const first = bodyMeasurementLogs[0];
+            const latest = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
+
+            deltaGrid.innerHTML = metrics.map(m => {
+                const curVal = latest[m.key] || 0;
+                const initVal = first[m.key] || curVal;
+                const diff = +(curVal - initVal).toFixed(1);
+                const sign = diff > 0 ? '+' : '';
+                let badgeClass = 'bg-slate-100 text-slate-600';
+                if (diff !== 0) {
+                    const isPositiveChange = m.invertGood ? (diff < 0) : (diff > 0);
+                    badgeClass = isPositiveChange ? 'bg-emerald-100 text-emerald-700 font-extrabold' : 'bg-amber-100 text-amber-800 font-bold';
+                }
+                return `
+                    <div class="bg-slate-50 p-2 rounded-xl border border-slate-200 flex flex-col justify-between">
+                        <span class="text-[10px] text-slate-500 font-semibold">${m.label}</span>
+                        <strong class="text-sm font-extrabold text-slate-800 my-0.5">${curVal} <span class="text-[10px] font-normal">cm</span></strong>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded ${badgeClass}">${sign}${diff} cm</span>
+                    </div>
+                `;
+            }).join('');
+
+            if (whrBar && latest.waist > 0 && latest.hip > 0) {
+                const whr = +(latest.waist / latest.hip).toFixed(2);
+                const gender = document.getElementById('gender')?.value || 'male';
+                let whrStatus = '';
+                if (gender === 'female') {
+                    whrStatus = whr <= 0.75 ? '🔥 Tỷ lệ Đồng hồ cát lý tưởng (Rất săn chắc)' : (whr <= 0.84 ? '✅ Tỷ lệ Cân đối & An toàn tim mạch' : '⚠️ Mỡ nội tạng vùng bụng hơi cao (Mục tiêu WHR < 0.80)');
+                } else {
+                    whrStatus = whr <= 0.85 ? '🔥 Tỷ lệ V-Taper thể thao (Bụng gọn)' : (whr <= 0.92 ? '✅ Tỷ lệ Cân đối & An toàn' : '⚠️ Mỡ bụng nội tạng cao (Mục tiêu WHR < 0.88)');
+                }
+                const waistDiff = +(latest.waist - first.waist).toFixed(1);
+                whrBar.innerHTML = `📐 <strong>Tỷ lệ Eo / Mông (WHR): ${whr}</strong> — ${whrStatus} ${waistDiff < 0 ? `• 🎉 Đã giảm <strong>${Math.abs(waistDiff)} cm vòng eo</strong> so với đầu kỳ!` : ''}`;
+            }
+
+            listEl.innerHTML = bodyMeasurementLogs.slice().reverse().map((item, revIdx) => {
+                const origIdx = bodyMeasurementLogs.length - 1 - revIdx;
+                return `
+                    <div class="flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                        <span class="text-slate-500 font-medium">📅 ${item.date}</span>
+                        <div class="flex items-center gap-2 text-[11px]">
+                            <span>Eo: <strong class="text-orange-600">${item.waist}</strong></span>
+                            <span>Mông: <strong class="text-pink-600">${item.hip}</strong></span>
+                            <span>Ngực: <strong>${item.chest}</strong></span>
+                            <span>Tay: <strong>${item.arm}</strong></span>
+                            <span>Đùi: <strong>${item.thigh}</strong></span>
+                            <button type="button" onclick="removeSingleBodyMeasurement(${origIdx})" class="text-slate-300 hover:text-red-500 font-bold pl-1 no-print">✕</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateWeeklyAdherenceScore(shouldSave = true) {
+            const ids = ['chkAdhereMacro', 'chkAdhereWorkout', 'chkAdhereWater', 'chkAdhereSleep'];
+            let checkedCount = 0;
+            ids.forEach(id => {
+                if (document.getElementById(id)?.checked) checkedCount++;
+            });
+            const score = Math.round((checkedCount / ids.length) * 100);
+            const badge = document.getElementById('weeklyAdherenceScoreBadge');
+            if (badge) {
+                let rank = 'Cần cố gắng';
+                let cls = 'bg-red-100 text-red-700 border-red-300';
+                if (score === 100) { rank = 'Xuất sắc 🔥'; cls = 'bg-emerald-100 text-emerald-800 border-emerald-300'; }
+                else if (score >= 75) { rank = 'Tốt 👍'; cls = 'bg-sky-100 text-sky-800 border-sky-300'; }
+                else if (score >= 50) { rank = 'Trung bình ⚠️'; cls = 'bg-amber-100 text-amber-800 border-amber-300'; }
+                badge.className = `${cls} border font-extrabold px-2.5 py-0.5 rounded-full text-[11px]`;
+                badge.innerText = `Điểm: ${score}% (${rank})`;
+            }
+            if (shouldSave) {
+                renderWeightHistoryList();
+                saveWorkingDraftToLocal();
+            }
+            return score;
+        }
+
+        function copyWeeklyCheckinReportToZalo() {
+            const name = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            const score = updateWeeklyAdherenceScore(false);
+            const note = document.getElementById('weeklyCheckinStudentNote')?.value.trim() || 'Thể trạng ổn định, không chấn thương.';
+            const curW = document.getElementById('weight')?.value || '72';
+            const targetW = document.getElementById('targetWeight')?.value || '68';
+
+            let weightDeltaStr = `Hiện tại: ${curW}kg (Mục tiêu: ${targetW}kg)`;
+            if (currentWeightLogs.length >= 2) {
+                const firstW = currentWeightLogs[0].weight;
+                const lastW = currentWeightLogs[currentWeightLogs.length - 1].weight;
+                const d = +(lastW - firstW).toFixed(1);
+                weightDeltaStr = `${firstW}kg ➔ ${lastW}kg (${d > 0 ? '+' : ''}${d}kg) | Đích: ${targetW}kg`;
+            }
+
+            let measStr = 'Chưa cập nhật số đo';
+            if (bodyMeasurementLogs.length >= 1) {
+                const f = bodyMeasurementLogs[0];
+                const l = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
+                const wDiff = +(l.waist - f.waist).toFixed(1);
+                const hDiff = +(l.hip - f.hip).toFixed(1);
+                measStr = `Eo: ${l.waist}cm (${wDiff > 0 ? '+' : ''}${wDiff}cm) • Mông: ${l.hip}cm (${hDiff > 0 ? '+' : ''}${hDiff}cm) • Ngực: ${l.chest}cm • Tay: ${l.arm}cm • Đùi: ${l.thigh}cm`;
+            }
+
+            const sessCount = typeof workoutSessionHistory !== 'undefined' ? workoutSessionHistory.length : 0;
+            const totalTon = typeof workoutSessionHistory !== 'undefined'
+                ? workoutSessionHistory.reduce((acc, s) => acc + (parseInt(s.tonnageKg) || 0), 0)
+                : 0;
+
+            const reportLines = [
+                `📊 BÁO CÁO CHECK-IN TIẾN ĐỘ TUẦN - ${name.toUpperCase()}`,
+                `━━━━━━━━━━━━━━━━━━━━`,
+                `⚖️ Cân nặng: ${weightDeltaStr}`,
+                `📏 Số đo Recomp: ${measStr}`,
+                `🏋️ Tập luyện: Đã lưu ${sessCount} buổi (Tổng khối lượng: ${totalTon.toLocaleString('vi-VN')} kg)`,
+                `✅ Điểm tuân thủ tuần: ${score}%`,
+                `   • Ăn đúng Macro: ${document.getElementById('chkAdhereMacro')?.checked ? 'Đạt ✅' : 'Chưa đạt ❌'}`,
+                `   • Tập đủ buổi: ${document.getElementById('chkAdhereWorkout')?.checked ? 'Đạt ✅' : 'Chưa đạt ❌'}`,
+                `   • Uống đủ nước: ${document.getElementById('chkAdhereWater')?.checked ? 'Đạt ✅' : 'Chưa đạt ❌'}`,
+                `   • Ngủ ≥ 7h & Bước chân: ${document.getElementById('chkAdhereSleep')?.checked ? 'Đạt ✅' : 'Chưa đạt ❌'}`,
+                `💬 Cảm nhận của học viên: "${note}"`
+            ];
+
+            copyTextSafe(reportLines.join('\n'), 'Đã sao chép Báo cáo Check-in Tuần để gửi PT qua Zalo!');
+        }
+
+        function copyWeeklyShoppingListToZalo() {
+            const name = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            const costDay = document.getElementById('costPerDay')?.innerText || '0';
+            const costWeek = document.getElementById('costPerWeek')?.innerText || '0';
+            const items = window.latestCostItems || [];
+            if (items.length === 0) {
+                showToastNotification('Chưa có dữ liệu thực phẩm để tạo danh sách đi chợ!', '⚠️');
+                return;
+            }
+            const lines = [
+                `🛒 DANH SÁCH ĐI CHỢ 7 NGÀY - ${name.toUpperCase()}`,
+                `💰 Ngân sách ước tính: ~${costWeek}đ/tuần (~${costDay}đ/ngày)`,
+                `━━━━━━━━━━━━━━━━━━━━`
+            ];
+            items.forEach((it, idx) => {
+                lines.push(`${idx + 1}. [${it.group}] Cần mua cho 7 ngày: ${it.weekQty} (${it.label}/ngày)`);
+            });
+            copyTextSafe(lines.join('\n'), 'Đã sao chép Danh sách Đi chợ 7 ngày vào bộ nhớ tạm!');
+        }
+
+        function compressImageDataUrlToJpeg(rawDataUrl, maxWidth = 720, quality = 0.72) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = function() {
+                    const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
+                    const targetW = Math.max(1, Math.round(img.width * scale));
+                    const targetH = Math.max(1, Math.round(img.height * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, targetW, targetH);
+                    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+                    let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                    // Nếu ảnh nhiều chi tiết vẫn vượt 80KB, giảm nhẹ hệ số nén xuống 0.60 để đảm bảo < 80KB
+                    let approxBytes = Math.round((compressedDataUrl.length * 3) / 4);
+                    if (approxBytes > 80 * 1024) {
+                        compressedDataUrl = canvas.toDataURL('image/jpeg', 0.60);
+                        approxBytes = Math.round((compressedDataUrl.length * 3) / 4);
+                    }
+                    resolve({
+                        dataUrl: compressedDataUrl,
+                        sizeKb: Math.max(1, Math.round(approxBytes / 1024)),
+                        width: targetW,
+                        height: targetH
+                    });
+                };
+                img.onerror = function() {
+                    resolve({ dataUrl: rawDataUrl, sizeKb: Math.round((rawDataUrl.length * 3) / 4096), width: 0, height: 0 });
+                };
+                img.src = rawDataUrl;
+            });
+        }
+
+        function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
+            return new Promise((resolve, reject) => {
+                if (!file) {
+                    reject(new Error('Không tìm thấy tệp ảnh hợp lệ.'));
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onerror = function() {
+                    reject(new Error('Không thể đọc tệp ảnh đã chọn.'));
+                };
+                reader.onload = function(e) {
+                    const rawDataUrl = e.target?.result;
+                    if (!rawDataUrl) {
+                        reject(new Error('Dữ liệu ảnh trống.'));
+                        return;
+                    }
+                    const img = new Image();
+                    img.onload = function() {
+                        const naturalW = img.naturalWidth || img.width || 1;
+                        const naturalH = img.naturalHeight || img.height || 1;
+                        const scale = naturalW > maxWidth ? (maxWidth / naturalW) : 1;
+                        const targetW = Math.max(1, Math.round(naturalW * scale));
+                        const targetH = Math.max(1, Math.round(naturalH * scale));
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = targetW;
+                        canvas.height = targetH;
+                        const ctx = canvas.getContext('2d');
+                        if (!ctx) {
+                            resolve(rawDataUrl);
+                            return;
+                        }
+                        // Nền trắng tránh viền đen khi nén ảnh PNG trong suốt sang JPEG
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, targetW, targetH);
+                        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                        resolve(compressedDataUrl);
+                    };
+                    img.onerror = function() {
+                        reject(new Error('Tệp không phải là định dạng ảnh hợp lệ.'));
+                    };
+                    img.src = rawDataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // =========================================================================
+        // HOOK MỞ RỘNG CHO CLOUD STORAGE NGOÀI (CLOUDINARY / FIREBASE STORAGE)
+        // =========================================================================
+        async function uploadPhotoToExternalStorage(blob, clientName, slot) {
+            /*
+             * HƯỚNG DẪN TÍCH HỢP ĐỒNG BỘ ẢNH ĐA THIẾT BỊ SAU NÀY:
+             * ---------------------------------------------------------------------
+             * [Cách 1: Cloudinary Unsigned Upload Preset — không cần backend]
+             *   const formData = new FormData();
+             *   formData.append('file', blob);
+             *   formData.append('upload_preset', 'YOUR_UNSIGNED_PRESET');
+             *   formData.append('folder', `macropro/${clientName}`);
+             *   const res = await fetch('https://api.cloudinary.com/v1_1/YOUR_CLOUD_NAME/image/upload', { method: 'POST', body: formData });
+             *   const data = await res.json();
+             *   return data.secure_url; // Chỉ lưu URL ngắn này vào Firebase Realtime DB thay vì Base64!
+             *
+             * [Cách 2: Firebase Storage SDK]
+             *   const storageRef = firebase.storage().ref(`users/${uid}/photos/${slot}_${Date.now()}.jpg`);
+             *   await storageRef.put(blob, { contentType: 'image/jpeg' });
+             *   return await storageRef.getDownloadURL();
+             */
+            return {
+                uploaded: false,
+                provider: 'local_indexeddb',
+                clientName: clientName || '',
+                slot: slot || '',
+                sizeBytes: blob?.size || 0,
+                url: null
+            };
+        }
+
+        async function handleBeforeAfterPhotoUpload(slot, event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            if (file.type && !file.type.startsWith('image/')) {
+                showToastNotification(
+                    window.currentAppLang === 'en'
+                        ? 'Please select a valid image file!'
+                        : 'Vui lòng chọn đúng tệp định dạng hình ảnh!',
+                    '⚠️'
+                );
+                return;
+            }
+            const origSizeKb = Math.max(1, Math.round(file.size / 1024));
+            try {
+                const compressedBase64 = await compressImageToBase64(file, 900, 0.72);
+                const compressedSizeKb = estimateBase64SizeKB(compressedBase64);
+                const cName = document.getElementById('clientName')?.value.trim() || localStorage.getItem('macro_active_profile_v11') || 'default';
+
+                beforeAfterPhotoData[slot] = compressedBase64;
+                const savedRec = await saveClientPhotosToIdb(cName, beforeAfterPhotoData);
+                renderBeforeAfterPhotoPreviews();
+
+                // Chỉ lưu metadata nhẹ (label & photoUpdatedAt) vào hồ sơ — TUYỆT ĐỐI KHÔNG gắn Base64 vào localStorage/Firebase
+                if (cName && cName !== 'default') {
+                    const profiles = getProfiles();
+                    if (profiles[cName]) {
+                        profiles[cName].beforePhotoLabel = document.getElementById('beforePhotoLabel')?.value || 'Tuần 1';
+                        profiles[cName].afterPhotoLabel = document.getElementById('afterPhotoLabel')?.value || 'Hiện tại';
+                        profiles[cName].photoUpdatedAt = savedRec.updatedAt;
+                        delete profiles[cName].beforeAfterPhotoData;
+                        saveProfilesSafe(profiles);
+                    }
+                }
+                saveWorkingDraftToLocal();
+
+                const label = slot === 'before' ? 'BEFORE' : 'AFTER';
+                const savedMsg = window.currentAppLang === 'en'
+                    ? `📸 ${label} photo compressed (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 900px) & saved privately in IndexedDB!`
+                    : `📸 Ảnh ${label} đã tự nén (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 900px) & lưu riêng tư trên máy (IndexedDB)!`;
+                showToastNotification(savedMsg, '📸');
+            } catch (err) {
+                console.error('handleBeforeAfterPhotoUpload error:', err);
+                showToastNotification(
+                    window.currentAppLang === 'en'
+                        ? 'Unable to optimize & upload photo: ' + (err.message || 'Invalid image')
+                        : 'Không thể tối ưu và tải ảnh lên: ' + (err.message || 'Ảnh không hợp lệ'),
+                    '❌'
+                );
+            } finally {
+                if (event?.target) event.target.value = '';
+            }
+        }
+
+        async function recompressCurrentClientPhotos(maxWidth = 600, quality = 0.65) {
+            if (!beforeAfterPhotoData.before && !beforeAfterPhotoData.after) {
+                showToastNotification('Chưa có ảnh Before/After nào trên máy để nén thêm!', '⚠️');
+                return;
+            }
+            const cName = document.getElementById('clientName')?.value.trim() || localStorage.getItem('macro_active_profile_v11') || 'default';
+            let updatedAny = false;
+            for (const slot of ['before', 'after']) {
+                const rawUrl = beforeAfterPhotoData[slot];
+                if (!rawUrl) continue;
+                try {
+                    const res = await compressImageDataUrlToJpeg(rawUrl, maxWidth, quality);
+                    if (res && res.dataUrl) {
+                        beforeAfterPhotoData[slot] = res.dataUrl;
+                        updatedAny = true;
+                    }
+                } catch (e) {}
+            }
+            if (updatedAny) {
+                const rec = await saveClientPhotosToIdb(cName, beforeAfterPhotoData);
+                renderBeforeAfterPhotoPreviews();
+                const totalKb = (rec.beforeSizeKB || 0) + (rec.afterSizeKB || 0);
+                showToastNotification(`🗜️ Đã nén nhẹ ảnh về ${maxWidth}px JPEG! Tổng dung lượng trên máy: ~${totalKb} KB`, '🗜️');
+            }
+        }
+
+        async function clearCurrentClientPhotosFromDevice() {
+            const cName = document.getElementById('clientName')?.value.trim() || localStorage.getItem('macro_active_profile_v11') || 'default';
+            beforeAfterPhotoData = { before: null, after: null, beforeSizeKB: 0, afterSizeKB: 0, updatedAt: null };
+            await saveClientPhotosToIdb(cName, beforeAfterPhotoData);
+            renderBeforeAfterPhotoPreviews();
+            showToastNotification('🗑️ Đã xóa cặp ảnh Before/After khỏi bộ nhớ máy (IndexedDB)!', '🗑️');
+        }
+
+        function renderBeforeAfterPhotoPreviews() {
+            ['before', 'after'].forEach(side => {
+                const box = document.getElementById(side + 'PhotoPreviewBox');
+                const sizeEl = document.getElementById(side + 'PhotoSizeLabel');
+                const dataUrl = beforeAfterPhotoData[side];
+                if (!box) return;
+                if (dataUrl) {
+                    const sizeKb = beforeAfterPhotoData[side + 'SizeKB'] || estimateBase64SizeKB(dataUrl);
+                    box.innerHTML = `
+                        <img src="${dataUrl}" alt="${side}" class="w-full h-full object-cover">
+                        <span class="absolute bottom-1 right-1 bg-slate-900/80 text-emerald-300 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">⚡ ~${sizeKb} KB</span>
+                    `;
+                    if (sizeEl) sizeEl.innerText = `Dung lượng sau nén: ~${sizeKb} KB (IndexedDB)`;
+                } else {
+                    const icon = side === 'before' ? '📷' : '🔥';
+                    const promptText = side === 'before' ? 'Chạm để chọn ảnh Before' : 'Chạm để chọn ảnh After';
+                    box.innerHTML = `
+                        <span class="text-2xl">${icon}</span>
+                        <span class="text-[11px] text-slate-400 mt-1 px-2">${promptText}</span>
+                    `;
+                    if (sizeEl) sizeEl.innerText = 'Chưa có ảnh';
+                }
+            });
+        }
+
+        async function exportBeforeAfterCollagePNG() {
+            const cName = document.getElementById('clientName')?.value.trim() || localStorage.getItem('macro_active_profile_v11') || '';
+            if (!beforeAfterPhotoData.before && !beforeAfterPhotoData.after && typeof loadClientPhotosFromIdb === 'function') {
+                await loadClientPhotosFromIdb(cName);
+            }
+            if (!beforeAfterPhotoData.before && !beforeAfterPhotoData.after) {
+                showToastNotification('Vui lòng chạm vào khung ảnh để chọn ít nhất 1 ảnh Before hoặc After trước khi tải!', '⚠️');
+                return;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = 900;
+            canvas.height = 640;
+            const ctx = canvas.getContext('2d');
+
+            // Nền thẻ ghép Before - After
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const name = document.getElementById('clientName')?.value.trim() || 'Học viên Fitness';
+            const beforeLbl = document.getElementById('beforePhotoLabel')?.value || 'Before';
+            const afterLbl = document.getElementById('afterPhotoLabel')?.value || 'After';
+
+            ctx.fillStyle = '#f97316';
+            ctx.font = 'bold 22px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`🔥 HÀNH TRÌNH LỘT XÁC • ${name.toUpperCase()}`, 32, 42);
+
+            let statLine = `Cân nặng: ${document.getElementById('weight')?.value || 72}kg ➔ Đích: ${document.getElementById('targetWeight')?.value || 68}kg`;
+            if (bodyMeasurementLogs.length >= 2) {
+                const f = bodyMeasurementLogs[0];
+                const l = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
+                statLine += `  |  Vòng Eo: ${f.waist}cm ➔ ${l.waist}cm  |  Vòng Mông: ${f.hip}cm ➔ ${l.hip}cm`;
+            }
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(statLine, 32, 68);
+
+            const drawSideImage = (dataUrl, x, y, w, h, badgeText, badgeColor) => {
+                return new Promise(resolve => {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(x, y, w, h);
+                    const finishBadge = () => {
+                        ctx.fillStyle = badgeColor;
+                        ctx.fillRect(x + 12, y + 12, 160, 32);
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 14px "Plus Jakarta Sans", sans-serif';
+                        ctx.fillText(badgeText, x + 22, y + 33);
+                        resolve();
+                    };
+                    if (!dataUrl) {
+                        ctx.fillStyle = '#64748b';
+                        ctx.font = '15px "Plus Jakarta Sans", sans-serif';
+                        ctx.fillText('Chưa chọn ảnh', x + w / 2 - 50, y + h / 2);
+                        finishBadge();
+                        return;
+                    }
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.max(w / img.width, h / img.height);
+                        const nw = img.width * scale;
+                        const nh = img.height * scale;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.rect(x, y, w, h);
+                        ctx.clip();
+                        ctx.drawImage(img, x + (w - nw) / 2, y + (h - nh) / 2, nw, nh);
+                        ctx.restore();
+                        finishBadge();
+                    };
+                    img.onerror = finishBadge;
+                    img.src = dataUrl;
+                });
+            };
+
+            Promise.all([
+                drawSideImage(beforeAfterPhotoData.before, 32, 90, 405, 515, `BEFORE • ${beforeLbl}`, '#334155'),
+                drawSideImage(beforeAfterPhotoData.after, 463, 90, 405, 515, `AFTER • ${afterLbl}`, '#ea580c')
+            ]).then(() => {
+                const link = document.createElement('a');
+                link.download = `Before_After_${name.replace(/\s+/g, '_')}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToastNotification('Đã xuất ảnh ghép Before - After (PNG) thành công!', '🖼️');
+            });
+        }
+
+        function copyZaloSummary() {
+            const name = document.getElementById('clientName').value.trim() || 'Học viên';
+            const cal = document.getElementById('targetCalResult').innerText;
+            const pro = document.getElementById('proGrams').innerText;
+            const carb = document.getElementById('carbGrams').innerText;
+            const fat = document.getElementById('fatGrams').innerText;
+            const costDay = document.getElementById('costPerDay').innerText;
+            const rpeGuide = document.getElementById('rpeGuidelineText').innerText;
+
+            const text = `📋 PHÁC ĐỒ DINH DƯỠNG & TẬP LUYỆN - ${name.toUpperCase()}\n` +
+                `━━━━━━━━━━━━━━━━━━━━\n` +
+                `🎯 Mục tiêu năng lượng: ${cal} kcal/ngày\n` +
+                `🥩 Macro: ${pro}g Đạm • ${carb}g Tinh bột • ${fat}g Chất béo\n` +
+                `🩺 Ngưỡng cường độ an toàn: ${rpeGuide}\n` +
+                `💰 Chi phí đi chợ ước tính: ~${costDay}đ/ngày\n` +
+                `━━━━━━━━━━━━━━━━━━━━\n` +
+                `🏋️ Lịch tập hôm nay (${DAYS_OF_WEEK.find(d=>d.key===currentSelectedDay).label} - ${weeklyWorkoutPlan[currentSelectedDay]?.title}):\n` +
+                (weeklyWorkoutPlan[currentSelectedDay]?.items.map((x, i) => `${i+1}. ${x.name}: ${x.sets}x${x.reps} (${x.note})`).join('\n') || 'Nghỉ ngơi phục hồi');
+
+            copyTextSafe(text, 'Đã sao chép tóm tắt phác đồ vào bộ nhớ tạm để gửi Zalo!');
+        }
+
+        function exportCSV() {
+            const name = document.getElementById('clientName').value.trim() || 'Hoc_Vien';
+            const rows = [
+                ["BAO CAO DINH DUONG, BENH LY & GIAO AN TAP LUYEN (PRO V11.0)"],
+                ["Ho so hoc vien", name],
+                ["Can nang hien tai (kg)", document.getElementById('weight').value, "Can nang muc tieu (kg)", document.getElementById('targetWeight').value],
+                ["TDEE (kcal)", document.getElementById('tdeeResult').innerText, "Calo Muc tieu (kcal)", document.getElementById('targetCalResult').innerText],
+                ["Protein (g)", document.getElementById('proGrams').innerText, "Carbs (g)", document.getElementById('carbGrams').innerText, "Fat (g)", document.getElementById('fatGrams').innerText],
+                [],
+                ["1. BANG THUC PHAM & CHI PHI DI CHO"],
+                ["Nhom", "Thuc pham (1 ngay)", "Tong 7 ngay", "Don gia", "Thanh tien/ngay"]
+            ];
+
+            document.querySelectorAll('#costBreakdownBody tr').forEach(tr => {
+                rows.push(Array.from(tr.querySelectorAll('td')).map(td => td.innerText));
+            });
+
+            rows.push([]);
+            rows.push(["2. LICH TAP LUYEN 7 NGAY"]);
+            rows.push(["Thu", "Buoi tap", "Bai tap", "Nhom co", "Sets", "Reps", "Ghi chu", "Nghi (s)"]);
+
+            DAYS_OF_WEEK.forEach(d => {
+                const plan = weeklyWorkoutPlan[d.key] || { title: 'Nghi', items: [] };
+                if (plan.items.length === 0) {
+                    rows.push([d.label, plan.title, "Nghi ngoi", "-", "-", "-", "-", "-"]);
+                } else {
+                    plan.items.forEach(ex => {
+                        rows.push([d.label, plan.title, ex.name, ex.muscle, ex.sets, ex.reps, ex.note, ex.rest]);
+                    });
+                }
+            });
+
+            let csvContent = "\uFEFF";
+            rows.forEach(r => {
+                csvContent += r.map(item => `"${String(item).replace(/"/g, '""')}"`).join(",") + "\r\n";
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `Ho_So_${name.replace(/\s+/g, '_')}.csv`;
+            link.click();
+            showToastNotification('Đã xuất báo cáo Excel (.csv) thành công!', '📊');
+        }
+
+        // =========================================================================
+        // TÍNH NĂNG DARK MODE CHO PHÒNG GYM & ĐÓNG MENU TỰ ĐỘNG KHI BẤM RA NGOÀI
+        // =========================================================================
+        document.addEventListener('click', function(e) {
+            const menu = document.getElementById('headerToolsDropdown');
+            if (menu && menu.hasAttribute('open') && !menu.contains(e.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('macro_dark_mode_v11', isDark ? 'enabled' : 'disabled');
+            applyDarkModeUI(isDark);
+            if (typeof renderCurrentDayWorkout === 'function' && Object.keys(weeklyWorkoutPlan || {}).length > 0) renderCurrentDayWorkout();
+            if (typeof renderExerciseLibrary === 'function') renderExerciseLibrary();
+            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+            showToastNotification(isDark ? 'Đã bật chế độ Tối (Dark Mode) dịu mắt phòng gym!' : 'Đã chuyển về chế độ Sáng (Light Mode)!', isDark ? '🌙' : '☀️');
+        }
+
+        function initDarkModeStartup() {
+            const savedMode = localStorage.getItem('macro_dark_mode_v11');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const shouldBeDark = savedMode === 'enabled' || (!savedMode && prefersDark);
+            if (shouldBeDark) {
+                document.documentElement.classList.add('dark');
+                applyDarkModeUI(true);
+            } else {
+                applyDarkModeUI(false);
+            }
+        }
+
+        function applyDarkModeUI(isDark) {
+            const btnText = document.getElementById('darkModeBtnText');
+            if (btnText) btnText.innerText = isDark ? 'Light Mode' : 'Dark Mode';
+
+            if (isDark) {
+                document.body.style.backgroundColor = '#090d16';
+                document.body.style.color = '#f8fafc';
+            } else {
+                document.body.style.backgroundColor = '#f8fafc';
+                document.body.style.color = '#0f172a';
+            }
+
+            if (typeof renderWeightChart === 'function') renderWeightChart();
+        }
+
+        // =========================================================================
+        // TÍNH NĂNG PWA: SERVICE WORKER CACHE OFFLINE & INSTALL PROMPT
+        // =========================================================================
+        let deferredPwaInstallPrompt = null;
+
+        function initPwaOfflineSupport() {
+            // Service Worker ./sw.js được đăng ký chính thức tại index.html
+
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPwaInstallPrompt = e;
+                const banner = document.getElementById('pwaInstallBanner');
+                const dismissKey = localStorage.getItem('macro_pwa_dismissed');
+                if (banner && !dismissKey) {
+                    banner.classList.remove('hidden');
+                }
+            });
+        }
+
+        async function triggerPwaInstallPrompt() {
+            if (deferredPwaInstallPrompt) {
+                deferredPwaInstallPrompt.prompt();
+                const { outcome } = await deferredPwaInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    showToastNotification('Đang cài đặt ứng dụng vào màn hình chính!', '📲');
+                }
+                deferredPwaInstallPrompt = null;
+                dismissPwaBanner();
+            } else {
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+                if (isIos) openIosInstallGuideModal();
+                else showToastNotification('Hãy chọn "Thêm vào màn hình chính" (Add to Home Screen) trong menu của trình duyệt!', 'ℹ️');
+            }
+        }
+
+        function dismissPwaBanner() {
+            document.getElementById('pwaInstallBanner')?.classList.add('hidden');
+            localStorage.setItem('macro_pwa_dismissed', 'true');
+        }
+
+        function openIosInstallGuideModal() {
+            document.getElementById('iosInstallGuideModal')?.classList.remove('hidden');
+        }
+
+        function closeIosInstallGuideModal() {
+            document.getElementById('iosInstallGuideModal')?.classList.add('hidden');
+        }
+
+        // =========================================================================
+        // BỔ SUNG DỮ LIỆU TỪ FILE EXCEL: BÀI TẬP MỚI + 9 HỆ THỐNG GIÁO ÁN HUẤN LUYỆN
+        // =========================================================================
+
+        document.querySelectorAll('.js-ex-lib-count').forEach(el => {
+            el.innerText = EXERCISE_LIBRARY.length;
+        });
+
+
+
+
+        // =========================================================================
+        // QUẢN LÝ KHO DỮ LIỆU, TOAST & AUTO-SAVE
+        // =========================================================================
+        const DRAFT_STORAGE_KEY = 'macro_current_draft_v11';
+        let pendingConfirmAction = null;
+        let pendingConfirmTarget = null;
+
+        function showToastNotification(msg, icon = '✅') {
+            const toast = document.getElementById('appToastNotification');
+            if (!toast) return;
+            const iconEl = document.getElementById('appToastIcon');
+            const msgEl = document.getElementById('appToastMessage');
+            if (iconEl) iconEl.innerText = icon;
+            if (msgEl) msgEl.innerText = msg;
+
+            toast.classList.remove('toast-success', 'toast-danger', 'toast-info');
+            if (['✅', '💾', '🌿', '📈', '👍', '🥤', '⚖️'].includes(icon)) {
+                toast.classList.add('toast-success');
+            } else if (['⚠️', '❌', '🚨', '🗑️', '🧹'].includes(icon)) {
+                toast.classList.add('toast-danger');
+            } else if (['ℹ️', '☁️', '📥', '📸', '📊', '🏆', '📲', '📋', '🖨️', '🔄', '✋'].includes(icon)) {
+                toast.classList.add('toast-info');
+            }
+
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3200);
+        }
+
+        function saveWorkingDraftToLocal() {
+            try {
+                const currentDraft = collectCurrentScreenState();
+                currentDraft.rmBench = document.getElementById('rmBench')?.value || 110;
+                currentDraft.rmSquat = document.getElementById('rmSquat')?.value || 120;
+                currentDraft.rmDeadlift = document.getElementById('rmDeadlift')?.value || 165;
+                currentDraft.lastSavedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                if (typeof idbSetItem === 'function') {
+                    idbSetItem(DRAFT_STORAGE_KEY, currentDraft);
+                }
+                try {
+                    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(currentDraft));
+                } catch (quotaErr) {
+                    const slimDraft = { ...currentDraft };
+                    delete slimDraft.beforeAfterPhotoData;
+                    try { localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(slimDraft)); } catch (e2) {}
+                }
+
+                const statusText = document.getElementById('autoSaveStatusText');
+                if (statusText) statusText.innerText = `Đã lưu tạm lúc ${currentDraft.lastSavedAt}`;
+                updateSavedProfilesBadges();
+            } catch (e) {}
+        }
+
+        async function restoreWorkingDraftFromLocal() {
+            let draft = null;
+            if (typeof idbGetItem === 'function') {
+                draft = await idbGetItem(DRAFT_STORAGE_KEY);
+            }
+            if (!draft) {
+                const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+                if (raw) {
+                    try { draft = JSON.parse(raw); } catch (e) {}
+                }
+            }
+            if (!draft) return;
+            try {
+                applyStateToScreen(draft);
+                if (draft.rmBench && document.getElementById('rmBench')) document.getElementById('rmBench').value = draft.rmBench;
+                if (draft.rmSquat && document.getElementById('rmSquat')) document.getElementById('rmSquat').value = draft.rmSquat;
+                if (draft.rmDeadlift && document.getElementById('rmDeadlift')) document.getElementById('rmDeadlift').value = draft.rmDeadlift;
+                onInjuryChange();
+                calculateAll();
+                renderDaySelector();
+                renderCurrentDayWorkout();
+            } catch (e) {}
+        }
+
+        async function quickSaveCurrentData(fromModal = false) {
+            assertPermission('saveProfile');
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Chức năng Lưu vào Kho dữ liệu chỉ dành riêng cho PT!', '🔒');
+                return;
+            }
+            let name = document.getElementById('clientName').value.trim();
+            if (!name) {
+                const nowStr = new Date().toLocaleDateString('vi-VN');
+                const weightVal = document.getElementById('weight').value || '70';
+                name = `Học viên (${weightVal}kg - ${nowStr})`;
+                document.getElementById('clientName').value = name;
+            }
+
+            const profiles = getProfiles();
+            const state = collectCurrentScreenState();
+            state.clientName = name;
+            // 1. Đảm bảo deep-clone weeklyWorkoutPlan vào profiles[clientName].workoutPlan kèm workoutUpdatedAt = Date.now()
+            state.workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+            state.workoutUpdatedAt = Date.now();
+            state.rmBench = document.getElementById('rmBench')?.value || 110;
+            state.rmSquat = document.getElementById('rmSquat')?.value || 120;
+            state.rmDeadlift = document.getElementById('rmDeadlift')?.value || 165;
+            state.savedAt = new Date().toLocaleString('vi-VN');
+
+            const prevProfile = profiles[name];
+            const changes = prevProfile ? diffScreenStatesForAudit(prevProfile, state) : ['Khởi tạo mới hồ sơ'];
+            profiles[name] = state;
+            saveProfilesSafe(profiles);
+            saveWorkingDraftToLocal();
+            recordStudentAuditLog('save_profile', `Lưu cập nhật hồ sơ "${name}"`, { changes });
+
+            // 2. Lưu tên hồ sơ vừa lưu vào localStorage.setItem('macro_active_profile_v11', clientName)
+            localStorage.setItem('macro_active_profile_v11', name);
+            localStorage.setItem('macro_last_active_profile_v11', name);
+
+            // 3. Sau khi gọi updateProfileDropdown(), bắt buộc gán lại document.getElementById('profileList').value = clientName
+            updateProfileDropdown();
+            const clientName = name;
+            if (document.getElementById('profileList')) {
+                document.getElementById('profileList').value = clientName;
+            }
+
+            // 4. Tự động kiểm tra userAccounts: nếu có tài khoản học viên trùng tên hoặc đang gắn assignedProfile === clientName, cập nhật đồng bộ assignedProfile = clientName và lưu lại macro_accounts_v11
+            let accountsChanged = false;
+            if (Array.isArray(userAccounts)) {
+                userAccounts.forEach(acc => {
+                    if (acc.role === 'member') {
+                        if (acc.username === name || acc.displayName === name || acc.assignedProfile === name) {
+                            acc.assignedProfile = name;
+                            accountsChanged = true;
+                        }
+                    }
+                });
+                if (accountsChanged) {
+                    saveUserAccountsSafe();
+                    renderAccountsTableUI();
+                }
+            }
+
+            updateSavedProfilesBadges();
+
+            if (fromModal) renderSavedProfilesManagerList();
+
+            if (cloudEndpointUrl) {
+                await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: name });
+                showToastNotification(`Đã lưu hồ sơ "${name}" (IndexedDB) & đồng bộ nhánh Cloud!`, '☁️');
+            } else {
+                showToastNotification(`Đã lưu hồ sơ "${name}" vào bộ nhớ IndexedDB!`, '💾');
+            }
+        }
+
+        function updateSavedProfilesBadges() {
+            const count = Object.keys(getProfiles()).length;
+            const badge1 = document.getElementById('savedProfilesCountBadge');
+            const badge2 = document.getElementById('modalProfileCount');
+            if (badge1) badge1.innerText = count;
+            if (badge2) badge2.innerText = count;
+        }
+
+        function openDataManagerModal() {
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Kho dữ liệu và quản lý hồ sơ chỉ dành riêng cho Huấn luyện viên (PT)!', '🔒');
+                return;
+            }
+            const modal = document.getElementById('dataManagerModal');
+            if (!modal) return;
+            const currentName = document.getElementById('clientName').value.trim() || 'Chưa đặt tên';
+            const w = document.getElementById('weight').value;
+            const cal = document.getElementById('targetCalResult').innerText;
+            document.getElementById('modalCurrentDraftInfo').innerHTML = `<strong>${currentName}</strong> • Cân nặng: <strong>${w}kg</strong> • Mục tiêu: <strong>${cal} kcal</strong>`;
+            renderSavedProfilesManagerList();
+            updateSavedProfilesBadges();
+            modal.classList.remove('hidden');
+        }
+
+        function closeDataManagerModal() {
+            document.getElementById('dataManagerModal')?.classList.add('hidden');
+        }
+
+        function renderSavedProfilesManagerList() {
+            const container = document.getElementById('savedProfilesManagerList');
+            if (!container) return;
+            const profiles = getProfiles();
+            const keys = Object.keys(profiles);
+            container.innerHTML = '';
+
+            if (keys.length === 0) {
+                container.innerHTML = `<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200 italic">Hiện chưa có hồ sơ học viên nào được lưu.</div>`;
+                return;
+            }
+
+            keys.forEach(pName => {
+                const p = profiles[pName];
+                const savedTime = p.savedAt ? ` • Lưu lúc: ${p.savedAt}` : '';
+                const injCount = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.length : 0;
+
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/50 border border-slate-200 transition';
+                row.innerHTML = `
+                    <div>
+                        <div class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                            <span>👤 ${pName}</span>
+                            ${injCount > 0 ? `<span class="bg-red-100 text-red-700 text-[10px] px-1.5 py-0.5 rounded font-bold">🩺 ${injCount} bệnh lý</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            Hiện tại: <strong>${p.weight || 72}kg</strong> ➔ Mục tiêu: <strong>${p.targetWeight || 68}kg</strong>${savedTime}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-lg transition">
+                            📂 Nạp dữ liệu
+                        </button>
+                        <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold rounded-lg transition">
+                            🗑️ Xóa
+                        </button>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function loadProfileFromManager(pName) {
+            if (!currentUser || currentUser.role !== 'admin') {
+                showToastNotification('Học viên không có quyền xem hoặc tải hồ sơ học viên khác!', '🔒');
+                return;
+            }
+            document.getElementById('profileList').value = pName;
+            loadSelectedProfile();
+            saveWorkingDraftToLocal();
+            closeDataManagerModal();
+            showToastNotification(`Đã nạp dữ liệu hồ sơ "${pName}"!`, '📂');
+        }
+
+        function openConfirmModal(actionType, targetKey = null) {
+            if (['delete_single_profile', 'delete_all_profiles', 'factory_reset', 'reset_form'].includes(actionType)) {
+                if (!currentUser || currentUser.role !== 'admin') {
+                    showToastNotification('Thao tác quản lý dữ liệu này chỉ dành riêng cho PT!', '🔒');
+                    return;
+                }
+            }
+            pendingConfirmAction = actionType;
+            pendingConfirmTarget = targetKey;
+
+            const modal = document.getElementById('customConfirmModal');
+            const titleEl = document.getElementById('confirmModalTitle');
+            const descEl = document.getElementById('confirmModalDesc');
+            const btnExec = document.getElementById('btnConfirmModalExecute');
+
+            if (actionType === 'reset_form') {
+                titleEl.innerText = '🧹 Làm mới (Xóa trắng) dữ liệu trên màn hình?';
+                descEl.innerText = 'Các chỉ số đang nhập trên màn hình sẽ quay về mặc định ban đầu.';
+                btnExec.innerText = 'Làm mới ngay';
+            } else if (actionType === 'delete_single_profile') {
+                titleEl.innerText = `🗑️ Xóa hồ sơ "${targetKey}"?`;
+                descEl.innerText = `Hồ sơ của "${targetKey}" sẽ bị xóa khỏi danh sách đã lưu.`;
+                btnExec.innerText = 'Xóa hồ sơ này';
+            } else if (actionType === 'delete_all_profiles') {
+                titleEl.innerText = '🗑️ Xóa TẤT CẢ hồ sơ học viên đã lưu?';
+                descEl.innerText = 'Toàn bộ danh sách hồ sơ học viên trong kho lưu trữ sẽ bị xóa sạch.';
+                btnExec.innerText = 'Xóa tất cả hồ sơ';
+            } else if (actionType === 'factory_reset') {
+                titleEl.innerText = '⚠️ Khôi phục cài đặt gốc?';
+                descEl.innerText = 'Xóa toàn bộ Hồ sơ học viên, Nhật ký cân nặng và Bản nháp hiện tại.';
+                btnExec.innerText = 'Xóa sạch & Reset';
+            }
+
+            btnExec.onclick = executeConfirmedAction;
+            modal.classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('customConfirmModal')?.classList.add('hidden');
+            pendingConfirmAction = null;
+            pendingConfirmTarget = null;
+        }
+
+        async function executeConfirmedAction() {
+            const action = pendingConfirmAction;
+            const target = pendingConfirmTarget;
+            closeConfirmModal();
+
+            if (['delete_single_profile', 'delete_all_profiles', 'factory_reset', 'reset_form'].includes(action)) {
+                if (!currentUser || currentUser.role !== 'admin') {
+                    showToastNotification('Bạn không có quyền thực hiện thay đổi hoặc xóa Kho dữ liệu!', '⛔');
+                    return;
+                }
+            }
+
+            if (action === 'reset_form') {
+                document.getElementById('clientName').value = '';
+                document.getElementById('profileList').value = '';
+                selectedInjuries = [];
+                document.getElementById('clinicalNotes').value = '';
+                currentWeightLogs = [];
+                initDefaultWorkoutPlan();
+                localStorage.removeItem(DRAFT_STORAGE_KEY);
+                if (typeof idbSetItem === 'function') idbSetItem(DRAFT_STORAGE_KEY, null);
+                onInjuryChange();
+                calculateAll();
+                renderDaySelector();
+                renderCurrentDayWorkout();
+                showToastNotification('Đã làm mới toàn bộ form nhập liệu!', '🧹');
+            } else if (action === 'delete_single_profile' && target) {
+                const profiles = getProfiles();
+                const targetUid = resolveUidForClientProfile(target);
+                delete profiles[target];
+                saveProfilesSafe(profiles);
+                updateProfileDropdown();
+                renderAccountsTableUI();
+                renderSavedProfilesManagerList();
+                updateSavedProfilesBadges();
+                if (cloudEndpointUrl) {
+                    try {
+                        const targetProfileUrl = formatCloudProfileBranchUrl(cloudEndpointUrl, target);
+                        if (targetProfileUrl) await fetch(targetProfileUrl, { method: 'DELETE' });
+                        if (targetUid) {
+                            const targetUserUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, targetUid);
+                            if (targetUserUrl) await fetch(targetUserUrl, { method: 'DELETE' });
+                        }
+                    } catch (eDel) { console.warn('Cloud delete profile branch error:', eDel); }
+                    await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                }
+                showToastNotification(`Đã xóa hồ sơ "${target}" trên cả máy và Cloud!`, '🗑️');
+            } else if (action === 'delete_all_profiles') {
+                saveProfilesSafe({});
+                updateProfileDropdown();
+                renderAccountsTableUI();
+                renderSavedProfilesManagerList();
+                updateSavedProfilesBadges();
+                if (cloudEndpointUrl) await pushAllDataToCloud(false);
+                showToastNotification('Đã xóa toàn bộ danh sách hồ sơ học viên!', '🗑️');
+            } else if (action === 'factory_reset') {
+                saveProfilesSafe({});
+                localStorage.removeItem('macro_profiles_v11');
+                localStorage.removeItem('macro_prices_v11');
+                localStorage.removeItem(DRAFT_STORAGE_KEY);
+                if (typeof idbSetItem === 'function') idbSetItem(DRAFT_STORAGE_KEY, null);
+                initPrices();
+                initDefaultWorkoutPlan();
+                selectedInjuries = [];
+                currentWeightLogs = [];
+                document.getElementById('clientName').value = '';
+                updateProfileDropdown();
+                onInjuryChange();
+                calculateAll();
+                renderDaySelector();
+                renderCurrentDayWorkout();
+                closeDataManagerModal();
+                showToastNotification('Đã đưa ứng dụng về mặc định!', '⚠️');
+            }
+        }
+
+        function copyAdminUidForRules() {
+            const uid = currentUser?.uid || 'admin_uid';
+            copyTextSafe(uid, `Đã sao chép Admin UID (${uid})!`);
+        }
+
+        function copyFirebaseSecurityRulesJson() {
+            const rulesEl = document.getElementById('firebaseSecurityRulesCodeBlock');
+            if (!rulesEl) return;
+            copyTextSafe(rulesEl.innerText, 'Đã sao chép mã Firebase Security Rules chuẩn (/users/{uid})!');
+        }
+
+        // =========================================================================
+        // TÍNH NĂNG PHÒNG TẬP (GYM COMPANION): REST TIMER, SET CHECKLIST & VIDEO/GIF
+        // =========================================================================
+        let restTimerInterval = null;
+        let restTimerTotalSeconds = 90;
+        let restTimerRemainingSeconds = 90;
+        let restEndTime = 0;
+        let restPausedRemainingMs = 0;
+        let restTimerPaused = false;
+        let audioCtxInstance = null;
+        let isRestTimerSoundEnabled = localStorage.getItem('macro_timer_sound_v12') !== 'false';
+        let lastPlayedCountdownTickSecond = null;
+
+        function updateRestTimerSoundToggleUI() {
+            const icon = isRestTimerSoundEnabled ? '🔊' : '🔇';
+            const btn1 = document.getElementById('btnRestTimerSoundToggle');
+            const btn2 = document.getElementById('btnFocusInlineSoundToggle');
+            [btn1, btn2].forEach(btn => {
+                if (!btn) return;
+                btn.innerText = icon;
+                if (isRestTimerSoundEnabled) {
+                    btn.classList.remove('text-slate-400', 'opacity-70');
+                    btn.classList.add('text-amber-300');
+                } else {
+                    btn.classList.remove('text-amber-300');
+                    btn.classList.add('text-slate-400', 'opacity-70');
+                }
+            });
+        }
+
+        function toggleRestTimerSound() {
+            isRestTimerSoundEnabled = !isRestTimerSoundEnabled;
+            localStorage.setItem('macro_timer_sound_v12', isRestTimerSoundEnabled ? 'true' : 'false');
+            updateRestTimerSoundToggleUI();
+            if (isRestTimerSoundEnabled) {
+                playRestTimerCountdownTick(1);
+                showToastNotification('🔊 Đã bật âm thanh đếm ngược & chuông báo hết giờ nghỉ!', '🔊');
+            } else {
+                showToastNotification('🔇 Đã tắt âm thanh đồng hồ nghỉ (vẫn giữ rung phản hồi).', '🔇');
+            }
+        }
+
+        function ensureWebAudioContext() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            if (!audioCtxInstance) audioCtxInstance = new AudioContextClass();
+            if (audioCtxInstance.state === 'suspended') {
+                audioCtxInstance.resume().catch(() => {});
+            }
+            return audioCtxInstance;
+        }
+
+        function playRestTimerCountdownTick(secRemaining) {
+            if (!isRestTimerSoundEnabled) return;
+            try {
+                const ctx = ensureWebAudioContext();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                // Tiếng tick nhẹ ở 3 giây cuối (3 -> 587Hz, 2 -> 659Hz, 1 -> 784Hz)
+                const freqMap = { 3: 587.33, 2: 659.25, 1: 783.99 };
+                const freq = freqMap[secRemaining] || 660;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.18, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime);
+                osc.stop(ctx.currentTime + 0.09);
+            } catch (e) {}
+        }
+
+        function playRestTimerAlarmSound() {
+            try {
+                // Phản hồi xúc giác Haptics chuẩn [200ms rung, 100ms nghỉ, 200ms rung] khi hết giờ nghỉ
+                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate([200, 100, 200]);
+                }
+                if (!isRestTimerSoundEnabled) return;
+                const ctx = ensureWebAudioContext();
+                if (!ctx) return;
+
+                const playBellTone = (freq, startOffset, duration, peakGain = 0.35) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+                    gain.gain.setValueAtTime(peakGain, ctx.currentTime + startOffset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(ctx.currentTime + startOffset);
+                    osc.stop(ctx.currentTime + startOffset + duration);
+                };
+                // Tiếng chuông báo hoàn thành (Chime hợp âm C6 - E6 - G6 vang rõ khi về 00:00)
+                playBellTone(880, 0, 0.14, 0.32);
+                playBellTone(1046.5, 0.15, 0.14, 0.34);
+                playBellTone(1318.5, 0.30, 0.38, 0.38);
+            } catch (e) {}
+        }
+
+        function formatTimerMMSS(sec) {
+            const s = Math.max(0, Math.floor(sec));
+            const m = Math.floor(s / 60);
+            const r = s % 60;
+            return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+        }
+
+        function updateRestTimerUI() {
+            const disp = document.getElementById('restTimerCountdownDisplay');
+            const bar = document.getElementById('restTimerProgressBar');
+            const focusDisp = document.getElementById('focusInlineTimerDisplay');
+            const focusBar = document.getElementById('focusInlineTimerProgressBar');
+            const miniVal = document.getElementById('floatingMiniTimerValue');
+            const timeStr = formatTimerMMSS(restTimerRemainingSeconds);
+            const pct = restTimerTotalSeconds > 0 ? Math.max(0, Math.min(100, (restTimerRemainingSeconds / restTimerTotalSeconds) * 100)) : 0;
+
+            if (disp) disp.innerText = timeStr;
+            if (bar) bar.style.width = pct + '%';
+            if (focusDisp) focusDisp.innerText = timeStr;
+            if (focusBar) focusBar.style.width = pct + '%';
+            if (miniVal) miniVal.innerText = timeStr;
+            updateRestTimerSoundToggleUI();
+        }
+
+        function startRestTimer(seconds, exName = '') {
+            const sec = parseInt(seconds) || 60;
+            if (sec <= 0) {
+                showToastNotification('Bài tập này nối tiếp (Superset/Tri-set 0s nghỉ)!', '🔥');
+                return;
+            }
+            clearInterval(restTimerInterval);
+            restTimerTotalSeconds = sec;
+            restTimerRemainingSeconds = sec;
+            restEndTime = Date.now() + sec * 1000;
+            restPausedRemainingMs = sec * 1000;
+            restTimerPaused = false;
+            lastPlayedCountdownTickSecond = null;
+
+            const focusOverlay = document.getElementById('gymFocusModeOverlay');
+            const isFocusOpen = focusOverlay && !focusOverlay.classList.contains('hidden');
+
+            const widget = document.getElementById('gymRestTimerWidget');
+            const label = document.getElementById('restTimerExerciseLabel');
+            const pauseBtn = document.getElementById('btnTogglePauseRestTimer');
+            const focusStatus = document.getElementById('focusInlineTimerStatusText');
+            const focusPauseBtn = document.getElementById('btnFocusInlinePauseTimer');
+
+            if (widget && !isFocusOpen) widget.classList.remove('hidden');
+            if (label) label.innerText = exName ? `Nghỉ sau: ${exName}` : 'Đang nghỉ phục hồi cơ bắp...';
+            if (pauseBtn) pauseBtn.innerText = 'Tạm dừng';
+            if (focusStatus) focusStatus.innerText = exName ? `⏱️ Đang nghỉ: ${exName}` : `⏱️ Đang đếm ngược ${sec}s...`;
+            if (focusPauseBtn) focusPauseBtn.innerText = '⏸ Tạm dừng';
+
+            updateRestTimerUI();
+            if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
+
+            if (restTimerInterval) {
+                clearInterval(restTimerInterval);
+                restTimerInterval = null;
+            }
+            restTimerInterval = setInterval(() => {
+                if (restTimerPaused) return;
+                const remainingMs = restEndTime - Date.now();
+                restTimerRemainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+
+                // Tạm dừng cập nhật DOM thừa khi tab trình duyệt đang bị ẩn để tiết kiệm pin/CPU di động
+                if (document.visibilityState === 'hidden' && restTimerRemainingSeconds > 0) {
+                    return;
+                }
+                updateRestTimerUI();
+
+                // Đếm ngược âm thanh nhẹ ở 3 giây cuối (3 - 2 - 1)
+                if (restTimerRemainingSeconds >= 1 && restTimerRemainingSeconds <= 3 && lastPlayedCountdownTickSecond !== restTimerRemainingSeconds) {
+                    lastPlayedCountdownTickSecond = restTimerRemainingSeconds;
+                    playRestTimerCountdownTick(restTimerRemainingSeconds);
+                }
+
+                if (restTimerRemainingSeconds <= 0) {
+                    clearInterval(restTimerInterval);
+                    restTimerInterval = null;
+                    lastPlayedCountdownTickSecond = null;
+                    playRestTimerAlarmSound();
+                    showToastNotification('⏰ HẾT GIỜ NGHỈ! Chuẩn bị vào hiệp tiếp theo!', '🔔');
+                    const disp = document.getElementById('restTimerCountdownDisplay');
+                    const focusDisp = document.getElementById('focusInlineTimerDisplay');
+                    if (disp) disp.innerText = 'VÀO HIỆP!';
+                    if (focusDisp) focusDisp.innerText = 'VÀO HIỆP!';
+                    if (focusStatus) focusStatus.innerText = '🔥 HẾT GIỜ NGHỈ! Sẵn sàng vào hiệp tiếp theo!';
+                }
+            }, 200);
+        }
+
+        function adjustRestTimer(deltaSec) {
+            if (restTimerPaused) {
+                restPausedRemainingMs = Math.max(0, restPausedRemainingMs + deltaSec * 1000);
+                restTimerRemainingSeconds = Math.max(0, Math.ceil(restPausedRemainingMs / 1000));
+            } else if (restTimerInterval) {
+                restEndTime = Math.max(Date.now(), restEndTime + deltaSec * 1000);
+                restTimerRemainingSeconds = Math.max(0, Math.ceil((restEndTime - Date.now()) / 1000));
+            } else {
+                restTimerRemainingSeconds = Math.max(0, restTimerRemainingSeconds + deltaSec);
+            }
+            restTimerTotalSeconds = Math.max(restTimerTotalSeconds, restTimerRemainingSeconds);
+            lastPlayedCountdownTickSecond = null;
+            updateRestTimerUI();
+        }
+
+        function togglePauseRestTimer() {
+            restTimerPaused = !restTimerPaused;
+            if (restTimerPaused) {
+                restPausedRemainingMs = Math.max(0, restEndTime - Date.now());
+            } else {
+                restEndTime = Date.now() + restPausedRemainingMs;
+            }
+            const btn = document.getElementById('btnTogglePauseRestTimer');
+            const focusBtn = document.getElementById('btnFocusInlinePauseTimer');
+            if (btn) btn.innerText = restTimerPaused ? 'Tiếp tục' : 'Tạm dừng';
+            if (focusBtn) focusBtn.innerText = restTimerPaused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
+        }
+
+        function skipRestTimer() {
+            clearInterval(restTimerInterval);
+            restTimerInterval = null;
+            restEndTime = 0;
+            lastPlayedCountdownTickSecond = null;
+            closeRestTimer();
+            const focusStatus = document.getElementById('focusInlineTimerStatusText');
+            const focusDisp = document.getElementById('focusInlineTimerDisplay');
+            const focusBar = document.getElementById('focusInlineTimerProgressBar');
+            if (focusStatus) focusStatus.innerText = 'Đã kết thúc nghỉ • Sẵn sàng vào hiệp mới!';
+            if (focusDisp) focusDisp.innerText = formatTimerMMSS(restTimerTotalSeconds || 90);
+            if (focusBar) focusBar.style.width = '100%';
+            showToastNotification('Đã kết thúc nghỉ, sẵn sàng vào hiệp mới!', '💪');
+        }
+
+        function closeRestTimer() {
+            clearInterval(restTimerInterval);
+            restTimerInterval = null;
+            lastPlayedCountdownTickSecond = null;
+            document.getElementById('gymRestTimerWidget')?.classList.add('hidden');
+            if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
+        }
+
+        let workoutSessionHistory = [];
+        let exercisePrRecords = {};
+        let isDeloadWeek = false;
+
+        function getDeloadEffectiveSets(rawSets) {
+            const s = Math.max(0, parseInt(rawSets) || 0);
+            if (!isDeloadWeek || s === 0) return s;
+            return Math.max(1, Math.round(s * 0.6));
+        }
+
+        function getDeloadReducedWeight(weightVal) {
+            const w = parseFloat(weightVal) || 0;
+            if (w <= 0) return 0;
+            if (!isDeloadWeek) return w;
+            return +(Math.round((w * 0.85) * 2) / 2).toFixed(1);
+        }
+
+        function renderDeloadModeUI() {
+            const btn = document.getElementById('btnToggleDeloadWeek');
+            const banner = document.getElementById('deloadWeekActiveBanner');
+            if (btn) {
+                if (isDeloadWeek) {
+                    btn.className = 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-md';
+                    btn.innerHTML = '<span>🌿 Tuần Giảm Tải (Deload): ĐANG BẬT</span>';
+                } else {
+                    btn.className = 'px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-sm';
+                    btn.innerHTML = '<span>🌿 Tuần Giảm Tải (Deload): TẮT</span>';
+                }
+            }
+            if (banner) {
+                banner.classList.toggle('hidden', !isDeloadWeek);
+            }
+        }
+
+        function toggleDeloadWeekMode() {
+            isDeloadWeek = !isDeloadWeek;
+            renderDeloadModeUI();
+            renderCurrentDayWorkout();
+            if (typeof renderDaySelector === 'function') renderDaySelector();
+            saveWorkingDraftToLocal();
+            if (isDeloadWeek) {
+                showToastNotification('🌿 Đã BẬT Chế độ Tuần Giảm Tải (Deload Week): Tự động nhân Sets × 0.6, giảm 15% mức tạ gợi ý & gắn nhãn RPE 6!', '🌿');
+            } else {
+                showToastNotification('🏋️ Đã TẮT Chế độ Deload: Khôi phục 100% số hiệp và mức tạ của lịch tập chính!', '💪');
+            }
+        }
+
+
+        function extractSuggestedWeightFromNote(ex) {
+            if (ex && ex.note) {
+                const m = String(ex.note).match(/(\d+(?:\.\d+)?)\s*kg/i);
+                if (m) return parseFloat(m[1]);
+            }
+            if (typeof calculateExerciseWeightFrom1RM === 'function') {
+                const res = calculateExerciseWeightFrom1RM(ex);
+                if (res && res.weightKg > 0) return res.weightKg;
+            }
+            return 0;
+        }
+
+        function ensureExerciseSetLogs(ex) {
+            const numSets = Math.max(1, parseInt(ex.sets) || 3);
+            if (!Array.isArray(ex.setLogs)) ex.setLogs = [];
+            const defaultReps = String(ex.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
+            const fallbackW = extractSuggestedWeightFromNote(ex);
+            while (ex.setLogs.length < numSets) {
+                ex.setLogs.push({
+                    done: false,
+                    weight: fallbackW > 0 ? String(fallbackW) : '',
+                    reps: defaultReps
+                });
+            }
+            if (ex.setLogs.length > numSets) {
+                ex.setLogs = ex.setLogs.slice(0, numSets);
+            }
+            return ex.setLogs;
+        }
+
+        function getExerciseOverloadHint(ex) {
+            const key = ex.id || ex.name;
+            const rec = exercisePrRecords[key] || exercisePrRecords[ex.name];
+            if (rec && rec.lastWeight > 0) {
+                if (isDeloadWeek) {
+                    const deloadW = getDeloadReducedWeight(rec.lastWeight);
+                    return {
+                        hasHistory: true,
+                        lastWeight: deloadW,
+                        rawLastWeight: rec.lastWeight,
+                        lastReps: rec.lastReps,
+                        bestWeight: rec.bestWeight || rec.lastWeight,
+                        best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
+                        nextWeight: deloadW,
+                        nextReps: rec.lastReps,
+                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-emerald-50 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-md font-semibold">
+                            <span class="bg-emerald-600 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
+                            <span>Giảm 15% tạ: <strong class="text-emerald-950 dark:text-white">${deloadW}kg × ${rec.lastReps}</strong> <span class="text-slate-500 dark:text-slate-400">(Chuẩn buổi trước: ${rec.lastWeight}kg)</span></span>
+                        </span>`
+                    };
+                }
+                const nextW = +(rec.lastWeight + 2.5).toFixed(1);
+                const nextR = (parseInt(rec.lastReps) || 8) + 1;
+                return {
+                    hasHistory: true,
+                    lastWeight: rec.lastWeight,
+                    lastReps: rec.lastReps,
+                    bestWeight: rec.bestWeight || rec.lastWeight,
+                    best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
+                    nextWeight: nextW,
+                    nextReps: rec.lastReps,
+                    badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-indigo-50 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 px-2 py-0.5 rounded-md font-semibold">
+                        <span>⏮️ Buổi trước: <strong class="text-indigo-950 dark:text-white">${rec.lastWeight}kg × ${rec.lastReps}</strong></span>
+                        <span class="text-indigo-400">•</span>
+                        <span class="text-emerald-700 dark:text-emerald-300 font-bold">🎯 Gợi ý tăng tải: <strong>${nextW}kg × ${rec.lastReps}</strong> hoặc <strong>${rec.lastWeight}kg × ${nextR}</strong></span>
+                    </span>`
+                };
+            }
+            const estW = extractSuggestedWeightFromNote(ex);
+            const baseR = String(ex.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
+            if (estW > 0) {
+                if (isDeloadWeek) {
+                    const deloadEstW = getDeloadReducedWeight(estW);
+                    return {
+                        hasHistory: false,
+                        lastWeight: deloadEstW,
+                        rawLastWeight: estW,
+                        lastReps: baseR,
+                        nextWeight: deloadEstW,
+                        nextReps: baseR,
+                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-emerald-50 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-md font-semibold">
+                            <span class="bg-emerald-600 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
+                            <span>Mức tạ gợi ý (-15%): <strong>~${deloadEstW}kg × ${ex.reps}</strong> <span class="text-slate-500">(Gốc: ~${estW}kg)</span></span>
+                        </span>`
+                    };
+                }
+                return {
+                    hasHistory: false,
+                    lastWeight: estW,
+                    lastReps: baseR,
+                    nextWeight: estW,
+                    nextReps: baseR,
+                    badgeHtml: `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md">
+                        <span>🎯 Mức tạ khởi điểm gợi ý (theo 1RM): <strong>~${estW}kg × ${ex.reps}</strong></span>
+                    </span>`
+                };
+            }
+            return {
+                hasHistory: false,
+                lastWeight: 0,
+                lastReps: baseR,
+                nextWeight: '',
+                nextReps: baseR,
+                badgeHtml: isDeloadWeek
+                    ? `<span class="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-md font-bold">🌿 Deload RPE 6 (Giảm 40% số hiệp • Giảm 15% mức tạ)</span>`
+                    : ''
+            };
+        }
+
+        function toggleWorkoutSetDone(exIdx, setIdx, isChecked) {
+            if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[exIdx]) return;
+            const ex = plan.items[exIdx];
+            const logs = ensureExerciseSetLogs(ex);
+            logs[setIdx].done = isChecked;
+
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+
+            if (isChecked) {
+                startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+            }
+        }
+
+        function updateActualSetLogValue(exIdx, setIdx, field, val) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[exIdx]) return;
+            const ex = plan.items[exIdx];
+            const logs = ensureExerciseSetLogs(ex);
+            logs[setIdx][field] = val;
+            updateDayTotalVolumeBadgeOnly();
+            saveWorkingDraftToLocal();
+        }
+
+        function copySet1ToAllSets(exIdx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[exIdx]) return;
+            const ex = plan.items[exIdx];
+            const logs = ensureExerciseSetLogs(ex);
+            if (logs.length === 0) return;
+            const firstW = logs[0].weight;
+            const firstR = logs[0].reps;
+            logs.forEach((s, idx) => {
+                if (idx > 0) {
+                    s.weight = firstW;
+                    s.reps = firstR;
+                }
+            });
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã sao chép mức tạ & số lần của Hiệp 1 cho tất cả các hiệp!', '⚡');
+        }
+
+        function moveWorkoutExercise(idx, direction) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !Array.isArray(plan.items)) return;
+            const targetIdx = idx + direction;
+            if (targetIdx < 0 || targetIdx >= plan.items.length) return;
+            const temp = plan.items[idx];
+            plan.items[idx] = plan.items[targetIdx];
+            plan.items[targetIdx] = temp;
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+        }
+
+        function quickSwapSameMuscleExercise(idx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[idx]) return;
+            const currentEx = plan.items[idx];
+            const currentLib = EXERCISE_LIBRARY.find(e => e.id === currentEx.id || e.name === currentEx.name);
+
+            let targetCat = currentLib ? currentLib.cat : null;
+            if (!targetCat) {
+                const m = String(currentEx.muscle || '').toLowerCase();
+                if (m.includes('ngực') || m.includes('chest')) targetCat = 'chest';
+                else if (m.includes('lưng') || m.includes('xô') || m.includes('back')) targetCat = 'back';
+                else if (m.includes('chân') || m.includes('đùi') || m.includes('mông') || m.includes('bắp chân')) targetCat = 'legs';
+                else if (m.includes('vai') || m.includes('shoulder')) targetCat = 'shoulders';
+                else targetCat = 'arms';
+            }
+
+            let candidates = EXERCISE_LIBRARY.filter(e => e.cat === targetCat && getExerciseWarnings(e.id).length === 0);
+            if (candidates.length === 0) {
+                candidates = EXERCISE_LIBRARY.filter(e => e.cat === targetCat);
+            }
+            if (candidates.length === 0) return;
+
+            const curPos = candidates.findIndex(e => e.id === currentEx.id || e.name === currentEx.name);
+            const nextEx = candidates[(curPos + 1) % candidates.length];
+
+            plan.items[idx] = {
+                id: nextEx.id,
+                name: nextEx.name,
+                muscle: nextEx.muscle,
+                sets: currentEx.sets || nextEx.defaultSets,
+                reps: currentEx.reps || nextEx.defaultReps,
+                note: currentEx.note || 'RPE 8',
+                rest: currentEx.rest || nextEx.defaultRest,
+                techniqueTag: currentEx.techniqueTag || ''
+            };
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            showToastNotification(`🔀 Máy bận: Đã đổi sang "${nextEx.name}" (Cùng nhóm cơ)!`, '🔀');
+        }
+
+        function cycleExerciseTechniqueTag(idx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[idx]) return;
+            const ex = plan.items[idx];
+            const cur = ex.techniqueTag || '';
+            const pos = TECHNIQUE_TAGS.indexOf(cur);
+            const nextTag = TECHNIQUE_TAGS[(pos + 1) % TECHNIQUE_TAGS.length];
+            ex.techniqueTag = nextTag;
+            if (nextTag.includes('Superset')) {
+                ex.rest = 0;
+            } else if (ex.rest === 0) {
+                ex.rest = 75;
+            }
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification(nextTag ? `Đã gắn nhãn kỹ thuật: ${nextTag}` : 'Đã chuyển về hiệp tập tiêu chuẩn', '🔗');
+        }
+
+        function applyProgressiveOverloadToDay() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+                showToastNotification('Ngày đang chọn chưa có bài tập nào!', '⚠️');
+                return;
+            }
+            let updatedCount = 0;
+            plan.items.forEach(ex => {
+                const hint = getExerciseOverloadHint(ex);
+                const logs = ensureExerciseSetLogs(ex);
+                if (hint.nextWeight) {
+                    logs.forEach(s => {
+                        s.weight = String(hint.nextWeight);
+                        s.reps = String(hint.nextReps || '8');
+                    });
+                    updatedCount++;
+                }
+            });
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification(`📈 Đã tự động điền mức tạ gợi ý Tăng tiến (Progressive Overload) cho ${updatedCount} bài tập!`, '📈');
+        }
+
+        function updateDayTotalVolumeBadgeOnly() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const volBadge = document.getElementById('dayTotalVolumeKgBadge');
+            if (!volBadge || !plan || !Array.isArray(plan.items)) return;
+            let totalVol = 0;
+            plan.items.forEach(ex => {
+                const logs = ensureExerciseSetLogs(ex);
+                logs.forEach(s => {
+                    const w = parseFloat(s.weight) || 0;
+                    const r = parseFloat(s.reps) || 0;
+                    if (w > 0 && r > 0 && (s.done || logs.some(x => x.done))) {
+                        if (s.done) totalVol += w * r;
+                    } else if (w > 0 && r > 0) {
+                        totalVol += w * r;
+                    }
+                });
+            });
+            volBadge.innerText = `${Math.round(totalVol).toLocaleString('vi-VN')} kg`;
+        }
+
+        function completeAndSaveCurrentWorkoutSession() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+                showToastNotification('Ngày này là ngày nghỉ, không có bài tập để lưu!', '⚠️');
+                return;
+            }
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || { key: currentSelectedDay, label: currentSelectedDay };
+            let sessionTonnage = 0;
+            let completedSetsCount = 0;
+            let totalSetsCount = 0;
+            let newPrCount = 0;
+            const recordedExercises = [];
+            const exerciseMetrics = {};
+
+            plan.items.forEach(ex => {
+                const logs = ensureExerciseSetLogs(ex);
+                totalSetsCount += logs.length;
+                let bestW = 0;
+                let bestR = 0;
+                let bestE1rm = 0;
+                let exVol = 0;
+                let exDoneSets = 0;
+
+                logs.forEach(s => {
+                    const w = parseFloat(s.weight) || extractSuggestedWeightFromNote(ex) || 0;
+                    const r = parseInt(s.reps) || parseInt(String(ex.reps || '10').split('-')[0]) || 10;
+                    if (s.done || logs.every(l => !l.done)) {
+                        if (s.done) completedSetsCount++;
+                        exDoneSets++;
+                        if (w > 0 && r > 0) {
+                            exVol += w * r;
+                            const setE1rm = Math.round(w * (1 + r / 30));
+                            if (setE1rm > bestE1rm) bestE1rm = setE1rm;
+                            if (w > bestW || (w === bestW && r > bestR)) {
+                                bestW = w;
+                                bestR = r;
+                            }
+                        }
+                    }
+                });
+
+                if (bestW > 0) {
+                    sessionTonnage += exVol;
+                    const key = ex.id || ex.name;
+                    const est1RM = bestE1rm || Math.round(bestW * (1 + bestR / 30));
+                    const prev = exercisePrRecords[key] || { bestWeight: 0, best1RM: 0 };
+                    const isNewPr = bestW > (prev.bestWeight || 0) || est1RM > (prev.best1RM || 0);
+                    if (isNewPr) newPrCount++;
+
+                    exercisePrRecords[key] = {
+                        name: ex.name,
+                        lastWeight: bestW,
+                        lastReps: bestR,
+                        bestWeight: Math.max(bestW, prev.bestWeight || 0),
+                        best1RM: Math.max(est1RM, prev.best1RM || 0),
+                        updatedAt: new Date().toLocaleDateString('vi-VN')
+                    };
+                    exerciseMetrics[key] = {
+                        key,
+                        name: ex.name,
+                        bestWeight: bestW,
+                        bestReps: bestR,
+                        e1RM: est1RM,
+                        tonnageKg: Math.round(exVol),
+                        setsCount: exDoneSets || logs.length
+                    };
+                    recordedExercises.push(`${ex.name.split('(')[0].trim()}: ${bestW}kg×${bestR}`);
+                }
+            });
+
+            if (completedSetsCount === 0) {
+                completedSetsCount = totalSetsCount;
+            }
+
+            const sessionEntry = {
+                id: 'sess_' + Date.now(),
+                date: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
+                dayLabel: dayObj ? dayObj.label : 'Buổi tập',
+                title: plan.title || 'Buổi tập Gym',
+                setsDone: `${completedSetsCount}/${totalSetsCount}`,
+                tonnageKg: Math.round(sessionTonnage),
+                newPrs: newPrCount,
+                summary: recordedExercises.slice(0, 5).join(' • '),
+                exerciseMetrics
+            };
+
+            workoutSessionHistory.unshift(sessionEntry);
+            if (workoutSessionHistory.length > 30) workoutSessionHistory = workoutSessionHistory.slice(0, 30);
+
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            const todayISO = getTodayLocalISODate();
+            if (!currentPtPackage.attendanceLog.includes(todayISO)) {
+                currentPtPackage.usedSessions += 1;
+                currentPtPackage.attendanceLog.push(todayISO);
+                renderPtPackageHeaderUI();
+            }
+
+            renderCurrentDayWorkout();
+            renderWorkoutSessionHistoryUI();
+            saveWorkingDraftToLocal();
+
+            const cName = document.getElementById('clientName')?.value.trim();
+            if (cName) {
+                const profiles = getProfiles();
+                profiles[cName] = collectCurrentScreenState();
+                saveProfilesSafe(profiles);
+                if (cloudEndpointUrl) {
+                    pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: cName });
+                }
+            }
+            showToastNotification(`💾 Đã lưu buổi tập! Tổng khối lượng: ${Math.round(sessionTonnage).toLocaleString('vi-VN')} kg (${newPrCount} kỷ lục PR mới)!`, '🏆');
+        }
+
+        function renderWorkoutSessionHistoryUI() {
+            const countBadge = document.getElementById('workoutHistoryCountBadge');
+            const totalSessEl = document.getElementById('histTotalSessionsText');
+            const totalTonEl = document.getElementById('histTotalTonnageText');
+            const totalPrEl = document.getElementById('histTotalPrCountText');
+            const prBar = document.getElementById('workoutPrRecordsBar');
+            const prGrid = document.getElementById('workoutPrRecordsGrid');
+            const listEl = document.getElementById('workoutSessionHistoryList');
+
+            if (!listEl) return;
+
+            const sessCount = workoutSessionHistory.length;
+            const totalTonnage = workoutSessionHistory.reduce((acc, s) => acc + (parseInt(s.tonnageKg) || 0), 0);
+            const prKeys = Object.keys(exercisePrRecords || {});
+
+            if (countBadge) countBadge.innerHTML = `<span>${sessCount} buổi đã lưu</span><span class="details-chevron text-[10px] transition-transform duration-200">▼</span>`;
+            if (totalSessEl) totalSessEl.innerText = `${sessCount} buổi`;
+            if (totalTonEl) totalTonEl.innerText = `${totalTonnage.toLocaleString('vi-VN')} kg`;
+            if (totalPrEl) totalPrEl.innerText = `${prKeys.length} bài tập`;
+
+            if (prBar && prGrid) {
+                if (prKeys.length > 0) {
+                    prBar.classList.remove('hidden');
+                    prGrid.innerHTML = prKeys.map(k => {
+                        const r = exercisePrRecords[k];
+                        const shortName = (r.name || k).split('(')[0].trim();
+                        const safeKey = String(k).replace(/'/g, "\\'");
+                        return `<span class="bg-white border border-amber-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
+                            <span><strong>${shortName}:</strong> Đỉnh <span class="text-orange-600 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
+                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
+                        </span>`;
+                    }).join('');
+                } else {
+                    prBar.classList.add('hidden');
+                    prGrid.innerHTML = '';
+                }
+            }
+
+            if (sessCount === 0) {
+                listEl.innerHTML = `<div class="p-4 text-center text-slate-400 italic bg-slate-50 rounded-xl border border-slate-200">Chưa có buổi tập nào được lưu. Sau khi nhập số kg &amp; tích chọn các hiệp tập, hãy bấm nút <strong>"💾 Lưu buổi tập"</strong> để hệ thống theo dõi Progressive Overload!</div>`;
+                return;
+            }
+
+            listEl.innerHTML = workoutSessionHistory.map(s => {
+                // Tạo các nút xem biểu đồ cho từng bài tập trong buổi đó
+                let exButtonsHtml = '';
+                if (s.exerciseMetrics && typeof s.exerciseMetrics === 'object') {
+                    const mKeys = Object.keys(s.exerciseMetrics);
+                    if (mKeys.length > 0) {
+                        exButtonsHtml = `<div class="flex flex-wrap gap-1 mt-1.5">` + mKeys.slice(0, 6).map(mk => {
+                            const m = s.exerciseMetrics[mk];
+                            const shortEx = (m.name || mk).split('(')[0].trim();
+                            const safeMk = String(mk).replace(/'/g, "\\'");
+                            return `<button type="button" onclick="openExerciseProgressionModal('${safeMk}')" class="px-2 py-0.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md text-[10px] font-bold transition flex items-center gap-1" title="📈 Xem biểu đồ tiến bộ: ${shortEx}">📈 ${shortEx}</button>`;
+                        }).join('') + `</div>`;
+                    }
+                }
+                return `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">${s.dayLabel}</span>
+                            <strong class="text-slate-800 text-xs">${s.title}</strong>
+                            <span class="text-[11px] text-slate-400">🕒 ${s.date}</span>
+                            ${s.newPrs > 0 ? `<span class="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${s.newPrs} PR mới</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-600 mt-1">${s.summary || 'Đã hoàn thành buổi tập'}</div>
+                        ${exButtonsHtml}
+                    </div>
+                    <div class="flex items-center gap-2 self-end sm:self-center">
+                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
+                        <span class="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
+                        <span class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
+                    </div>
+                </div>
+            `;
+            }).join('');
+        }
+
+        function clearWorkoutSessionHistory() {
+            workoutSessionHistory = [];
+            exercisePrRecords = {};
+            renderWorkoutSessionHistoryUI();
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã xóa lịch sử các buổi tập đã lưu!', '🗑️');
+        }
+
+        function copyCurrentDayWorkoutToZalo() {
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || { key: currentSelectedDay, label: currentSelectedDay };
+            const plan = weeklyWorkoutPlan[currentSelectedDay] || { title: '', items: [] };
+            const client = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            if (!plan.items || plan.items.length === 0) {
+                showToastNotification('Ngày đang chọn chưa có bài tập để sao chép!', '⚠️');
+                return;
+            }
+            const lines = [];
+            lines.push(`🏋️ GIÁO ÁN BUỔI TẬP - ${client.toUpperCase()}`);
+            lines.push(`📅 ${dayObj ? dayObj.label : ''} • ${plan.title || 'Buổi tập Gym'}`);
+            lines.push(`━━━━━━━━━━━━━━━━━━━━`);
+            plan.items.forEach((ex, i) => {
+                const tech = ex.techniqueTag ? ` [${ex.techniqueTag}]` : '';
+                const logs = ensureExerciseSetLogs(ex);
+                const loggedStr = logs.filter(s => s.weight).map((s, idx) => `S${idx + 1}: ${s.weight}kg×${s.reps}`).join(', ');
+                lines.push(`${i + 1}. ${ex.name}${tech}`);
+                lines.push(`   • Nhóm cơ: ${ex.muscle} | ${ex.sets} hiệp × ${ex.reps} reps | Nghỉ: ${ex.rest || 60}s`);
+                if (ex.note) lines.push(`   • Mức tạ / Ghi chú: ${ex.note}`);
+                if (loggedStr) lines.push(`   • Nhật ký tạ: ${loggedStr}`);
+            });
+            copyTextSafe(lines.join('\n'), 'Đã sao chép Giáo án buổi tập hôm nay để gửi Zalo!');
+        }
+
+        // =========================================================================
+        // MÁY TÍNH LẮP BÁNH TẠ MỖI BÊN & HIỆP KHỞI ĐỘNG (PLATE & WARM-UP CALCULATOR)
+        // =========================================================================
+        function openPlateWarmupModal(defaultWeightKg = 80, exTitle = 'Tính Bánh Tạ & Hiệp Khởi Động') {
+            const titleEl = document.getElementById('plateModalExerciseTitle');
+            const inputEl = document.getElementById('plateTargetWeightInput');
+            if (titleEl) titleEl.innerText = exTitle;
+            if (inputEl) inputEl.value = defaultWeightKg > 0 ? defaultWeightKg : 60;
+            renderPlateWarmupCalculation();
+            document.getElementById('plateWarmupModal')?.classList.remove('hidden');
+        }
+
+        function openPlateWarmupModalFromEx(exIdx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[exIdx]) return;
+            const ex = plan.items[exIdx];
+            const logs = ensureExerciseSetLogs(ex);
+            const firstLogW = parseFloat(logs[0]?.weight) || 0;
+            const targetW = firstLogW > 0 ? firstLogW : (extractSuggestedWeightFromNote(ex) || 60);
+            openPlateWarmupModal(targetW, ex.name);
+        }
+
+        function closePlateWarmupModal() {
+            document.getElementById('plateWarmupModal')?.classList.add('hidden');
+        }
+
+        function adjustPlateTargetWeight(delta) {
+            const inputEl = document.getElementById('plateTargetWeightInput');
+            if (!inputEl) return;
+            const cur = parseFloat(inputEl.value) || 0;
+            inputEl.value = Math.max(0, +(cur + delta).toFixed(1));
+            renderPlateWarmupCalculation();
+        }
+
+        function calculatePlatesPerSide(totalWeight, barWeight) {
+            let remPerSide = (totalWeight - barWeight) / 2;
+            if (remPerSide <= 0) return { perSide: 0, plates: [], remainder: 0 };
+            const availablePlates = [
+                { w: 20, color: 'bg-blue-600 text-white border-blue-400', h: 'h-14' },
+                { w: 15, color: 'bg-amber-500 text-slate-900 border-amber-300', h: 'h-12' },
+                { w: 10, color: 'bg-emerald-600 text-white border-emerald-400', h: 'h-11' },
+                { w: 5, color: 'bg-slate-100 text-slate-900 border-slate-300', h: 'h-10' },
+                { w: 2.5, color: 'bg-slate-700 text-white border-slate-500', h: 'h-9' },
+                { w: 1.25, color: 'bg-orange-500 text-white border-orange-300', h: 'h-8' }
+            ];
+            const chosen = [];
+            availablePlates.forEach(p => {
+                while (remPerSide >= p.w - 0.01) {
+                    chosen.push(p);
+                    remPerSide = +(remPerSide - p.w).toFixed(2);
+                }
+            });
+            return {
+                perSide: +((totalWeight - barWeight) / 2).toFixed(2),
+                plates: chosen,
+                remainder: remPerSide
+            };
+        }
+
+        function renderPlateWarmupCalculation() {
+            const totalW = parseFloat(document.getElementById('plateTargetWeightInput')?.value) || 0;
+            const barW = parseFloat(document.getElementById('plateBarWeightSelect')?.value) || 0;
+            const badgeEl = document.getElementById('platePerSideWeightBadge');
+            const stackEl = document.getElementById('plateVisualStackContainer');
+            const textEl = document.getElementById('plateTextSummary');
+            const warmupEl = document.getElementById('warmupSetsPyramidList');
+
+            if (!stackEl || !warmupEl) return;
+
+            if (totalW <= barW) {
+                if (badgeEl) badgeEl.innerText = 'Mỗi bên: 0 kg';
+                stackEl.innerHTML = `<span class="text-xs text-slate-400 italic">Chỉ dùng thanh đòn không (${barW} kg) — Không cần lắp thêm bánh tạ.</span>`;
+                if (textEl) textEl.innerText = '';
+            } else {
+                const res = calculatePlatesPerSide(totalW, barW);
+                if (badgeEl) badgeEl.innerText = `Mỗi bên: ${res.perSide} kg`;
+
+                const grouped = {};
+                res.plates.forEach(p => { grouped[p.w] = (grouped[p.w] || 0) + 1; });
+                const summaryParts = Object.keys(grouped).sort((a, b) => parseFloat(b) - parseFloat(a)).map(w => `${grouped[w]} bánh ${w}kg`);
+
+                stackEl.innerHTML = `
+                    <div class="h-3 w-8 bg-slate-500 rounded-l-md"></div>
+                    ${res.plates.map(p => `<div class="${p.color} ${p.h} px-2.5 rounded-md border flex items-center justify-center font-extrabold text-xs shadow">${p.w}</div>`).join('')}
+                    <div class="h-3 w-6 bg-slate-500 rounded-r-md"></div>
+                `;
+                if (textEl) {
+                    textEl.innerHTML = summaryParts.length > 0
+                        ? `👉 Lắp mỗi bên đòn: <strong class="text-orange-600 dark:text-amber-300">${summaryParts.join(' + ')}</strong> ${res.remainder > 0 ? `(Dư ${res.remainder}kg mỗi bên)` : ''}`
+                        : '';
+                }
+            }
+
+            const warmupSteps = [
+                { label: 'Hiệp Khởi động 1 (50%)', pct: 0.50, reps: '10 reps', note: 'Làm nóng khớp, kiểm tra quỹ đạo' },
+                { label: 'Hiệp Khởi động 2 (70%)', pct: 0.70, reps: '6 reps', note: 'Tăng tốc độ phát lực, không mỏi' },
+                { label: 'Hiệp Khởi động 3 (85%)', pct: 0.85, reps: '2-3 reps', note: 'Kích hoạt thần kinh (Potentiation)' },
+                { label: 'Hiệp Chính (Working Set 100%)', pct: 1.00, reps: 'Theo giáo án', note: 'Vào hiệp chính! Nghỉ 90-120s trước khi đẩy' }
+            ];
+
+            warmupEl.innerHTML = warmupSteps.map((st, idx) => {
+                const rawW = totalW * st.pct;
+                const roundedW = Math.max(barW, Math.round(rawW / 2.5) * 2.5);
+                const plateInfo = calculatePlatesPerSide(roundedW, barW);
+                const perSideStr = plateInfo.perSide > 0 ? `${plateInfo.perSide}kg/bên` : 'Đòn không';
+                const isWorking = idx === 3;
+                return `
+                    <div class="p-2.5 rounded-xl border ${isWorking ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-400 dark:border-orange-500/60' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'} flex justify-between items-center gap-2">
+                        <div>
+                            <div class="font-extrabold ${isWorking ? 'text-orange-700 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}">${st.label}</div>
+                            <div class="text-[11px] text-slate-600 dark:text-slate-400">${st.note}</div>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <div class="text-sm font-extrabold ${isWorking ? 'text-orange-600 dark:text-orange-400' : 'text-amber-700 dark:text-amber-300'}">${roundedW} kg × ${st.reps}</div>
+                            <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">(${perSideStr})</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function resetCurrentDaySetLogs() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !Array.isArray(plan.items)) return;
+            plan.items.forEach(ex => {
+                if (Array.isArray(ex.setLogs)) {
+                    ex.setLogs.forEach(s => { s.done = false; });
+                }
+            });
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification('Đã đặt lại trạng thái tích chọn các hiệp trong ngày!', '🔄');
+        }
+
+        function openExerciseDemoModal(exIdOrName, customMuscle = '', customCue = '') {
+            const libEx = EXERCISE_LIBRARY.find(e => e.id === exIdOrName || e.name === exIdOrName);
+            const exName = libEx ? libEx.name : exIdOrName;
+            const exMuscle = libEx ? libEx.muscle : (customMuscle || 'Nhóm cơ mục tiêu');
+            const exCue = libEx ? libEx.cue : (customCue || 'Giữ cột sống trung lập, kiểm soát nhịp hạ tạ chậm 2-3 giây và phát lực dứt khoát.');
+            const svgType = libEx ? libEx.svgType : 'chest_mid';
+
+            document.getElementById('demoModalExName').innerText = exName;
+            document.getElementById('demoModalExMuscle').innerText = '🎯 Nhóm cơ: ' + exMuscle;
+            document.getElementById('demoModalCueText').innerHTML = `💡 <strong>Chỉ dẫn kỹ thuật chuẩn:</strong> ${exCue}`;
+
+            const previewBox = document.getElementById('demoModalAnimatedPreview');
+            if (previewBox) {
+                previewBox.innerHTML = `
+                    <div class="flex items-center justify-around w-full px-4">
+                        <div class="text-center space-y-1">
+                            <div class="w-20 h-40 mx-auto transition-transform duration-700 animate-pulse">
+                                ${libEx && libEx.anatomy ? renderAnatomySVG(libEx.anatomy.view, libEx.anatomy.primary, libEx.anatomy.secondary) : generateAnatomySVG(libEx || svgType)}
+                            </div>
+                        </div>
+                        <div class="flex-1 max-w-[240px] space-y-2.5 pl-4">
+                            <div class="text-[11px] font-bold text-orange-400 uppercase">Nhịp chuyển động khuyến nghị:</div>
+                            <div class="space-y-1.5 text-[11px]">
+                                <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                                    <span class="text-sky-300">1. Hạ tạ (Eccentric):</span>
+                                    <strong class="text-white">2 - 3 giây (Hít vào)</strong>
+                                </div>
+                                <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                                    <span class="text-amber-300">2. Giữ căng (Stretch/Peak):</span>
+                                    <strong class="text-white">1 giây (Siết cơ)</strong>
+                                </div>
+                                <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                                    <span class="text-emerald-300">3. Phát lực (Concentric):</span>
+                                    <strong class="text-white">1 giây (Thở ra)</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const cleanEnglishName = exName.split('(')[0].replace(/^[0-9A-Z]+\.\s*/i, '').trim();
+            const ytQuery = encodeURIComponent(`${cleanEnglishName} exercise form shorts`);
+            const gifQuery = encodeURIComponent(`${cleanEnglishName} exercise proper form gif`);
+
+            const ytLink = document.getElementById('demoModalYoutubeShortsLink');
+            const gifLink = document.getElementById('demoModalGifSearchLink');
+            if (ytLink) ytLink.href = `https://www.youtube.com/results?search_query=${ytQuery}`;
+            if (gifLink) gifLink.href = `https://www.google.com/search?q=${gifQuery}&udm=2`;
+
+            document.getElementById('exerciseDemoModal')?.classList.remove('hidden');
+        }
+
+        function closeExerciseDemoModal() {
+            document.getElementById('exerciseDemoModal')?.classList.add('hidden');
+        }
+
+        function renderCurrentDayWorkout() {
+            renderDeloadModeUI();
+            if (typeof applyTravelWorkoutModeUI === 'function') applyTravelWorkoutModeUI();
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || activeDaysList[0] || { key: currentSelectedDay, label: currentSelectedDay };
+            const plan = weeklyWorkoutPlan[currentSelectedDay] || { title: '', items: [] };
+
+            document.getElementById('currentDayBadge').innerText = dayObj.label;
+            document.getElementById('currentDayTitle').value = plan.title;
+
+            const tbody = document.getElementById('workoutDayTableBody');
+            const cardsContainer = document.getElementById('workoutDayCardsContainer');
+            if (!tbody || !cardsContainer) return;
+
+            tbody.innerHTML = '';
+            cardsContainer.innerHTML = '';
+
+            const canEditWorkout = !currentUser || currentUser.role === 'admin' || memberPermissions.editWorkoutPlan;
+
+            let totalSets = 0;
+            let completedSets = 0;
+
+            if (plan.items.length === 0) {
+                const emptyHtml = `<div class="py-6 text-center text-slate-400 italic bg-white rounded-xl border border-slate-200 text-xs">Ngày này chưa có bài tập (Ngày nghỉ).</div>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400 italic">Ngày này chưa có bài tập (Ngày nghỉ).</td></tr>`;
+                cardsContainer.innerHTML = emptyHtml;
+            } else {
+                plan.items.forEach((origEx, idx) => {
+                    const ex = (typeof isTravelWorkoutMode !== 'undefined' && isTravelWorkoutMode && typeof getTravelExerciseVariant === 'function')
+                        ? getTravelExerciseVariant(origEx)
+                        : origEx;
+                    const rawSets = parseInt(ex.sets) || 0;
+                    const numSets = getDeloadEffectiveSets(rawSets);
+                    totalSets += numSets;
+                    const allSetLogs = ensureExerciseSetLogs(ex);
+                    const setLogs = allSetLogs.slice(0, numSets);
+                    const doneCount = setLogs.filter(s => s.done).length;
+                    completedSets += doneCount;
+
+                    const warnings = getExerciseWarnings(ex.id || ex.name);
+                    const isFlagged = warnings.length > 0;
+                    const hasContraindicated = warnings.some(w => w.severity === 'contraindicated');
+                    const swapId = isFlagged ? warnings.find(w => w.safeSwapId)?.safeSwapId : null;
+
+                    let warningHtml = '';
+                    if (isFlagged) {
+                        warningHtml = warnings.map(w => w.severity === 'contraindicated'
+                            ? `<div class="mt-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            : `<div class="mt-1 text-[11px] text-amber-900 bg-amber-50/90 border border-amber-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                        ).join('');
+                    }
+
+                    const swapBtnHtml = (swapId && canEditWorkout)
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
+                        : '';
+
+                    const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
+                    const safeExName = String(ex.name || '').replace(/'/g, "\\'");
+                    const overloadHint = getExerciseOverloadHint(ex);
+                    const techTag = ex.techniqueTag || '';
+                    const deloadBadgeHtml = isDeloadWeek
+                        ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
+                        : '';
+
+                    const gymActionButtonsHtml = `
+                        ${deloadBadgeHtml}
+                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-500 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
+                        <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
+                        <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
+                        <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
+                        ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Đổi nhanh sang bài khác cùng nhóm cơ">🔀 Đổi bài (Máy bận)</button>` : ''}
+                        ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
+                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-orange-600 text-white border-orange-600 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
+                        ${swapBtnHtml}
+                    `;
+
+                    const setChecklistHtml = `
+                        <div class="mt-2 pt-2 border-t border-slate-200/80 space-y-1.5 no-print">
+                            ${overloadHint.badgeHtml ? `<div>${overloadHint.badgeHtml}</div>` : ''}
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold text-slate-500 uppercase mr-0.5">📋 Hiệp (${doneCount}/${numSets}${isDeloadWeek ? ` • Gốc ${rawSets}` : ''}):</span>
+                                ${setLogs.map((sLog, sIdx) => {
+                                    const dispWeight = (isDeloadWeek && !sLog.done && sLog.weight) ? getDeloadReducedWeight(sLog.weight) : (sLog.weight || '');
+                                    const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, overloadHint) : (overloadHint.nextWeight || '');
+                                    const autoProgReps = overloadHint.lastReps || (String(ex.reps || '10').split('-')[0]) || '10';
+                                    return `
+                                    <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition ${sLog.done ? 'bg-emerald-100/90 border-emerald-400 text-emerald-900 font-bold shadow-sm' : (isDeloadWeek ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-700')}">
+                                        <input type="checkbox" ${sLog.done ? 'checked' : ''} onchange="toggleWorkoutSetDone(${idx}, ${sIdx}, this.checked)" class="w-3.5 h-3.5 accent-emerald-600 cursor-pointer" title="Tích hoàn thành Hiệp ${sIdx + 1}">
+                                        <span class="text-[10px] font-extrabold ${isDeloadWeek ? 'text-emerald-700' : 'text-orange-700'}">S${sIdx + 1}:</span>
+                                        <input type="text" value="${dispWeight}" placeholder="${autoProgW ? autoProgW : 'kg'}" data-suggested-weight="${autoProgW || ''}" title="${autoProgW ? 'Gợi ý tăng tạ tự động tuần này: ' + autoProgW + 'kg' : 'Nhập số kg'}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'weight', this.value)" class="auto-prog-placeholder w-12 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none">
+                                        <span class="text-[9px] text-slate-400">×</span>
+                                        <input type="text" value="${sLog.reps || ''}" placeholder="${autoProgReps}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'reps', this.value)" class="auto-prog-placeholder w-10 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-semibold text-slate-700 outline-none">
+                                    </div>
+                                `}).join('')}
+                                ${numSets > 1 ? `<button type="button" onclick="copySet1ToAllSets(${idx})" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-300 rounded-lg text-[10px] font-bold transition" title="Sao chép nhanh kg & reps của Hiệp 1 cho các hiệp còn lại">⚡ Giống S1</button>` : ''}
+                            </div>
+                        </div>
+                    `;
+
+                    const tr = document.createElement('tr');
+                    tr.className = isFlagged
+                        ? (hasContraindicated ? 'bg-rose-50/60 border-l-4 border-l-rose-600' : 'bg-amber-50/50 border-l-4 border-l-amber-500')
+                        : (isDeloadWeek ? 'bg-slate-50/80 border-l-4 border-l-slate-500' : (techTag.includes('Superset') ? 'bg-slate-50/60 border-l-4 border-l-slate-400' : (doneCount === numSets && numSets > 0 ? 'bg-emerald-50/40' : 'bg-white')));
+                    tr.innerHTML = `
+                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-rose-600' : 'text-amber-700') : 'text-slate-500'}">
+                            <div class="flex flex-col items-center gap-0.5">
+                                <span>#${idx + 1}</span>
+                                ${canEditWorkout ? `
+                                <div class="flex items-center gap-0.5 no-print">
+                                    <button type="button" onclick="moveWorkoutExercise(${idx}, -1)" class="text-[10px] px-1 py-0.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-600" title="Chuyển lên">▲</button>
+                                    <button type="button" onclick="moveWorkoutExercise(${idx}, 1)" class="text-[10px] px-1 py-0.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-600" title="Chuyển xuống">▼</button>
+                                </div>` : ''}
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-2 align-top">
+                            <div class="font-bold ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-900') : 'text-slate-800'} flex flex-wrap items-center gap-1.5">
+                                ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase">⛔ Chống chỉ định</span>' : '<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                <span>${ex.name}</span>
+                                ${gymActionButtonsHtml}
+                            </div>
+                            ${warningHtml}
+                            ${setChecklistHtml}
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-orange-700 font-medium">${ex.muscle}</td>
+                        <td class="py-2.5 px-2 align-top text-center">
+                            ${isDeloadWeek
+                                ? `<div class="flex flex-col items-center">
+                                    <span class="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-400 rounded font-extrabold text-xs">${numSets}</span>
+                                    <span class="text-[10px] text-slate-400 line-through">Gốc: ${rawSets}</span>
+                                   </div>`
+                                : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.sets}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-orange-600">`
+                            }
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-center">
+                            <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${ex.reps}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-center">
+                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? 'border-red-500 text-red-700 font-bold' : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
+                            ${isDeloadWeek ? `<div class="text-[10px] text-emerald-700 font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
+                            <div>${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}</div>
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-center whitespace-nowrap">
+                            <div class="flex flex-col items-center gap-1">
+                                <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo: 3-1-1-0" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-20 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none" title="Nhịp độ Tempo: Hạ - Dừng - Đẩy - Dừng (VD: 3-1-1-0)">
+                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR: 1-2" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-16 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-indigo-700 outline-none" title="Số lần dự trữ Reps In Reserve (VD: 1-2 RIR)">
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-center">
+                            <div class="flex flex-col items-center gap-1">
+                                <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-2 align-top text-right no-print">
+                            ${canEditWorkout ? `<button type="button" onclick="removeWorkoutItem(${idx})" class="text-red-500 hover:text-red-700 font-bold px-2 py-1">✕</button>` : '<span class="text-slate-300">🔒</span>'}
+                        </td>
+                    `;
+                    const prevLinked = idx > 0 && !!(plan.items[idx - 1]?.linkedWithNext || (plan.items[idx - 1]?.techniqueTag || '').includes('Superset'));
+                    const currLinked = idx < plan.items.length - 1 && !!(origEx.linkedWithNext || techTag.includes('Superset'));
+                    const bracketClass = (currLinked && !prevLinked)
+                        ? 'superset-bracket-start'
+                        : (currLinked && prevLinked ? 'superset-bracket-middle' : (!currLinked && prevLinked ? 'superset-bracket-end' : ''));
+                    if (bracketClass) tr.classList.add(bracketClass);
+                    tbody.appendChild(tr);
+
+                    const cardDiv = document.createElement('div');
+                    cardDiv.className = isFlagged
+                        ? (hasContraindicated ? 'p-3.5 rounded-2xl bg-rose-50/70 border-2 border-rose-600 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-amber-50/60 border border-amber-500 space-y-2.5 shadow-sm')
+                        : (doneCount === numSets && numSets > 0 ? 'p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-300 space-y-2.5 shadow-sm' : (isDeloadWeek ? 'p-3.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm'));
+                    cardDiv.innerHTML = `
+                        <div class="flex justify-between items-start gap-2">
+                            <div>
+                                <div class="flex items-center gap-1 flex-wrap">
+                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">#${idx + 1}</span>
+                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-bold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                    ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
+                                    <span class="text-xs font-bold text-orange-700">${ex.muscle}</span>
+                                </div>
+                                <h4 class="text-xs font-extrabold ${isFlagged ? 'text-red-700' : 'text-slate-800'} mt-1">${ex.name}</h4>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                ${canEditWorkout ? `
+                                <button type="button" onclick="moveWorkoutExercise(${idx}, -1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▲</button>
+                                <button type="button" onclick="moveWorkoutExercise(${idx}, 1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▼</button>
+                                <button type="button" onclick="removeWorkoutItem(${idx})" class="text-red-500 hover:text-red-700 font-bold text-xs p-1">✕</button>` : ''}
+                            </div>
+                        </div>
+                        ${warningHtml}
+                        <div class="grid grid-cols-4 gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">Sets × Reps</span>
+                                <strong class="${isDeloadWeek ? 'text-emerald-700' : 'text-orange-600'}">${numSets} × ${ex.reps}</strong>
+                                ${isDeloadWeek ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets} sets</span>` : ''}
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">Mức tạ / Note</span>
+                                <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[11px] font-semibold text-slate-700 outline-none">
+                                ${isDeloadWeek ? `<span class="text-[9px] text-emerald-700 font-extrabold block mt-0.5">🌿 Deload RPE 6 (-15% tạ)</span>` : ''}
+                                ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">⏱️ Tempo &amp; RIR</span>
+                                <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none mb-1" title="Nhịp độ Tempo">
+                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-indigo-700 outline-none" title="Số lần dự trữ RIR">
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
+                            ${gymActionButtonsHtml}
+                        </div>
+                        ${setChecklistHtml}
+                    `;
+                    if (bracketClass) cardDiv.classList.add(bracketClass);
+                    if (currLinked) {
+                        const connector = document.createElement('div');
+                        connector.className = 'pl-3 py-1 flex items-center gap-2 text-[11px] font-extrabold text-orange-600';
+                        connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET / GIANT-SET VỚI BÀI #${idx + 2} • Không nghỉ chuyển bài (Nghỉ chung ${parseInt(ex.rest) || 90}s sau chuỗi)</span>`;
+                        cardDiv.appendChild(connector);
+                    }
+                    cardsContainer.appendChild(cardDiv);
+                });
+            }
+            if (typeof renderMuscleRecoveryHeatmap === 'function') renderMuscleRecoveryHeatmap();
+
+            document.getElementById('dayTotalSets').innerText = totalSets;
+            const compBadge = document.getElementById('dayCompletedSetsBadge');
+            if (compBadge) compBadge.innerText = `${completedSets}/${totalSets} hiệp${isDeloadWeek ? ' (Deload)' : ''}`;
+            updateDayTotalVolumeBadgeOnly();
+            if (typeof renderWorkoutSessionHistoryUI === 'function') {
+                renderWorkoutSessionHistoryUI();
+            }
+            if (typeof renderWeeklyVolumeDashboard === 'function') {
+                renderWeeklyVolumeDashboard();
+            }
+            if (typeof renderMemberTodayActionCard === 'function') {
+                renderMemberTodayActionCard();
+            }
+            if (document.documentElement.classList.contains('dark')) {
+                applyDarkModeUI(true);
+            }
+        }
+
+        // =========================================================================
+        // 12B. ENGINE TỔNG HỢP KHỐI LƯỢNG TẬP TUẦN (VOLUME RADAR & OVERREACHING >22 SETS)
+        // =========================================================================
+
+        function classifyExerciseToMuscleGroups(ex) {
+            const id = String(ex.id || '').toLowerCase();
+            const name = String(ex.name || '').toLowerCase();
+            const muscle = String(ex.muscle || '').toLowerCase();
+            const combined = `${id} ${name} ${muscle}`;
+
+            if (combined.includes('cardio') || combined.includes('zone 2')) return [];
+
+            const matched = new Set();
+
+            if (combined.includes('ngực') || combined.includes('chest') || combined.includes('bench') || combined.includes('pec') || combined.includes('push_up') || combined.includes('pushup') || combined.includes('dips') || combined.includes('fly')) {
+                matched.add('chest');
+            }
+            if (combined.includes('lưng') || combined.includes('xô') || combined.includes('back') || combined.includes('lat') || combined.includes('row') || combined.includes('pull_up') || combined.includes('pulldown') || combined.includes('pullover') || combined.includes('deadlift') || combined.includes('block_pull') || combined.includes('chin-up')) {
+                matched.add('back');
+            }
+            if (combined.includes('đùi trước') || combined.includes('quad') || combined.includes('squat') || combined.includes('leg_press') || combined.includes('leg press') || combined.includes('lunge') || combined.includes('step-up') || (combined.includes('extension') && !combined.includes('back_extension') && !combined.includes('tricep') && !combined.includes('lat extension'))) {
+                matched.add('quads');
+            }
+            if (combined.includes('mông') || combined.includes('đùi sau') || combined.includes('glute') || combined.includes('hamstring') || combined.includes('rdl') || combined.includes('romanian') || combined.includes('hip_thrust') || combined.includes('hip thrust') || combined.includes('good_morning') || combined.includes('goodmorning') || combined.includes('leg curl') || combined.includes('leg_curl') || combined.includes('kickback') || combined.includes('abduction') || combined.includes('sumo') || combined.includes('swing') || combined.includes('bridge') || combined.includes('frog')) {
+                matched.add('hams_glutes');
+            }
+            if (combined.includes('vai') || combined.includes('shoulder') || combined.includes('delt') || combined.includes('ohp') || combined.includes('overhead_press') || combined.includes('arnold') || combined.includes('lateral_raise') || combined.includes('lateral raise') || combined.includes('face_pull') || combined.includes('face pull') || combined.includes('upright row') || combined.includes('landmine')) {
+                matched.add('shoulders');
+            }
+            if (combined.includes('tay trước') || combined.includes('bicep') || combined.includes('preacher') || (combined.includes('curl') && !combined.includes('leg'))) {
+                matched.add('biceps');
+            }
+            if (combined.includes('tay sau') || combined.includes('tricep') || combined.includes('pushdown') || combined.includes('skull_crusher') || combined.includes('skull crusher')) {
+                matched.add('triceps');
+            }
+            if (combined.includes('bụng') || combined.includes('core') || combined.includes('abs') || combined.includes('plank') || combined.includes('bắp chân') || combined.includes('calf') || combined.includes('calves') || combined.includes('farmer') || combined.includes('leg_raise') || combined.includes('leg raise') || combined.includes('pallof') || combined.includes('dead bug')) {
+                matched.add('core_calves');
+            }
+
+            if (matched.size === 0) {
+                if (combined.includes('chân')) { matched.add('quads'); matched.add('hams_glutes'); }
+                else if (combined.includes('tay')) { matched.add('biceps'); matched.add('triceps'); }
+            }
+
+            return Array.from(matched);
+        }
+
+        function getVolumeStatusMeta(sets) {
+            if (sets === 0) {
+                return {
+                    statusText: 'Chưa tập',
+                    badgeClass: 'bg-slate-100 text-slate-500 border-slate-200',
+                    barColor: 'bg-slate-300',
+                    textColor: 'text-slate-500'
+                };
+            }
+            if (sets < 10) {
+                return {
+                    statusText: 'Duy trì / Ít',
+                    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+                    barColor: 'bg-sky-500',
+                    textColor: 'text-sky-600'
+                };
+            }
+            if (sets <= 16) {
+                return {
+                    statusText: 'Tối ưu',
+                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300',
+                    barColor: 'bg-emerald-500',
+                    textColor: 'text-emerald-600'
+                };
+            }
+            if (sets <= 22) {
+                return {
+                    statusText: 'Cận MRV ⓘ',
+                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-300 cursor-pointer hover:bg-amber-100',
+                    barColor: 'bg-amber-500',
+                    textColor: 'text-amber-600'
+                };
+            }
+            return {
+                statusText: '🚨 Quá tải MRV ⓘ',
+                badgeClass: 'bg-red-100 text-red-700 border-red-400 font-extrabold cursor-pointer hover:bg-red-200',
+                barColor: 'bg-red-600',
+                textColor: 'text-red-600 font-extrabold'
+            };
+        }
+
+        function calculateWeeklyMuscleVolume() {
+            const totals = {};
+            MUSCLE_VOLUME_GROUPS.forEach(g => { totals[g.key] = 0; });
+            let totalAllSets = 0;
+
+            const activeDays = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            activeDays.forEach(d => {
+                const dayPlan = weeklyWorkoutPlan[d.key];
+                if (dayPlan && Array.isArray(dayPlan.items)) {
+                    dayPlan.items.forEach(ex => {
+                        const rawS = Math.max(0, parseInt(ex.sets) || 0);
+                        const s = getDeloadEffectiveSets(rawS);
+                        totalAllSets += s;
+                        const groups = classifyExerciseToMuscleGroups(ex);
+                        groups.forEach(gKey => {
+                            if (totals[gKey] !== undefined) {
+                                totals[gKey] += s;
+                            }
+                        });
+                    });
+                }
+            });
+
+            return { totals, totalAllSets };
+        }
+
+        function renderWeeklyVolumeDashboard() {
+            const headlineEl = document.getElementById('weeklyVolumeHeadlineBar');
+            const gridEl = document.getElementById('weeklyVolumeMuscleCardsGrid');
+            const alertBox = document.getElementById('weeklyOverreachingAlertBox');
+            const alertDetails = document.getElementById('weeklyOverreachingDetails');
+            const totalBadge = document.getElementById('weeklyTotalAllSetsBadge');
+
+            if (!headlineEl || !gridEl) return;
+
+            const { totals, totalAllSets } = calculateWeeklyMuscleVolume();
+            if (totalBadge) totalBadge.innerText = `Tổng tuần: ${totalAllSets} Sets`;
+
+            const activeHeadlineParts = [];
+            const overreachedGroups = [];
+
+            MUSCLE_VOLUME_GROUPS.forEach(g => {
+                const sets = totals[g.key] || 0;
+                const meta = getVolumeStatusMeta(sets);
+                if (sets > 0) {
+                    activeHeadlineParts.push(
+                        `<span onclick="openTermTooltip(event, 'MRV')" class="inline-flex items-center gap-1 cursor-pointer hover:underline" title="Chạm để xem giải thích MRV"><strong class="text-slate-900 dark:text-white">${g.label}</strong> (<span class="${meta.textColor} font-bold">${sets} Sets - ${meta.statusText}</span>)</span>`
+                    );
+                }
+                if (sets > 22) {
+                    overreachedGroups.push({ ...g, sets });
+                }
+            });
+
+            if (activeHeadlineParts.length === 0) {
+                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> Chưa có bài tập nào được xếp lịch (0 Sets).`;
+            } else {
+                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> ` + activeHeadlineParts.join(' <span class="text-orange-400 mx-1">•</span> ');
+            }
+
+            if (alertBox && alertDetails) {
+                if (overreachedGroups.length > 0) {
+                    alertBox.classList.remove('hidden');
+                    alertDetails.innerHTML = overreachedGroups.map(og =>
+                        `• Nhóm cơ <strong>${og.icon} ${og.label}</strong> đang ở mức <strong>${og.sets} Sets/tuần</strong> (Vượt ngưỡng phục hồi tối đa MRV 22 Sets/tuần). Tập quá nhiều hiệp sẽ gây quá tải hệ thần kinh trung ương (CNS), dị hóa cơ và tăng nguy cơ chấn thương khớp. Khuyến nghị giảm xuống <strong>14 - 20 Sets/tuần</strong>.`
+                    ).join('<br>');
+                } else {
+                    alertBox.classList.add('hidden');
+                    alertDetails.innerHTML = '';
+                }
+            }
+
+            gridEl.innerHTML = '';
+            MUSCLE_VOLUME_GROUPS.forEach(g => {
+                const sets = totals[g.key] || 0;
+                const meta = getVolumeStatusMeta(sets);
+                const pct = Math.min(100, Math.round((sets / 24) * 100));
+                const isOver = sets > 22;
+
+                const card = document.createElement('div');
+                card.className = `p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5 ${isOver ? 'bg-red-50/90 border-red-500 shadow-sm' : 'bg-slate-50 border-slate-200'}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[11px] font-extrabold ${isOver ? 'text-red-700' : 'text-slate-700'} truncate">${g.icon} ${g.label}</span>
+                        <span class="text-xs font-black ${meta.textColor}">${sets}<span class="text-[10px] font-normal">s</span></span>
+                    </div>
+                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                        <div class="${meta.barColor} h-full transition-all duration-300" style="width: ${pct}%"></div>
+                    </div>
+                    <div onclick="openTermTooltip(event, 'MRV')" class="text-[10px] font-bold px-1.5 py-0.5 rounded border text-center truncate ${meta.badgeClass}" title="Chạm để xem giải thích ngưỡng MRV">
+                        ${meta.statusText}
+                    </div>
+                `;
+                gridEl.appendChild(card);
+            });
+        }
+
+        function autoBalanceOverreachingVolume() {
+            let adjustedExercises = 0;
+            for (let pass = 0; pass < 6; pass++) {
+                const { totals } = calculateWeeklyMuscleVolume();
+                const overKeys = Object.keys(totals).filter(k => totals[k] > 20);
+                if (overKeys.length === 0) break;
+
+                const activeDays = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+                activeDays.forEach(d => {
+                    const dayPlan = weeklyWorkoutPlan[d.key];
+                    if (!dayPlan || !Array.isArray(dayPlan.items)) return;
+                    dayPlan.items.forEach(ex => {
+                        const groups = classifyExerciseToMuscleGroups(ex);
+                        const hitsOver = groups.some(gk => overKeys.includes(gk));
+                        const curSets = parseInt(ex.sets) || 0;
+                        if (hitsOver && curSets > 2) {
+                            ex.sets = curSets - 1;
+                            ensureExerciseSetLogs(ex);
+                            adjustedExercises++;
+                        }
+                    });
+                });
+            }
+
+            renderDaySelector();
+            renderCurrentDayWorkout();
+            renderWeeklyVolumeDashboard();
+            saveWorkingDraftToLocal();
+            showToastNotification(`Đã tự động giảm số hiệp ở ${adjustedExercises} lượt bài tập về ngưỡng phục hồi an toàn (≤ 20 Sets/tuần)!`, '✂️');
+        }
+
+        // =========================================================================
+        // 13. CHỨC NĂNG XUẤT ẢNH THẺ ĐỒ HỌA FITNESS (HTML2CANVAS) KHOE TIẾN ĐỘ ZALO/FB
+        // =========================================================================
+        let currentFitnessCardTheme = 'dark_fire';
+
+        function setFitnessCardTheme(themeKey) {
+            currentFitnessCardTheme = themeKey;
+            const card = document.getElementById('fitnessGraphicCardCanvasArea');
+            const metricsPanel = document.getElementById('fcMetricsPanel');
+            const workoutPanel = document.getElementById('fcWorkoutPanel');
+            const studentName = document.getElementById('fcStudentName');
+            const workoutTitle = document.getElementById('fcWorkoutTitle');
+            const tdeeVal = document.getElementById('fcTdeeVal');
+
+            ['dark_fire', 'cyber_neon', 'clean_light'].forEach(k => {
+                const btn = document.getElementById('btnTheme_' + k);
+                if (btn) {
+                    btn.className = (k === themeKey)
+                        ? 'px-2.5 py-1 rounded-lg font-bold bg-orange-600 text-white text-[11px] transition'
+                        : 'px-2.5 py-1 rounded-lg font-bold bg-slate-700 text-slate-300 hover:bg-slate-600 text-[11px] transition';
+                }
+            });
+
+            if (!card) return;
+            if (themeKey === 'dark_fire') {
+                card.style.background = 'linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #431407 100%)';
+                card.style.color = '#ffffff';
+                card.style.border = '2px solid rgba(249, 115, 22, 0.45)';
+                metricsPanel.style.background = 'rgba(255, 255, 255, 0.06)';
+                workoutPanel.style.background = 'rgba(255, 255, 255, 0.06)';
+                studentName.style.color = '#ffffff';
+                workoutTitle.style.color = '#ffffff';
+                tdeeVal.style.color = '#f8fafc';
+            } else if (themeKey === 'cyber_neon') {
+                card.style.background = 'linear-gradient(145deg, #090d16 0%, #1e1b4b 55%, #3b0764 100%)';
+                card.style.color = '#ffffff';
+                card.style.border = '2px solid rgba(56, 189, 248, 0.5)';
+                metricsPanel.style.background = 'rgba(15, 23, 42, 0.65)';
+                workoutPanel.style.background = 'rgba(15, 23, 42, 0.65)';
+                studentName.style.color = '#38bdf8';
+                workoutTitle.style.color = '#f472b6';
+                tdeeVal.style.color = '#e0f2fe';
+            } else if (themeKey === 'clean_light') {
+                card.style.background = 'linear-gradient(145deg, #fff7ed 0%, #ffffff 55%, #ffedd5 100%)';
+                card.style.color = '#0f172a';
+                card.style.border = '2px solid #fb923c';
+                metricsPanel.style.background = 'rgba(234, 88, 12, 0.08)';
+                workoutPanel.style.background = 'rgba(15, 23, 42, 0.05)';
+                studentName.style.color = '#9a3412';
+                workoutTitle.style.color = '#0f172a';
+                tdeeVal.style.color = '#1e293b';
+            }
+            populateFitnessCardData();
+        }
+
+        function populateFitnessCardData() {
+            const rawName = document.getElementById('clientName')?.value.trim() || currentUser?.displayName || currentUser?.username || 'Học Viên Pro';
+            document.getElementById('fcStudentName').innerText = rawName.toUpperCase();
+            const streakInfo = (typeof calculateStudentStreak === 'function') ? calculateStudentStreak() : { count: 0, title: 'Bắt đầu' };
+            const fcStreakBadge = document.getElementById('fcStreakBadge');
+            if (fcStreakBadge) {
+                fcStreakBadge.innerText = `🔥 Chuỗi ${streakInfo.count} Ngày`;
+            }
+            document.getElementById('fcDateBadge').innerText = new Date().toLocaleDateString('vi-VN');
+
+            const targetCal = document.getElementById('targetCalResult')?.innerText || '2,000';
+            const tdeeVal = document.getElementById('tdeeResult')?.innerText || '2,300';
+            const curW = document.getElementById('weight')?.value || '70';
+            const tarW = document.getElementById('targetWeight')?.value || '68';
+            const bfVal = document.getElementById('bodyFat')?.value;
+            const lbmVal = document.getElementById('lbmValueText')?.innerText;
+
+            document.getElementById('fcTargetCal').innerText = targetCal;
+            document.getElementById('fcTdeeVal').innerText = tdeeVal + ' kcal';
+            document.getElementById('fcWeightBadge').innerText = (bfVal && parseFloat(bfVal) > 0)
+                ? `⚖️ ${curW}kg (${bfVal}% BF • ${lbmVal}kg LBM)`
+                : `⚖️ ${curW}kg ➔ 🎯 ${tarW}kg`;
+
+            document.getElementById('fcProGrams').innerText = (document.getElementById('proGrams')?.innerText || '0') + 'g';
+            document.getElementById('fcProPct').innerText = document.getElementById('proPercent')?.innerText || '0%';
+            document.getElementById('fcCarbGrams').innerText = (document.getElementById('carbGrams')?.innerText || '0') + 'g';
+            document.getElementById('fcCarbPct').innerText = document.getElementById('carbPercent')?.innerText || '0%';
+            document.getElementById('fcFatGrams').innerText = (document.getElementById('fatGrams')?.innerText || '0') + 'g';
+            document.getElementById('fcFatPct').innerText = document.getElementById('fatPercent')?.innerText || '0%';
+            document.getElementById('fcWaterVal').innerText = (document.getElementById('waterIntake')?.innerText || '2.5') + 'L';
+            document.getElementById('fcFiberVal').innerText = '~' + (document.getElementById('fiberGrams')?.innerText || '8') + 'g xơ';
+
+            const dayObj = DAYS_OF_WEEK.find(d => d.key === currentSelectedDay) || { label: 'Hôm nay' };
+            const plan = weeklyWorkoutPlan[currentSelectedDay] || { title: 'Nghỉ ngơi phục hồi', items: [] };
+
+            document.getElementById('fcDayLabel').innerText = dayObj.label.toUpperCase();
+            document.getElementById('fcWorkoutTitle').innerText = plan.title || 'Buổi tập trong ngày';
+
+            let totalSets = 0;
+            let doneSets = 0;
+            const exListEl = document.getElementById('fcExerciseList');
+            exListEl.innerHTML = '';
+
+            const isLight = (currentFitnessCardTheme === 'clean_light');
+
+            if (!plan.items || plan.items.length === 0) {
+                exListEl.innerHTML = `<div class="py-3 text-center italic" style="color: ${isLight ? '#475569' : '#94a3b8'};">🌿 Ngày nghỉ ngơi & Phục hồi cơ bắp (Active Recovery)</div>`;
+                document.getElementById('fcSetsProgressBadge').innerText = 'Rest Day';
+            } else {
+                plan.items.forEach((ex, idx) => {
+                    const sCount = parseInt(ex.sets) || 0;
+                    totalSets += sCount;
+                    const logs = ensureExerciseSetLogs(ex);
+                    const dCount = logs.filter(s => s.done).length;
+                    doneSets += dCount;
+
+                    const loggedWeights = logs.map(s => s.weight).filter(Boolean);
+                    const weightTag = loggedWeights.length > 0
+                        ? `${loggedWeights[loggedWeights.length - 1]}kg`
+                        : (ex.note || 'RPE 8');
+
+                    const isExCompleted = (dCount === sCount && sCount > 0);
+                    const rowBg = isExCompleted
+                        ? 'rgba(16, 185, 129, 0.2)'
+                        : (isLight ? 'rgba(255, 255, 255, 0.75)' : 'rgba(15, 23, 42, 0.55)');
+                    const rowBorder = isExCompleted
+                        ? 'rgba(52, 211, 153, 0.5)'
+                        : (isLight ? 'rgba(203, 213, 225, 0.8)' : 'rgba(255, 255, 255, 0.08)');
+                    const textColor = isLight ? '#0f172a' : '#f8fafc';
+
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl';
+                    itemDiv.style.background = rowBg;
+                    itemDiv.style.border = `1px solid ${rowBorder}`;
+                    itemDiv.innerHTML = `
+                        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                            <span class="text-[10px] font-black px-1.5 py-0.5 rounded" style="background: ${isExCompleted ? '#10b981' : '#ea580c'}; color: #ffffff;">${isExCompleted ? '✓' : (idx + 1)}</span>
+                            <div class="truncate">
+                                <div class="font-bold truncate" style="color: ${textColor};">${ex.name.split('(')[0].trim()}</div>
+                                <div class="text-[9px] truncate" style="color: ${isLight ? '#64748b' : '#94a3b8'};">${ex.muscle} • ${weightTag}</div>
+                            </div>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <span class="font-extrabold text-[11px] px-2 py-0.5 rounded-lg" style="background: rgba(234, 88, 12, 0.2); color: #fb923c;">${ex.sets}×${ex.reps}</span>
+                        </div>
+                    `;
+                    exListEl.appendChild(itemDiv);
+                });
+
+                const badgeText = doneSets > 0 ? `✅ ${doneSets}/${totalSets} Hiệp (${totalSets} Sets)` : `🔥 Tổng ${totalSets} Hiệp (Sets)`;
+                document.getElementById('fcSetsProgressBadge').innerText = badgeText;
+            }
+
+            const rpeText = document.getElementById('rpeGuidelineText')?.innerText || 'RPE 8-9';
+            document.getElementById('fcRpeSafetyTag').innerText = rpeText;
+        }
+
+        function openFitnessCardModal() {
+            populateFitnessCardData();
+            document.getElementById('fitnessShareCardModal')?.classList.remove('hidden');
+        }
+
+        function closeFitnessCardModal() {
+            document.getElementById('fitnessShareCardModal')?.classList.add('hidden');
+        }
+
+        async function generateFitnessCardCanvas() {
+            const cardEl = document.getElementById('fitnessGraphicCardCanvasArea');
+            if (!cardEl) return null;
+            if (typeof html2canvas === 'undefined') {
+                showToastNotification('Đang ngoại tuyến, biểu đồ/xuất ảnh tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                return null;
+            }
+            return await html2canvas(cardEl, {
+                scale: 3,
+                useCORS: true,
+                backgroundColor: null,
+                logging: false
+            });
+        }
+
+        async function downloadFitnessCardImage() {
+            const btn = document.getElementById('btnDownloadFitnessCard');
+            const origText = btn ? btn.innerHTML : '';
+            try {
+                if (btn) btn.innerHTML = '<span>⏳ Đang kết xuất ảnh HD...</span>';
+                const canvas = await generateFitnessCardCanvas();
+                if (!canvas) return;
+
+                const studentName = (document.getElementById('clientName')?.value.trim() || 'HocVien').replace(/\s+/g, '_');
+                const dateStr = new Date().toISOString().slice(0, 10);
+                const link = document.createElement('a');
+                link.download = `The_Fitness_${studentName}_${dateStr}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToastNotification('Đã lưu ảnh thẻ Fitness nét cao (.PNG) về máy!', '📸');
+            } catch (err) {
+                showToastNotification('Lỗi khi tạo ảnh: ' + err.message, '❌');
+            } finally {
+                if (btn) btn.innerHTML = origText;
+            }
+        }
+
+        async function shareFitnessCardNative() {
+            const btn = document.getElementById('btnShareFitnessCardNative');
+            const origText = btn ? btn.innerHTML : '';
+            try {
+                if (btn) btn.innerHTML = '<span>⏳ Đang chuẩn bị ảnh...</span>';
+                const canvas = await generateFitnessCardCanvas();
+                if (!canvas) return;
+
+                canvas.toBlob(async (blob) => {
+                    if (!blob) return;
+                    const fileName = `Macro_Workout_Checkin_${Date.now()}.png`;
+                    const file = new File([blob], fileName, { type: 'image/png' });
+
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                        try {
+                            await navigator.share({
+                                title: 'Tiến độ Tập luyện & Dinh dưỡng Macro Pro',
+                                text: '🔥 Check-in hoàn thành mục tiêu Macro & Lịch tập hôm nay!',
+                                files: [file]
+                            });
+                            showToastNotification('Đã mở bảng chia sẻ Zalo / Facebook!', '📲');
+                            return;
+                        } catch (shareErr) {
+                            if (shareErr.name === 'AbortError') return;
+                        }
+                    }
+
+                    if (navigator.clipboard && window.ClipboardItem) {
+                        try {
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            showToastNotification('Đã COPY trực tiếp hình ảnh vào bộ nhớ tạm! Hãy nhấn Ctrl+V (Dán) vào Zalo/Facebook!', '📋');
+                            return;
+                        } catch (clipErr) {}
+                    }
+
+                    const link = document.createElement('a');
+                    link.download = fileName;
+                    link.href = URL.createObjectURL(blob);
+                    link.click();
+                    showToastNotification('Đã tải ảnh về máy để bạn đăng Zalo / Facebook!', '📥');
+                }, 'image/png');
+            } catch (err) {
+                showToastNotification('Không thể chia sẻ ảnh: ' + err.message, '❌');
+            } finally {
+                if (btn) btn.innerHTML = origText;
+            }
+        }
+
+        // =========================================================================
+        // CHẾ ĐỘ "ĐANG TẬP TẠI GYM" (FOCUS MODE TRÊN ĐIỆN THOẠI & AUTO-1RM)
+        // =========================================================================
+        let currentFocusExIndex = 0;
+        let wakeLockSentinel = null;
+        let focusSessionStartTime = 0;
+        let focusSessionElapsedInterval = null;
+
+        async function requestGymWakeLock() {
+            const badge = document.getElementById('focusWakeLockBadge');
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    if (badge) {
+                        badge.innerText = '🔆 Giữ sáng ON';
+                        badge.className = 'text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700/80 px-1.5 py-0.5 rounded-md font-bold';
+                    }
+                    wakeLockSentinel.addEventListener('release', () => {
+                        if (badge) {
+                            badge.innerText = '🔆 Tự động sáng';
+                        }
+                    });
+                } catch (e) {}
+            }
+        }
+
+        async function releaseGymWakeLock() {
+            if (wakeLockSentinel) {
+                try {
+                    await wakeLockSentinel.release();
+                } catch (e) {}
+                wakeLockSentinel = null;
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            const overlay = document.getElementById('gymFocusModeOverlay');
+            if (document.visibilityState === 'visible' && overlay && !overlay.classList.contains('hidden')) {
+                requestGymWakeLock();
+            }
+        });
+
+        function calculateEpley1RM(weightKg, repsCount) {
+            const w = parseFloat(weightKg) || 0;
+            const r = parseInt(repsCount) || 0;
+            if (w <= 0 || r <= 0) return 0;
+            if (r === 1) return Math.round(w);
+            return Math.round(w * (1 + r / 30));
+        }
+
+        function resolveBig3RmTargetForExercise(ex) {
+            if (!ex) return null;
+            const idStr = String(ex.id || '').toLowerCase();
+            const nameStr = String(ex.name || '').toLowerCase();
+            if (idStr === 'bench_press' || nameStr.includes('barbell bench press') || nameStr.includes('đẩy ngực ngang đòn')) {
+                return { inputId: 'rmBench', label: 'Bench Press', current1RM: parseFloat(document.getElementById('rmBench')?.value) || 100 };
+            }
+            if (idStr === 'barbell_squat' || nameStr.includes('barbell back squat') || nameStr.includes('gánh tạ đòn')) {
+                return { inputId: 'rmSquat', label: 'Back Squat', current1RM: parseFloat(document.getElementById('rmSquat')?.value) || 120 };
+            }
+            if (idStr === 'deadlift' || nameStr.includes('conventional / sumo deadlift') || nameStr.includes('kéo lưng đòn')) {
+                return { inputId: 'rmDeadlift', label: 'Deadlift', current1RM: parseFloat(document.getElementById('rmDeadlift')?.value) || 150 };
+            }
+            return null;
+        }
+
+        function applyNewEstimated1RM(inputId, new1RMVal, liftLabel) {
+            const inputEl = document.getElementById(inputId);
+            if (!inputEl) return;
+            const rounded = Math.round(parseFloat(new1RMVal) || 0);
+            if (rounded <= 0) return;
+            inputEl.value = rounded;
+
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (ex) {
+                const key = ex.id || ex.name;
+                const prev = exercisePrRecords[key] || { bestWeight: 0, best1RM: 0 };
+                exercisePrRecords[key] = {
+                    ...prev,
+                    name: ex.name,
+                    best1RM: Math.max(rounded, prev.best1RM || 0),
+                    updatedAt: new Date().toLocaleDateString('vi-VN')
+                };
+            }
+
+            renderGymFocusModeUI();
+            saveWorkingDraftToLocal();
+            showToastNotification(`🏆 Đã cập nhật kỷ lục 1RM mới cho ${liftLabel}: ${rounded} kg!`, '🏆');
+            if (typeof triggerMicroCelebration === 'function') {
+                triggerMicroCelebration(`🏆 Kỷ lục 1RM Mới: ${liftLabel} ${rounded}kg!`, `Quá đỉnh {name} ơi! Bạn vừa chính thức phá kỷ lục sức mạnh cá nhân!`);
+            }
+        }
+
+        function openGymFocusMode(startExIdx = 0) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+                const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+                const activeDay = activeDaysList.find(d => weeklyWorkoutPlan[d.key]?.items?.length > 0);
+                if (activeDay) {
+                    selectWorkoutDay(activeDay.key);
+                } else {
+                    showToastNotification('Chưa có bài tập nào trong lịch để bắt đầu buổi tập!', '⚠️');
+                    return;
+                }
+            }
+            const activePlan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!activePlan || !activePlan.items || activePlan.items.length === 0) return;
+
+            currentFocusExIndex = Math.max(0, Math.min(startExIdx, activePlan.items.length - 1));
+            document.getElementById('gymRestTimerWidget')?.classList.add('hidden');
+            // Tự động chuyển sang Obsidian Dark Mode (#090d16) khi vào phòng tập để chống lóa đèn trần
+            if (!document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.add('dark');
+                if (typeof applyDarkModeUI === 'function') applyDarkModeUI(true);
+            }
+            const overlay = document.getElementById('gymFocusModeOverlay');
+            if (overlay) overlay.classList.remove('hidden');
+
+            requestGymWakeLock();
+
+            if (!focusSessionStartTime) focusSessionStartTime = Date.now();
+            if (focusSessionElapsedInterval) {
+                clearInterval(focusSessionElapsedInterval);
+                focusSessionElapsedInterval = null;
+            }
+            focusSessionElapsedInterval = setInterval(() => {
+                if (document.visibilityState === 'hidden') return;
+                const elapsedSec = Math.floor((Date.now() - focusSessionStartTime) / 1000);
+                const el = document.getElementById('focusSessionElapsedText');
+                if (el) el.innerText = formatTimerMMSS(elapsedSec);
+            }, 1000);
+
+            renderGymFocusModeUI();
+        }
+
+        function closeGymFocusMode() {
+            releaseGymWakeLock();
+            clearInterval(focusSessionElapsedInterval);
+            focusSessionElapsedInterval = null;
+            const overlay = document.getElementById('gymFocusModeOverlay');
+            if (overlay) overlay.classList.add('hidden');
+            renderCurrentDayWorkout();
+        }
+
+        function selectFocusExercise(idx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items || idx < 0 || idx >= plan.items.length) return;
+            currentFocusExIndex = idx;
+            renderGymFocusModeUI();
+        }
+
+        function navigateFocusExercise(delta) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items || plan.items.length === 0) return;
+            const nextIdx = currentFocusExIndex + delta;
+            if (nextIdx < 0) {
+                showToastNotification('Đang ở bài tập đầu tiên!', 'ℹ️');
+                return;
+            }
+            if (nextIdx >= plan.items.length) {
+                completeAndSaveFromFocusMode();
+                return;
+            }
+            currentFocusExIndex = nextIdx;
+            renderGymFocusModeUI();
+        }
+
+        function renderGymFocusModeUI() {
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || activeDaysList[0] || { key: currentSelectedDay, label: currentSelectedDay };
+            const plan = weeklyWorkoutPlan[currentSelectedDay] || { title: '', items: [] };
+            if (!plan.items || plan.items.length === 0) return;
+
+            if (currentFocusExIndex >= plan.items.length) currentFocusExIndex = plan.items.length - 1;
+            const ex = plan.items[currentFocusExIndex];
+            const rawSets = parseInt(ex.sets) || 0;
+            const effectiveSets = getDeloadEffectiveSets(rawSets);
+            const allLogs = ensureExerciseSetLogs(ex);
+            const logs = allLogs.slice(0, effectiveSets);
+
+            let totalSetsAll = 0;
+            let doneSetsAll = 0;
+            let totalDayVolumeKg = 0;
+            plan.items.forEach(item => {
+                const effItemSets = getDeloadEffectiveSets(item.sets);
+                const l = ensureExerciseSetLogs(item).slice(0, effItemSets);
+                totalSetsAll += l.length;
+                doneSetsAll += l.filter(s => s.done).length;
+                l.forEach(s => {
+                    const w = parseFloat(s.weight) || 0;
+                    const r = parseFloat(s.reps) || 0;
+                    if (w > 0 && r > 0) totalDayVolumeKg += w * r;
+                });
+            });
+
+            const pctDone = totalSetsAll > 0 ? Math.round((doneSetsAll / totalSetsAll) * 100) : 0;
+
+            const dayTitleEl = document.getElementById('focusDayTitleText') || document.getElementById('focusModeDayBadge');
+            const totalVolEl = document.getElementById('focusTotalVolumeText');
+            const counterEl = document.getElementById('focusExerciseCounterLabel') || document.getElementById('focusModeExCounterBadge');
+            const progTextEl = document.getElementById('focusOverallSetsProgressLabel') || document.getElementById('focusModeSessionProgressText');
+            const progBarEl = document.getElementById('focusOverallProgressBar');
+            const pillsEl = document.getElementById('focusExercisePillsBar') || document.getElementById('focusModeExercisePills');
+            const badgesRowEl = document.getElementById('focusExerciseBadgesRow');
+            const nameEl = document.getElementById('focusExerciseNameHeading') || document.getElementById('focusModeExName');
+            const muscleEl = document.getElementById('focusExerciseMuscleTarget') || document.getElementById('focusModeMuscleBadge');
+            const svgBoxEl = document.getElementById('focusExerciseSvgBox');
+            const overloadEl = document.getElementById('focusExerciseOverloadBox') || document.getElementById('focusModeOverloadBanner');
+            const new1RmBannerEl = document.getElementById('focusNew1RmBannerBox');
+            const warnBoxEl = document.getElementById('focusExerciseWarningBox');
+            const setsContainer = document.getElementById('focusModeSetsList') || document.getElementById('focusModeSetsListContainer');
+            const prevBtn = document.getElementById('btnFocusPrevEx');
+            const nextBtn = document.getElementById('btnFocusNextEx');
+
+            if (dayTitleEl) dayTitleEl.innerText = `${dayObj ? dayObj.label : ''} • ${plan.title || 'Buổi tập'}${isDeloadWeek ? ' (🌿 Deload)' : ''}`;
+            if (totalVolEl) totalVolEl.innerText = `${Math.round(totalDayVolumeKg).toLocaleString('vi-VN')} kg`;
+            if (counterEl) counterEl.innerText = `Bài tập ${currentFocusExIndex + 1} / ${plan.items.length}`;
+            if (progTextEl) progTextEl.innerText = `Hoàn thành: ${doneSetsAll}/${totalSetsAll} hiệp (${pctDone}%)`;
+            if (progBarEl) progBarEl.style.width = `${pctDone}%`;
+
+            if (pillsEl) {
+                pillsEl.innerHTML = plan.items.map((item, idx) => {
+                    const itemLogs = ensureExerciseSetLogs(item).slice(0, getDeloadEffectiveSets(item.sets));
+                    const allDone = itemLogs.length > 0 && itemLogs.every(s => s.done);
+                    const isCurrent = idx === currentFocusExIndex;
+                    return `<button type="button" onclick="selectFocusExercise(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition border ${isCurrent ? 'bg-orange-600 text-white border-orange-400 shadow-md scale-105' : (allDone ? 'bg-emerald-900/60 text-emerald-300 border-emerald-700' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white')}">
+                        ${allDone ? '✓ ' : ''}Bài ${idx + 1}
+                    </button>`;
+                }).join('');
+            }
+
+            if (badgesRowEl) {
+                const techBadge = ex.techniqueTag
+                    ? `<span class="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-extrabold rounded-md">${ex.techniqueTag}</span>`
+                    : '';
+                const deloadBadge = isDeloadWeek
+                    ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
+                    : '';
+                badgesRowEl.innerHTML = `
+                    ${deloadBadge}
+                    <span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[10px] font-extrabold rounded-md">${effectiveSets} hiệp${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
+                    <span class="px-2 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${ex.rest || 60}s</span>
+                    ${ex.note ? `<span class="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
+                    ${ex.tempo ? `<span class="px-2 py-0.5 bg-cyan-900/40 text-cyan-300 border border-cyan-500/40 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
+                    ${ex.rir ? `<span class="px-2 py-0.5 bg-indigo-900/40 text-indigo-300 border border-indigo-500/40 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
+                    ${techBadge}
+                `;
+            }
+
+            if (nameEl) nameEl.innerText = ex.name;
+            if (muscleEl) muscleEl.innerText = `🎯 Nhóm cơ: ${ex.muscle || 'Nhóm cơ mục tiêu'}`;
+
+            if (svgBoxEl && typeof renderAnatomySVG === 'function') {
+                const libEx = EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name);
+                const anat = ex.anatomy || (libEx && libEx.anatomy);
+                svgBoxEl.innerHTML = anat
+                    ? renderAnatomySVG(anat.view, anat.primary, anat.secondary)
+                    : generateAnatomySVG(libEx || 'chest_mid');
+            }
+
+            const hint = getExerciseOverloadHint(ex);
+            if (overloadEl) {
+                if (isDeloadWeek) {
+                    overloadEl.classList.remove('hidden');
+                    overloadEl.innerHTML = `<div>🌿 <strong>Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-emerald-300 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-emerald-300 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS & khớp)` : ' (Giảm 40% số hiệp & 15% mức tạ để phục hồi CNS & khớp)'}</div>`;
+                } else if (hint.hasHistory) {
+                    overloadEl.classList.remove('hidden');
+                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-200">Buổi trước:</strong> <span class="text-white font-bold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-amber-400">Mục tiêu Tăng tải:</strong> <span class="text-emerald-400 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-emerald-400 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
+                } else if (hint.lastWeight > 0) {
+                    overloadEl.classList.remove('hidden');
+                    overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-200">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-amber-300 font-extrabold">~${hint.lastWeight}kg × ${ex.reps}</span></div>`;
+                } else {
+                    overloadEl.innerHTML = `<div class="text-slate-200 font-medium">💡 Hãy nhập số kg và số lần thực tế cho từng hiệp bên dưới.</div>`;
+                }
+            }
+
+            // Cảnh báo chấn thương nếu có (Phân tầng Vàng Hổ Phách lưu ý điều chỉnh vs Đỏ San Hô chống chỉ định)
+            if (warnBoxEl && typeof getExerciseWarnings === 'function') {
+                const warnings = getExerciseWarnings(ex.id || ex.name);
+                if (warnings.length > 0) {
+                    const hasContra = warnings.some(w => w.severity === 'contraindicated');
+                    warnBoxEl.className = hasContra
+                        ? 'bg-rose-950/80 border border-rose-500/80 text-rose-200 rounded-2xl p-3 text-xs font-semibold'
+                        : 'bg-amber-950/70 border border-amber-500/70 text-amber-200 rounded-2xl p-3 text-xs font-semibold';
+                    warnBoxEl.classList.remove('hidden');
+                    warnBoxEl.innerHTML = warnings.map(w => `<div>${w.message}</div>`).join('');
+                } else {
+                    warnBoxEl.classList.add('hidden');
+                }
+            }
+
+            if (!restTimerInterval) {
+                const focusDisp = document.getElementById('focusInlineTimerDisplay');
+                const focusStatus = document.getElementById('focusInlineTimerStatusText');
+                if (focusDisp) focusDisp.innerText = formatTimerMMSS(ex.rest || 60);
+                if (focusStatus) focusStatus.innerText = `Mặc định nghỉ ${ex.rest || 60}s sau mỗi hiệp`;
+            }
+
+            // Tính toán Epley e1RM cho từng hiệp & Kiểm tra kỷ lục 1RM mới
+            const big3Target = resolveBig3RmTargetForExercise(ex);
+            let maxEstimated1RM = 0;
+
+            if (setsContainer) {
+                setsContainer.innerHTML = logs.map((sLog, sIdx) => {
+                    const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, hint) : (hint.nextWeight || 52.5);
+                    const wVal = sLog.weight !== '' ? sLog.weight : '';
+                    const rVal = sLog.reps !== '' ? sLog.reps : (hint.lastReps || 10);
+                    const calcW = wVal !== '' ? wVal : (autoProgW || hint.lastWeight || 20);
+                    const isDone = !!sLog.done;
+                    const setE1RM = calculateEpley1RM(calcW, rVal);
+                    if (setE1RM > maxEstimated1RM) maxEstimated1RM = setE1RM;
+
+                    const isSetNewRecord = big3Target && setE1RM > big3Target.current1RM;
+
+                    return `
+                        <div id="focusSwipeSetCard_${sIdx}" data-set-idx="${sIdx}"
+                             ontouchstart="onFocusSetCardTouchStart(event, ${sIdx})"
+                             ontouchmove="onFocusSetCardTouchMove(event, ${sIdx})"
+                             ontouchend="onFocusSetCardTouchEnd(event, ${sIdx})"
+                             class="focus-swipe-set-card p-3 sm:p-4 rounded-2xl border-2 transition-all ${isDone ? 'bg-emerald-950/50 border-emerald-500/80 shadow-lg shadow-emerald-950/30' : 'bg-slate-900 border-slate-800'}">
+                            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5 border-b border-slate-800/80 pb-1">
+                                <span>👉 <em>Vuốt thẻ sang phải để đánh dấu Hoàn thành hiệp (Swipe-to-complete)</em></span>
+                                <span class="text-amber-400 font-bold">Gợi ý tuần này: ${autoProgW}kg</span>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="w-7 h-7 rounded-lg ${isDone ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'} font-black text-xs flex items-center justify-center">S${sIdx + 1}</span>
+                                    <span class="text-xs font-extrabold ${isDone ? 'text-emerald-300' : 'text-slate-300'}">HIỆP ${sIdx + 1} ${isDone ? '• ĐÃ XONG ✓' : ''}</span>
+                                    <span id="focusSetE1rmContainer_${sIdx}" class="inline-flex flex-wrap items-center gap-1.5">
+                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-500/20 text-amber-300 border-amber-400' : 'bg-slate-800 text-sky-300 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
+                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
+                                        🎙️
+                                    </button>
+                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
+                                        📹
+                                    </button>
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-orange-600 hover:bg-orange-500 text-white'}">
+                                        ${isDone ? '✅ Đã xong hiệp (Bấm để hủy)' : '⬜ Hoàn thành Hiệp ' + (sIdx + 1)}
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <!-- Chỉnh số KG tạ to rõ -->
+                                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0">-2.5</button>
+                                    <div class="text-center flex-1 min-w-0">
+                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-amber-400 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Mức tạ (KG)</div>
+                                    </div>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0">+2.5</button>
+                                </div>
+                                <!-- Chỉnh số REPS to rõ -->
+                                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-white font-black text-base transition flex-shrink-0">-1</button>
+                                    <div class="text-center flex-1 min-w-0">
+                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-sky-400 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Số lần (REPS)</div>
+                                    </div>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-white font-black text-base transition flex-shrink-0">+1</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Hiển thị Banner kỷ lục 1RM mới ở đầu bài tập nếu vượt #rmBench / #rmSquat / #rmDeadlift
+            if (new1RmBannerEl) {
+                if (big3Target && maxEstimated1RM > big3Target.current1RM) {
+                    new1RmBannerEl.classList.remove('hidden');
+                    new1RmBannerEl.innerHTML = `
+                        <div>
+                            <div class="font-extrabold text-amber-300 text-xs sm:text-sm">🔥 PHÁ KỶ LỤC 1RM MỚI (${big3Target.label.toUpperCase()})!</div>
+                            <div class="text-[11px] text-amber-100">e1RM thực tế (Epley): <strong class="text-white">${maxEstimated1RM} kg</strong> (Kỷ lục cũ: ${big3Target.current1RM} kg)</div>
+                        </div>
+                        <button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${maxEstimated1RM}, '${big3Target.label}')" class="px-3.5 py-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs rounded-xl shadow-md transition whitespace-nowrap">
+                            🏆 Cập nhật 1RM mới (${maxEstimated1RM} kg)
+                        </button>
+                    `;
+                } else {
+                    new1RmBannerEl.classList.add('hidden');
+                    new1RmBannerEl.innerHTML = '';
+                }
+            }
+
+            if (prevBtn) {
+                prevBtn.disabled = currentFocusExIndex <= 0;
+                prevBtn.classList.toggle('opacity-40', currentFocusExIndex <= 0);
+            }
+            if (nextBtn) {
+                nextBtn.innerText = currentFocusExIndex >= plan.items.length - 1 ? 'Bài cuối • Lưu buổi tập ▶' : 'Bài tiếp ▶';
+            }
+        }
+
+        function adjustFocusSetVal(setIdx, field, delta) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[currentFocusExIndex]) return;
+            const ex = plan.items[currentFocusExIndex];
+            const logs = ensureExerciseSetLogs(ex);
+            if (!logs[setIdx]) return;
+
+            const hint = getExerciseOverloadHint(ex);
+            const fallback = field === 'weight' ? (hint.lastWeight || 20) : (parseInt(hint.lastReps) || 10);
+            const cur = parseFloat(logs[setIdx][field]);
+            const baseVal = isNaN(cur) ? fallback : cur;
+            const nextVal = Math.max(0, +(baseVal + delta).toFixed(1));
+            logs[setIdx][field] = String(nextVal);
+
+            renderGymFocusModeUI();
+            updateDayTotalVolumeBadgeOnly();
+            saveWorkingDraftToLocal();
+        }
+
+        function onFocusSetDirectInput(setIdx, field, rawVal) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[currentFocusExIndex]) return;
+            const ex = plan.items[currentFocusExIndex];
+            const logs = ensureExerciseSetLogs(ex);
+            if (!logs[setIdx]) return;
+            logs[setIdx][field] = rawVal;
+
+            // Cập nhật tức thì chỉ số e1RM (Epley) của hiệp đang gõ mà không làm mất con trỏ bàn phím
+            const hint = getExerciseOverloadHint(ex);
+            const big3Target = resolveBig3RmTargetForExercise(ex);
+            const wVal = logs[setIdx].weight !== '' ? logs[setIdx].weight : (hint.lastWeight || 20);
+            const rVal = logs[setIdx].reps !== '' ? logs[setIdx].reps : (hint.lastReps || 10);
+            const setE1RM = calculateEpley1RM(wVal, rVal);
+            const isSetNewRecord = big3Target && setE1RM > big3Target.current1RM;
+
+            const e1rmEl = document.getElementById(`focusSetE1rmContainer_${setIdx}`);
+            if (e1rmEl) {
+                e1rmEl.innerHTML = `
+                    ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-500/20 text-amber-300 border-amber-400' : 'bg-slate-800 text-sky-300 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
+                    ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                `;
+            }
+
+            updateDayTotalVolumeBadgeOnly();
+            saveWorkingDraftToLocal();
+        }
+
+        function toggleFocusSetDone(setIdx) {
+            if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[currentFocusExIndex]) return;
+            const ex = plan.items[currentFocusExIndex];
+            const logs = ensureExerciseSetLogs(ex);
+            if (!logs[setIdx]) return;
+
+            const hint = getExerciseOverloadHint(ex);
+            if (logs[setIdx].weight === '') logs[setIdx].weight = String(hint.lastWeight || 20);
+            if (logs[setIdx].reps === '') logs[setIdx].reps = String(hint.lastReps || 10);
+
+            logs[setIdx].done = !logs[setIdx].done;
+            renderGymFocusModeUI();
+            saveWorkingDraftToLocal();
+
+            if (logs[setIdx].done) {
+                startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+            }
+        }
+
+        function toggleFocusInlineTimer() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (!restTimerInterval) {
+                startRestTimer(ex?.rest || 60, ex ? ex.name : 'Nghỉ giữa hiệp');
+            } else {
+                togglePauseRestTimer();
+            }
+        }
+
+        function copySet1InFocusMode() {
+            copySet1ToAllSets(currentFocusExIndex);
+            renderGymFocusModeUI();
+        }
+
+        function openFocusExerciseDemo() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (!ex) return;
+            openExerciseDemoModal(ex.id || ex.name, ex.muscle);
+        }
+
+        function quickSwapInFocusMode() {
+            quickSwapSameMuscleExercise(currentFocusExIndex);
+            renderGymFocusModeUI();
+        }
+
+        function completeAndSaveFromFocusMode() {
+            currentPtPackage = normalizePtPackage(currentPtPackage);
+            const todayISO = getTodayLocalISODate();
+            if (!currentPtPackage.attendanceLog.includes(todayISO)) {
+                currentPtPackage.usedSessions += 1;
+                currentPtPackage.attendanceLog.push(todayISO);
+                renderPtPackageHeaderUI();
+            }
+            completeAndSaveCurrentWorkoutSession();
+            closeGymFocusMode();
+        }
+
+        // =========================================================================
+        // BẢN IN PDF / PHIẾU GIAO HỌC VIÊN CHUẨN 2 TRANG A4 (#printableA4StudentHandout)
+        // =========================================================================
+        function buildPrintableA4StudentHandoutHTML() {
+            const container = document.getElementById('printableA4StudentHandout');
+            if (!container) return;
+
+            const studentName = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            const genderText = document.getElementById('gender')?.value === 'male' ? 'Nam' : 'Nữ';
+            const ageVal = document.getElementById('age')?.value || '25';
+            const heightVal = document.getElementById('height')?.value || '170';
+            const weightVal = document.getElementById('weight')?.value || '65';
+            const goalSelect = document.getElementById('goal');
+            const goalText = goalSelect?.options[goalSelect.selectedIndex]?.text || 'Tăng cơ / Giảm mỡ';
+            const targetCal = document.getElementById('targetCalories')?.innerText || '2000';
+            const bmrVal = document.getElementById('bmrValue')?.innerText || '1500';
+            const tdeeVal = document.getElementById('tdeeValue')?.innerText || '2200';
+            const pGram = document.getElementById('proteinGrams')?.innerText || '140g';
+            const cGram = document.getElementById('carbGrams')?.innerText || '200g';
+            const fGram = document.getElementById('fatGrams')?.innerText || '55g';
+            const dailyCost = document.getElementById('totalDailyCost')?.innerText || '0đ';
+            const weeklyCost = document.getElementById('totalWeeklyCost')?.innerText || '0đ';
+            const dateStr = new Date().toLocaleDateString('vi-VN');
+
+            // 1. Thực đơn chi tiết từng bữa (4 hoặc 5 bữa)
+            const targetPNum = parseInt(pGram) || 140;
+            const targetCNum = parseInt(cGram) || 200;
+            const targetFNum = parseInt(fGram) || 55;
+            const targetKcalNum = parseInt(String(targetCal).replace(/[^0-9]/g, '')) || 2000;
+            const p1Id = document.getElementById('protein1Type')?.value || 'chicken';
+            const p2Id = document.getElementById('protein2Type')?.value || 'eggs';
+            const c1Id = document.getElementById('carb1Type')?.value || 'rice';
+            const c2Id = document.getElementById('carb2Type')?.value || 'sweet_potato';
+            const fId = document.getElementById('fatType')?.value || 'oil';
+            const vId = document.getElementById('vegType')?.value || 'broccoli';
+
+            const p1Food = FOOD_DB.proteins[p1Id] || FOOD_DB.proteins.chicken;
+            const p2Food = FOOD_DB.proteins[p2Id] || FOOD_DB.proteins.eggs;
+            const c1Food = FOOD_DB.carbs[c1Id] || FOOD_DB.carbs.rice;
+            const c2Food = FOOD_DB.carbs[c2Id] || FOOD_DB.carbs.sweet_potato;
+            const fFood = FOOD_DB.fats[fId] || FOOD_DB.fats.oil;
+            const vFood = FOOD_DB.veggies[vId] || FOOD_DB.veggies.broccoli;
+
+            const p1Raw = parseInt(document.getElementById('protein1Weight')?.innerText) || 300;
+            const p2Raw = parseInt(document.getElementById('protein2Weight')?.innerText) || 3;
+            const c1Raw = parseInt(document.getElementById('carb1Weight')?.innerText) || 300;
+            const c2Raw = parseInt(document.getElementById('carb2Weight')?.innerText) || 200;
+            const fRaw = parseInt(document.getElementById('fatWeight')?.innerText) || 15;
+            const vRaw = parseInt(document.getElementById('vegWeight')?.innerText) || 300;
+
+            const templates = typeof MEAL_TIMING_TEMPLATES !== 'undefined' ? (MEAL_TIMING_TEMPLATES[currentMealCountMode] || MEAL_TIMING_TEMPLATES[4]) : [];
+            const mealRowsHtml = templates.map(m => {
+                const mKcal = Math.round(targetKcalNum * (m.pRatio * 0.3 + m.cRatio * 0.45 + m.fRatio * 0.25));
+                const mP = Math.round(targetPNum * m.pRatio);
+                const mC = Math.round(targetCNum * m.cRatio);
+                const mF = Math.round(targetFNum * m.fRatio);
+                const pFood = m.useP === 1 ? p1Food : p2Food;
+                const pAmt = Math.max(1, Math.round((m.useP === 1 ? p1Raw : p2Raw) * m.pShare));
+                const cFood = m.useC === 1 ? c1Food : c2Food;
+                const cAmt = Math.max(1, Math.round((m.useC === 1 ? c1Raw : c2Raw) * m.cShare));
+                const vAmt = m.vShare > 0 ? Math.round(vRaw * m.vShare) : 0;
+                const itemsStr = [
+                    `<strong>${pFood.name}:</strong> ${pAmt}${pFood.isUnit ? ' quả' : 'g sống'}`,
+                    `<strong>${cFood.name}:</strong> ${cAmt}${cFood.isUnit ? ' ổ' : 'g sống'}`,
+                    vAmt > 0 ? `<strong>${vFood.name}:</strong> ${vAmt}g` : ''
+                ].filter(Boolean).join(' + ');
+                return `
+                    <tr>
+                        <td style="font-weight:700; color:#1e293b;">${m.icon} ${m.name}<br><span style="font-weight:500; font-size:9px; color:#64748b;">${m.time} (${m.tag})</span></td>
+                        <td>${itemsStr}</td>
+                        <td style="text-align:center; font-weight:700; color:#ea580c;">~${mKcal} kcal</td>
+                        <td style="text-align:center; font-size:9.5px;"><strong>P:</strong> ${mP}g • <strong>C:</strong> ${mC}g • <strong>F:</strong> ${mF}g</td>
+                    </tr>
+                `;
+            }).join('');
+
+            // 2. Danh sách đi chợ 7 ngày
+            const shoppingItems = [
+                { cat: 'Đạm chính (Nguồn 1)', name: p1Food.name, daily: `${p1Raw}${p1Food.isUnit ? ' quả' : 'g'}`, weekly: p1Food.isUnit ? `${p1Raw * 7} quả` : `${((p1Raw * 7) / 1000).toFixed(2)} kg` },
+                { cat: 'Đạm phụ (Nguồn 2)', name: p2Food.name, daily: `${p2Raw}${p2Food.isUnit ? ' quả' : 'g'}`, weekly: p2Food.isUnit ? `${p2Raw * 7} quả` : `${((p2Raw * 7) / 1000).toFixed(2)} kg` },
+                { cat: 'Tinh bột 1', name: c1Food.name, daily: `${c1Raw}${c1Food.isUnit ? ' ổ' : 'g'}`, weekly: c1Food.isUnit ? `${c1Raw * 7} ổ` : `${((c1Raw * 7) / 1000).toFixed(2)} kg` },
+                { cat: 'Tinh bột 2', name: c2Food.name, daily: `${c2Raw}${c2Food.isUnit ? ' ổ' : 'g'}`, weekly: c2Food.isUnit ? `${c2Raw * 7} ổ` : `${((c2Raw * 7) / 1000).toFixed(2)} kg` },
+                { cat: 'Chất béo tốt', name: fFood.name, daily: `${fRaw}g`, weekly: `${fRaw * 7}g` },
+                { cat: 'Rau xanh & Chất xơ', name: vFood.name, daily: `${vRaw}g`, weekly: `${((vRaw * 7) / 1000).toFixed(2)} kg` }
+            ];
+            const shoppingRowsHtml = shoppingItems.map(item => `
+                <tr>
+                    <td style="font-weight:600; color:#475569;">${item.cat}</td>
+                    <td style="font-weight:700; color:#0f172a;">${item.name}</td>
+                    <td style="text-align:center;">${item.daily} / ngày</td>
+                    <td style="text-align:right; font-weight:800; color:#047857;">☐ ${item.weekly} / tuần</td>
+                </tr>
+            `).join('');
+
+            // 3. Lưu ý chấn thương & Giới hạn RPE
+            let injuryPrintHtml = `<div style="font-size:10.5px; color:#047857; font-weight:600;">✅ Thể trạng bình thường — Không có vùng chấn thương nào được đánh dấu. Khuyến nghị tập ở ngưỡng RPE 7.5 – 8.5 (Còn dự trữ 1–2 reps chuẩn form).</div>`;
+            if (Array.isArray(selectedInjuries) && selectedInjuries.length > 0 && typeof INJURY_RULES !== 'undefined') {
+                const rulesList = selectedInjuries.map(k => INJURY_RULES[k]).filter(Boolean);
+                injuryPrintHtml = rulesList.map(r => `
+                    <div style="font-size:10px; color:#991b1b; margin-bottom:4px;">
+                        • <strong>${r.label} (Giới hạn tối đa ${r.rpeCap}):</strong> ${r.generalAdvice}
+                    </div>
+                `).join('');
+            }
+
+            // 4. Lịch tập (7 ngày hoặc Xoay vòng theo Buổi)
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const workoutDaysHtml = activeDaysList.map(d => {
+                const plan = weeklyWorkoutPlan[d.key] || { title: 'Nghỉ ngơi', items: [] };
+                if (!plan.items || plan.items.length === 0) {
+                    return `
+                        <tr>
+                            <td style="font-weight:800; width:78px; color:#475569;">${d.label}</td>
+                            <td style="font-weight:700; width:130px; color:#64748b;">${plan.title || 'Nghỉ phục hồi'}</td>
+                            <td colspan="2" style="color:#94a3b8; font-style:italic;">Nghỉ ngơi hoàn toàn hoặc đi bộ nhẹ 20–30 phút (Active Recovery).</td>
+                        </tr>
+                    `;
+                }
+                const exListHtml = plan.items.map((ex, i) => {
+                    const tech = ex.techniqueTag ? ` <span style="color:#4f46e5; font-weight:700;">[${ex.techniqueTag}]</span>` : '';
+                    return `<div style="margin-bottom:2px;"><strong>${i + 1}. ${ex.name}</strong>${tech} <span style="color:#64748b;">(${ex.muscle})</span></div>`;
+                }).join('');
+                const prescriptionHtml = plan.items.map(ex => {
+                    return `<div style="margin-bottom:2px; font-weight:600; color:#1e293b;">${ex.sets} hiệp × ${ex.reps} <span style="color:#64748b; font-weight:400;">(Nghỉ ${ex.rest || 60}s${ex.note ? ' • ' + ex.note : ''})</span></div>`;
+                }).join('');
+                return `
+                    <tr>
+                        <td style="font-weight:800; width:78px; color:#ea580c;">${d.label}</td>
+                        <td style="font-weight:700; width:130px; color:#0f172a;">${plan.title || 'Buổi tập Gym'}</td>
+                        <td>${exListHtml}</td>
+                        <td style="width:195px;">${prescriptionHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <!-- TRANG 1 A4: THỰC ĐƠN DINH DƯỠNG & DANH SÁCH ĐI CHỢ 7 NGÀY -->
+                <div class="a4-print-page">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #ea580c; padding-bottom:8px; margin-bottom:10px;">
+                        <div>
+                            <div style="font-size:16px; font-weight:900; color:#0f172a; letter-spacing:-0.02em;">PHIẾU KẾ HOẠCH DINH DƯỠNG &amp; ĐI CHỢ 7 NGÀY (TRANG 1/2)</div>
+                            <div style="font-size:10.5px; color:#475569; font-weight:600;">Hệ thống Macro &amp; Workout Pro v11.0 • Thiết kế cá nhân hóa cho Học viên</div>
+                        </div>
+                        <div style="text-align:right; font-size:10px; color:#334155;">
+                            <div><strong>Học viên:</strong> <span style="color:#ea580c; font-weight:800; font-size:12px;">${studentName.toUpperCase()}</span></div>
+                            <div><strong>Ngày xuất phiếu:</strong> ${dateStr}</div>
+                        </div>
+                    </div>
+
+                    <!-- Tóm tắt Chỉ số Cơ thể & Macro mục tiêu -->
+                    <div class="a4-box" style="background:#f8fafc;">
+                        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; font-size:10.5px;">
+                            <div>
+                                <div style="color:#64748b; font-weight:700; font-size:9px; text-transform:uppercase;">Thông số Học viên</div>
+                                <div style="font-weight:800; color:#0f172a; margin-top:2px;">${genderText} • ${ageVal} tuổi • ${heightVal}cm • ${weightVal}kg</div>
+                                <div style="font-size:9.5px; color:#475569;">BMR: ${bmrVal} | TDEE: ${tdeeVal} kcal</div>
+                            </div>
+                            <div>
+                                <div style="color:#64748b; font-weight:700; font-size:9px; text-transform:uppercase;">Mục tiêu Hình thể</div>
+                                <div style="font-weight:800; color:#ea580c; margin-top:2px;">${goalText}</div>
+                                <div style="font-size:9.5px; color:#475569;">Calories đích: <strong>${targetCal} kcal/ngày</strong></div>
+                            </div>
+                            <div>
+                                <div style="color:#64748b; font-weight:700; font-size:9px; text-transform:uppercase;">Chỉ tiêu Macro / Ngày</div>
+                                <div style="font-weight:800; color:#0f172a; margin-top:2px;">Đạm: ${pGram} • Tinh bột: ${cGram} • Béo: ${fGram}</div>
+                                <div style="font-size:9.5px; color:#475569;">Chia làm ${currentMealCountMode || 4} bữa ăn trong ngày</div>
+                            </div>
+                            <div>
+                                <div style="color:#64748b; font-weight:700; font-size:9px; text-transform:uppercase;">Dự toán Chi phí Thực phẩm</div>
+                                <div style="font-weight:800; color:#047857; margin-top:2px;">${dailyCost}/ngày</div>
+                                <div style="font-size:9.5px; color:#475569;">Đi chợ 7 ngày: <strong>${weeklyCost}</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bảng phân bổ Thực đơn chi tiết từng bữa -->
+                    <div class="a4-box">
+                        <div style="font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:6px; text-transform:uppercase;">🍽️ 1. Lịch Ăn &amp; Định Lượng Thực Phẩm Từng Bữa (${currentMealCountMode || 4} Bữa/Ngày)</div>
+                        <table class="a4-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:135px;">Bữa ăn &amp; Khung giờ</th>
+                                    <th>Định lượng Thực phẩm (Quy đổi đồ sống để cân)</th>
+                                    <th style="width:80px; text-align:center;">Năng lượng</th>
+                                    <th style="width:135px; text-align:center;">Macro chi tiết</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${mealRowsHtml}
+                            </tbody>
+                        </table>
+                        <div style="font-size:9.5px; color:#64748b; margin-top:5px;">
+                            💡 <strong>Mẹo quy đổi nhanh:</strong> Cơm trắng chín ≈ 2.6 × gạo sống | Ức gà/Thịt bò chín ≈ 0.72 × thịt sống | Khoai/Bún giữ nguyên trọng lượng.
+                        </div>
+                    </div>
+
+                    <!-- Bảng Danh sách Đi chợ 7 ngày -->
+                    <div class="a4-box">
+                        <div style="font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:6px; text-transform:uppercase;">🛒 2. Checklist Đi Chợ 7 Ngày (Mua 1 Lần Chuẩn Bị Cả Tuần)</div>
+                        <table class="a4-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:140px;">Nhóm thực phẩm</th>
+                                    <th>Tên thực phẩm đã chọn</th>
+                                    <th style="width:120px; text-align:center;">Định lượng 1 Ngày</th>
+                                    <th style="width:140px; text-align:right;">Tổng mua 7 Ngày</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${shoppingRowsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TRANG 2 A4: LỊCH TẬP 7 NGÀY & LƯU Ý CHẤN THƯƠNG -->
+                <div class="a4-print-page">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #4f46e5; padding-bottom:8px; margin-bottom:10px;">
+                        <div>
+                            <div style="font-size:16px; font-weight:900; color:#0f172a; letter-spacing:-0.02em;">GIÁO ÁN TẬP LUYỆN 7 NGÀY &amp; AN TOÀN XƯƠNG KHỚP (TRANG 2/2)</div>
+                            <div style="font-size:10.5px; color:#475569; font-weight:600;">Học viên: <strong style="color:#4f46e5;">${studentName.toUpperCase()}</strong> • Tuân thủ kỹ thuật &amp; kiểm soát nhịp hạ tạ (Tempo 2-1-1)</div>
+                        </div>
+                        <div style="text-align:right; font-size:10px; color:#334155;">
+                            <div><strong>Ngày áp dụng:</strong> ${dateStr}</div>
+                            <div><strong>Nguyên tắc:</strong> Tăng tải tịnh tiến (Progressive Overload)</div>
+                        </div>
+                    </div>
+
+                    <!-- Khung Lưu ý Chấn thương & Giới hạn RPE -->
+                    <div class="a4-box" style="background:#fef2f2; border-color:#fecaca;">
+                        <div style="font-size:11px; font-weight:800; color:#991b1b; margin-bottom:4px; text-transform:uppercase;">🩺 1. Lưu Ý Chấn Thương &amp; Chỉ Định An Toàn Từ PT</div>
+                        ${injuryPrintHtml}
+                    </div>
+
+                    <!-- Bảng Lịch tập 7 ngày -->
+                    <div class="a4-box">
+                        <div style="font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:6px; text-transform:uppercase;">🏋️ 2. Lịch Tập Chi Tiết 7 Ngày Trong Tuần</div>
+                        <table class="a4-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:78px;">Thứ</th>
+                                    <th style="width:130px;">Chủ đề buổi tập</th>
+                                    <th>Danh sách Bài tập &amp; Nhóm cơ</th>
+                                    <th style="width:195px;">Số Hiệp × Số Lần (Nghỉ &amp; Ghi chú)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${workoutDaysHtml}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Hướng dẫn Check-in với PT -->
+                    <div class="a4-box" style="background:#f8fafc;">
+                        <div style="font-size:10.5px; font-weight:800; color:#1e293b; margin-bottom:3px;">📌 QUY TẮC GHI NHẬT KÝ &amp; CHECK-IN TIẾN ĐỘ HẰNG TUẦN VỚI PT:</div>
+                        <div style="font-size:9.5px; color:#475569; line-height:1.45;">
+                            1. <strong>Cân nặng buổi sáng:</strong> Cân mỗi sáng sau khi đi vệ sinh (trước khi ăn/uống) để hệ thống tính đường trung bình trượt 7 ngày.<br>
+                            2. <strong>Tại phòng Gym:</strong> Mở ứng dụng trên điện thoại ➔ Bấm nút <strong>"🔥 Bắt đầu buổi tập"</strong> để nhập mức tạ thực tế và bấm giờ nghỉ.<br>
+                            3. <strong>Cuối mỗi tuần:</strong> Cập nhật số đo 5 vòng (Eo, Mông, Ngực, Bắp tay, Đùi) và gửi báo cáo Zalo cho PT để điều chỉnh Macro tuần kế tiếp.
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function printCleanStudentHandoutPDF() {
+            buildPrintableA4StudentHandoutHTML();
+            showToastNotification('🖨️ Đang mở hộp thoại In Phiếu Học Viên chuẩn 2 trang A4 (Chọn "Save as PDF" để lưu file)!', '🖨️');
+            setTimeout(() => {
+                window.print();
+            }, 150);
+        }
+
+        window.addEventListener('beforeprint', buildPrintableA4StudentHandoutHTML);
+
+        // =========================================================================
+        // KHỞI CHẠY ỨNG DỤNG KHI TẢI TRANG
+        // =========================================================================
+        window.onload = async function() {
+            const logDateEl = document.getElementById('logDate');
+            if (logDateEl) logDateEl.valueAsDate = new Date();
+            await hydrateFromIndexedDBOnStartup();
+            migrateLegacyProfiles();
+            initAuthAndPermissions();
+            initCloudSyncConfig();
+            initPrices();
+
+            if (cloudEndpointUrl) {
+                await checkCloudVsLocalDiscrepancy(true, false);
+            }
+
+            updateProfileDropdown();
+            updateSavedProfilesBadges();
+
+            // Khôi phục đúng học viên & lịch tập đã lưu khi khởi động ứng dụng
+            const profileRestored = restoreActiveProfileAndWorkoutPlan();
+
+            // TUYỆT ĐỐI KHÔNG ghi đè weeklyWorkoutPlan bằng template PPL mặc định khi đã có hồ sơ đang chọn / đã khôi phục:
+            if (!profileRestored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
+                initDefaultWorkoutPlan();
+            }
+
+            initDarkModeStartup();
+            renderPtPackageHeaderUI();
+            onInjuryChange();
+            calculateAll();
+            renderDaySelector();
+            renderCurrentDayWorkout();
+            renderWeeklyVolumeDashboard();
+            renderExerciseLibrary();
+            document.getElementById('loginUsername')?.focus();
+            initPwaOfflineSupport();
+        };
+    
+
+// === BẢN VÁ LỖI MẤT HỌC VIÊN MỚI KHI THOÁT RA VÀO LẠI (TỪ PT 11) ===
+(function fixStudentPersistenceBug() {
+    // 1. Đảm bảo hàm getProfiles() luôn đọc trực tiếp và gộp cả localStorage + bộ nhớ đệm
+    const originalGetProfiles = window.getProfiles;
+    window.getProfiles = function() {
+        let lsData = {};
+        try {
+            const raw = localStorage.getItem('macro_profiles_v11');
+            if (raw) lsData = JSON.parse(raw);
+        } catch (e) {}
+        const memData = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
+        const merged = { ...lsData, ...memData };
+        _inMemoryProfilesCache = merged;
+        return merged;
+    };
+
+    // 2. Đồng bộ saveProfile
+    window.saveProfile = async function() {
+        if (window.currentUser && window.currentUser.role !== 'admin') {
+            showToastNotification('Học viên không có quyền sửa đổi hoặc lưu vào Kho dữ liệu!', '🔒');
+            return;
+        }
+        if (typeof quickSaveCurrentData === 'function') {
+            await quickSaveCurrentData(false);
+        }
+    };
+
+    // 3. Khi tạo tài khoản học viên ở Tab 5, tự động khởi tạo luôn Hồ sơ học viên tương ứng nếu chưa có
+    const originalCreateNewUserAccount = window.createNewUserAccount;
+    window.createNewUserAccount = async function() {
+        const displayInput = document.getElementById('newAccDisplayName')?.value.trim();
+        const userInput = document.getElementById('newAccUsername')?.value.trim();
+        const assignSelect = document.getElementById('newAccAssignedProfile');
+
+        if (userInput && assignSelect && !assignSelect.value) {
+            const profileName = displayInput || userInput;
+            const profiles = window.getProfiles();
+            if (!profiles[profileName] && typeof collectCurrentScreenState === 'function') {
+                const newProfState = collectCurrentScreenState();
+                newProfState.clientName = profileName;
+                newProfState.workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                newProfState.workoutUpdatedAt = Date.now();
+                profiles[profileName] = newProfState;
+                saveProfilesSafe(profiles);
+                if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+            }
+            assignSelect.value = profileName;
+        }
+        if (typeof originalCreateNewUserAccount === 'function') {
+            await originalCreateNewUserAccount();
+        }
+    };
+
+    // 4. Khôi phục đúng học viên vừa làm việc ở phiên trước ngay khi mở lại ứng dụng
+    window.addEventListener('DOMContentLoaded', async () => {
+        if (typeof hydrateFromIndexedDBOnStartup === 'function') {
+            await hydrateFromIndexedDBOnStartup();
+        }
+        if (typeof updateProfileDropdown === 'function') {
+            updateProfileDropdown();
+        }
+        const activeName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
+        const profiles = window.getProfiles();
+        if (activeName && profiles[activeName]) {
+            const sel = document.getElementById('profileList');
+            if (sel) {
+                sel.value = activeName;
+                if (typeof loadSelectedProfile === 'function') loadSelectedProfile();
+            }
+        }
+    });
+})();
+
+    
+        // =========================================================================
+
+
+        // =========================================================================
+        // TIỆN ÍCH MOBILE UX: STEPPER 3 BƯỚC CHO THỰC ĐƠN, MENU LỊCH TẬP & VUỐT FOCUS MODE
+        // =========================================================================
+        let currentFoodBuilderStep = 1;
+
+        function switchFoodBuilderStep(step) {
+            currentFoodBuilderStep = step;
+            [1, 2, 3].forEach(s => {
+                const btn = document.getElementById('foodStepBtn_' + s);
+                if (btn) btn.classList.toggle('active', s === step);
+            });
+
+            const card1 = document.getElementById('foodStepCard_1');
+            const card2 = document.getElementById('foodStepCard_2');
+            const card3Veg = document.getElementById('foodStepCard_3_veg');
+            const card3Fat = document.getElementById('foodStepCard_3_fat');
+
+            if (card1) card1.classList.toggle('step-hidden', step !== 1);
+            if (card2) card2.classList.toggle('step-hidden', step !== 2);
+            if (card3Veg) card3Veg.parentElement.classList.toggle('step-hidden', step !== 3 && step !== 2);
+            if (card3Fat) card3Fat.classList.toggle('step-hidden', step !== 3);
+        }
+
+        function toggleWorkoutScheduleMoreMenu(e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('workoutScheduleMoreMenu');
+            if (menu) menu.classList.toggle('hidden');
+        }
+
+        // Đóng menu khi click ra ngoài
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('workoutScheduleMoreMenu');
+            const btn = document.getElementById('btnWorkoutMoreActions');
+            if (menu && !menu.classList.contains('hidden')) {
+                if (!menu.contains(e.target) && !btn?.contains(e.target)) {
+                    menu.classList.add('hidden');
+                }
+            }
+        });
+
+        // Haptic feedback tiện ích
+        function triggerHaptic(pattern = [40]) {
+            try {
+                if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                    navigator.vibrate(pattern);
+                }
+            } catch (err) {}
+        }
+
+        // Tích hợp Cử chỉ vuốt ngang (Swipe Gestures: Vuốt trái = Bài tiếp, Vuốt phải = Bài trước) trên Focus Mode
+        (function initFocusModeSwipeGestures() {
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchEndX = 0;
+            let touchEndY = 0;
+
+            const overlay = document.getElementById('gymFocusModeOverlay');
+            if (!overlay) return;
+
+            overlay.addEventListener('touchstart', (e) => {
+                if (e.touches && e.touches.length === 1) {
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                }
+            }, { passive: true });
+
+            overlay.addEventListener('touchend', (e) => {
+                if (e.changedTouches && e.changedTouches.length === 1) {
+                    touchEndX = e.changedTouches[0].clientX;
+                    touchEndY = e.changedTouches[0].clientY;
+                    handleSwipe();
+                }
+            }, { passive: true });
+
+            function handleSwipe() {
+                const diffX = touchEndX - touchStartX;
+                const diffY = touchEndY - touchStartY;
+                // Chỉ nhận diện vuốt ngang nếu góc lệch chiều ngang lớn hơn hẳn chiều dọc và khoảng cách >= 55px
+                if (Math.abs(diffX) > Math.abs(diffY) * 1.5 && Math.abs(diffX) >= 55) {
+                    if (diffX < 0) {
+                        // Vuốt sang trái (Swipe Left) -> Bài tiếp theo
+                        triggerHaptic([45]);
+                        navigateFocusExercise(1);
+                    } else {
+                        // Vuốt sang phải (Swipe Right) -> Bài trước
+                        triggerHaptic([45]);
+                        navigateFocusExercise(-1);
+                    }
+                }
+            }
+        })();
+
+        // =========================================================================
+        // MODULE QUẢN LÝ LỊCH SỬ CHỈNH SỬA DỮ LIỆU HỌC VIÊN (STUDENT AUDIT & CHANGE LOGS)
+        // =========================================================================
+        const STUDENT_AUDIT_LOG_KEY = 'macro_student_audit_logs_v11';
+        let studentAuditLogs = (() => {
+            try { return JSON.parse(localStorage.getItem(STUDENT_AUDIT_LOG_KEY) || '[]'); }
+            catch (e) { return []; }
+        })();
+
+        function recordStudentAuditLog(actionType, summary, details = {}) {
+            try {
+                const now = new Date();
+                const studentName = (document.getElementById('clientName')?.value || 'Chưa đặt tên').trim();
+                const actorName = currentUser?.displayName || currentUser?.username || 'Hệ thống';
+                const actorRole = (currentUser?.role === 'admin' || currentUser?.actualRole === 'admin') ? 'PT / Admin' : 'Học viên';
+
+                const logEntry = {
+                    id: 'log_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                    timestamp: now.toISOString(),
+                    timeDisplay: now.toLocaleString('vi-VN'),
+                    studentName: studentName,
+                    actorName: actorName,
+                    actorRole: actorRole,
+                    actionType: actionType, // 'save_profile' | 'weight_change' | 'macro_change' | 'workout_change' | 'injury_change'
+                    summary: summary,
+                    details: details
+                };
+
+                studentAuditLogs.unshift(logEntry);
+                if (studentAuditLogs.length > 300) studentAuditLogs = studentAuditLogs.slice(0, 300);
+                localStorage.setItem(STUDENT_AUDIT_LOG_KEY, JSON.stringify(studentAuditLogs));
+
+                if (typeof renderAuditLogsUI === 'function') {
+                    renderAuditLogsUI();
+                }
+            } catch (err) {}
+        }
+
+        function diffScreenStatesForAudit(prev, cur) {
+            if (!prev || !cur) return [];
+            const changes = [];
+            if (prev.weight && cur.weight && prev.weight != cur.weight) {
+                changes.push(`Cân nặng: ${prev.weight}kg ➔ ${cur.weight}kg`);
+            }
+            if (prev.targetWeight && cur.targetWeight && prev.targetWeight != cur.targetWeight) {
+                changes.push(`Cân nặng đích: ${prev.targetWeight}kg ➔ ${cur.targetWeight}kg`);
+            }
+            if (prev.goal && cur.goal && prev.goal != cur.goal) {
+                changes.push(`Mục tiêu Calo: ${prev.goal} kcal ➔ ${cur.goal} kcal`);
+            }
+            if (prev.rmBench != cur.rmBench || prev.rmSquat != cur.rmSquat || prev.rmDeadlift != cur.rmDeadlift) {
+                changes.push(`Mức tạ 1RM: Bench ${prev.rmBench||'-'}➔${cur.rmBench||'-'}kg, Squat ${prev.rmSquat||'-'}➔${cur.rmSquat||'-'}kg, Deadlift ${prev.rmDeadlift||'-'}➔${cur.rmDeadlift||'-'}kg`);
+            }
+            if (JSON.stringify(prev.selectedInjuries || []) !== JSON.stringify(cur.selectedInjuries || [])) {
+                changes.push(`Chấn thương/Bệnh lý: ${(cur.selectedInjuries||[]).join(', ') || 'Không còn cảnh báo'}`);
+            }
+            if (prev.clinicalNotes !== cur.clinicalNotes) {
+                changes.push(`Ghi chú lâm sàng PT`);
+            }
+            return changes;
+        }
+
+        function renderAuditLogsUI() {
+            const listEl = document.getElementById('auditLogsListContainer');
+            const countBadge = document.getElementById('auditLogsCountBadge');
+            const filterStudent = document.getElementById('auditLogFilterStudent')?.value || 'all';
+            const filterType = document.getElementById('auditLogFilterType')?.value || 'all';
+
+            if (!listEl) return;
+
+            // Cập nhật dropdown lọc theo học viên
+            const filterStudentSelect = document.getElementById('auditLogFilterStudent');
+            if (filterStudentSelect) {
+                const curSelVal = filterStudentSelect.value;
+                const uniqueStudents = Array.from(new Set(studentAuditLogs.map(l => l.studentName).filter(Boolean)));
+                filterStudentSelect.innerHTML = `<option value="all">🔍 Tất cả học viên (${studentAuditLogs.length})</option>` +
+                    uniqueStudents.map(s => `<option value="${s}" ${s === curSelVal ? 'selected' : ''}>👤 ${s}</option>`).join('');
+            }
+
+            let filtered = studentAuditLogs;
+            if (filterStudent !== 'all') {
+                filtered = filtered.filter(l => l.studentName === filterStudent);
+            }
+            if (filterType !== 'all') {
+                filtered = filtered.filter(l => l.actionType === filterType);
+            }
+
+            if (countBadge) countBadge.innerText = `${filtered.length} bản ghi`;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="py-10 text-center text-slate-400 italic bg-white rounded-xl border border-slate-200">
+                        <div class="text-2xl mb-1.5">📜</div>
+                        <div>Chưa có nhật ký chỉnh sửa nào phù hợp với bộ lọc.</div>
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(item => {
+                const typeBadges = {
+                    save_profile: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">💾 LƯU HỒ SƠ</span>',
+                    quick_save:   '<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-extrabold text-[10px]">⚡ LƯU NHANH</span>',
+                    rm_change:    '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">🏋️ MỨC TẠ 1RM</span>',
+                    workout_tpl:  '<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-extrabold text-[10px]">📋 ĐỔI GIÁO TRÌNH</span>',
+                    intake_survey:'<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-[10px]">📝 KHẢO SÁT ĐẦU VÀO</span>',
+                    injury_change:'<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-extrabold text-[10px]">🩺 CHẤN THƯƠNG</span>'
+                };
+                const badge = typeBadges[item.actionType] || '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">✏️ CHỈNH SỬA</span>';
+
+                const detailsList = Array.isArray(item.details?.changes) && item.details.changes.length > 0
+                    ? `<div class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600 space-y-0.5">
+                        ${item.details.changes.map(c => `<div>• <strong>${c}</strong></div>`).join('')}
+                       </div>`
+                    : '';
+
+                return `
+                    <div class="p-3.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:border-orange-300 transition space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                ${badge}
+                                <span class="font-extrabold text-slate-800 text-xs">👤 ${item.studentName}</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400 font-mono">🕒 ${item.timeDisplay}</span>
+                        </div>
+                        <div class="text-xs text-slate-700 font-medium leading-relaxed">
+                            ${item.summary}
+                        </div>
+                        <div class="flex items-center gap-2 text-[11px] text-slate-500">
+                            <span>Người thực hiện: <strong class="text-slate-700">${item.actorName}</strong> (${item.actorRole})</span>
+                        </div>
+                        ${detailsList}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function clearStudentAuditLogs() {
+            assertPermission('clearStudentAuditLogs');
+            if (!confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử chỉnh sửa dữ liệu học viên không?')) return;
+            studentAuditLogs = [];
+            localStorage.removeItem(STUDENT_AUDIT_LOG_KEY);
+            renderAuditLogsUI();
+            showToastNotification('Đã xóa sạch nhật ký lịch sử chỉnh sửa!', '🗑️');
+        }
+
+        // HỆ THỐNG TAB CON (SUB-TABS) CHO 6 TAB CHÍNH & ĐA NGÔN NGỮ (VI ⇄ EN)
+        // =========================================================================
+        window.currentAppLang = localStorage.getItem('macro_app_lang_v12') || 'vi';
+
+        
+        // =========================================================================
+        // FULL APPLICATION TRANSLATION DICTIONARY & DEEP BILINGUAL ENGINE
+        // =========================================================================
+
+        function translateSingleText(str) {
+            if (!str || typeof str !== 'string') return str;
+            const trimmed = str.trim();
+            if (!trimmed) return str;
+            if (FULL_APP_TRANSLATIONS[trimmed]) {
+                return str.replace(trimmed, FULL_APP_TRANSLATIONS[trimmed]);
+            }
+            let out = trimmed;
+            out = out.replace(/^(\d+)\s*buổi$/i, '$1 sessions');
+            out = out.replace(/^(\d+)\s*học viên$/i, '$1 clients');
+            out = out.replace(/^(\d+)\s*bài tập$/i, '$1 exercises');
+            out = out.replace(/^(\d+)\s*bản ghi$/i, '$1 records');
+            out = out.replace(/^(\d+)\s*món$/i, '$1 foods');
+            out = out.replace(/^(\d+)\s*Báo động$/i, '$1 Alerts');
+            out = out.replace(/^(\d+)\s*Báo động đỏ$/i, '$1 Red Alerts');
+            out = out.replace(/^(\d+)\s*đang tập đều$/i, '$1 training actively');
+            out = out.replace(/^(\d+)\s*đã đóng đủ$/i, '$1 fully paid');
+            out = out.replace(/^Thứ 2/i, 'Monday');
+            out = out.replace(/^Thứ 3/i, 'Tuesday');
+            out = out.replace(/^Thứ 4/i, 'Wednesday');
+            out = out.replace(/^Thứ 5/i, 'Thursday');
+            out = out.replace(/^Thứ 6/i, 'Friday');
+            out = out.replace(/^Thứ 7/i, 'Saturday');
+            out = out.replace(/^Chủ Nhật/i, 'Sunday');
+            if (out !== trimmed) {
+                return str.replace(trimmed, out);
+            }
+            return str;
+        }
+
+        function translateAppDomTree(root, lang) {
+            if (!root) return;
+            const isEn = (lang === 'en');
+
+            const walker = document.createTreeWalker(
+                root,
+                NodeFilter.SHOW_TEXT,
+                {
+                    acceptNode(node) {
+                        const parent = node.parentElement;
+                        if (!parent) return NodeFilter.FILTER_REJECT;
+                        const tag = parent.tagName;
+                        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'CODE') {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        const val = node.nodeValue || '';
+                        if (!val.trim()) return NodeFilter.FILTER_REJECT;
+                        return NodeFilter.FILTER_ACCEPT;
+                    }
+                }
+            );
+
+            let node;
+            while ((node = walker.nextNode())) {
+                if (isEn) {
+                    if (node._origVi === undefined) {
+                        node._origVi = node.nodeValue;
+                    }
+                    const trans = translateSingleText(node.nodeValue);
+                    if (trans !== node.nodeValue) {
+                        node.nodeValue = trans;
+                    }
+                } else {
+                    if (node._origVi !== undefined) {
+                        node.nodeValue = node._origVi;
+                    }
+                }
+            }
+
+            const els = root.querySelectorAll('input[placeholder], textarea[placeholder], [title], option');
+            els.forEach(el => {
+                if (el.tagName === 'OPTION') {
+                    if (isEn) {
+                        if (el._origVi === undefined) el._origVi = el.innerText;
+                        el.innerText = translateSingleText(el.innerText);
+                    } else {
+                        if (el._origVi !== undefined) el.innerText = el._origVi;
+                    }
+                }
+                if (el.placeholder) {
+                    if (isEn) {
+                        if (el._origPh === undefined) el._origPh = el.placeholder;
+                        el.placeholder = translateSingleText(el.placeholder);
+                    } else {
+                        if (el._origPh !== undefined) el.placeholder = el._origPh;
+                    }
+                }
+                if (el.title) {
+                    if (isEn) {
+                        if (el._origTitle === undefined) el._origTitle = el.title;
+                        el.title = translateSingleText(el.title);
+                    } else {
+                        if (el._origTitle !== undefined) el.title = el._origTitle;
+                    }
+                }
+            });
+        }
+
+        let _langMutationObserver = null;
+        function initLanguageObserver() {
+            if (_langMutationObserver || typeof MutationObserver === 'undefined') return;
+            _langMutationObserver = new MutationObserver((mutations) => {
+                if (window.currentAppLang !== 'en') return;
+                for (const m of mutations) {
+                    for (const n of m.addedNodes) {
+                        if (n.nodeType === Node.ELEMENT_NODE) {
+                            translateAppDomTree(n, 'en');
+                        }
+                    }
+                }
+            });
+            _langMutationObserver.observe(document.body, { childList: true, subtree: true });
+        }
+
+        // =========================================================================
+        // CLOUD VS LOCAL RECONCILIATION ENGINE & DISCREPANCY RECONCILIATION
+        // =========================================================================
+        let lastDetectedCloudData = null;
+        const SUB_TAB_CONFIG = {
+            nutrition: {
+                items: [
+                    { key: 'n1', num: '1.1', icon: '📏', label: 'Chỉ số TDEE', labelEn: 'Body & TDEE', ids: ['cardBodyMetrics'] },
+                    { key: 'n2', num: '1.2', icon: '🎯', label: 'Mục tiêu Macro', labelEn: 'Macro Targets', ids: ['cardMacroSliders', 'cardMacroTargetSummary'] },
+                    { key: 'n3', num: '1.3', icon: '🥗', label: 'Chọn Thực phẩm', labelEn: 'Food Builder', ids: ['cardFoodBuilder'] },
+                    { key: 'n4', num: '1.4', icon: '🍽️', label: 'Thực đơn Bữa', labelEn: 'Meal Plan', ids: ['cardMealByMealPlan'] }
+                ],
+                grids: [['nutritionLeftTechCol', 'nutritionRightMainCol']]
+            },
+            injury: {
+                items: [
+                    { key: 'i1', num: '2.1', icon: '🩺', label: 'Sàng lọc', labelEn: 'Screening', ids: ['injuryCheckboxContainer'] },
+                    { key: 'i2', num: '2.2', icon: '📝', label: 'Ghi chú & RPE', labelEn: 'Clinical & RPE', ids: ['injuryNotesRpeBlock'] },
+                    { key: 'i3', num: '2.3', icon: '⚠️', label: 'Bài cần lưu ý', labelEn: 'Flagged Exercises', ids: ['injuryAffectedBlock'] }
+                ],
+                grids: []
+            },
+            workout: {
+                items: [
+                    { key: 'w1', num: '3.1', icon: '🏋️', label: 'Lịch tập', labelEn: 'Schedule', ids: ['activeInjuryBannerWorkout', 'cardWorkoutSchedule'] },
+                    { key: 'w2', num: '3.2', icon: '🧮', label: 'Tính 1RM', labelEn: '1RM Calc', ids: ['card1RMCalculator'], autoOpen: ['card1RMCalculator'] },
+                    { key: 'w3', num: '3.3', icon: '📊', label: 'Volume Tuần', labelEn: 'Volume Radar', ids: ['weeklyVolumeMiniDashboard'], autoOpen: ['weeklyVolumeMiniDashboard'] },
+                    { key: 'w4', num: '3.4', icon: '🏆', label: 'Lịch sử & PR', labelEn: 'History & PR', ids: ['cardWorkoutSessionHistory'], autoOpen: ['cardWorkoutSessionHistory'] },
+                    { key: 'w5', num: '3.5', icon: '📚', label: () => `Thư viện (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, labelEn: () => `Library (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, ids: ['cardExerciseLibrary'], autoOpen: ['cardExerciseLibrary'] }
+                ],
+                grids: []
+            },
+            cost: {
+                items: [
+                    { key: 'c1', num: '4.1', icon: '📸', label: 'Check-in', labelEn: 'Check-in', ids: ['cardCheckinBeforeAfter'] },
+                    { key: 'c2', num: '4.2', icon: '📉', label: 'Cân nặng', labelEn: 'Weight Chart', ids: ['cardWeightTracker'] },
+                    { key: 'c3', num: '4.3', icon: '📏', label: 'Số đo 3 vòng', labelEn: 'Measurements', ids: ['cardBodyMeasurements'] },
+                    { key: 'c4', num: '4.4', icon: '🛒', label: 'Chi phí 7 ngày', labelEn: '7-Day Cost', ids: ['cardShoppingCost'] },
+                    { key: 'c5', num: '4.5', icon: '🏷️', label: 'Đơn giá', labelEn: 'Unit Prices', ids: ['cardPriceEditor'], autoOpen: ['cardPriceEditor'] }
+                ],
+                grids: [['costLeftCol', 'costRightCol']]
+            },
+            settings: {
+                items: [
+                    { key: 's1', num: '5.1', icon: '☁️', label: 'Đồng bộ Cloud', labelEn: 'Cloud Sync', ids: ['cardCloudSync'] },
+                    { key: 's2', num: '5.2', icon: '🛡️', label: 'Phân quyền', labelEn: 'Permissions', ids: ['cardPermissionsMatrix'] },
+                    { key: 's3', num: '5.3', icon: '👥', label: 'Tài khoản', labelEn: 'Accounts', ids: ['cardAccountsManager'] },
+                    { key: 's4', num: '5.4', icon: '📜', label: 'Nhật ký', labelEn: 'Audit Logs', ids: ['cardAuditLogs'] }
+                ],
+                grids: [['cardPermissionsMatrix', 'cardAccountsManager']]
+            },
+            analytics: {
+                items: [
+                    { key: 'a1', num: '6.1', icon: '👑', label: 'Điều hành & Ca dạy', labelEn: 'Command & Agenda', ids: ['cardPtCommandCenter'] },
+                    { key: 'a2', num: '6.2', icon: '🍩', label: 'Vòng đời Gói', labelEn: 'Package Lifecycle', ids: ['biPanel1PackageLifecycle'] },
+                    { key: 'a3', num: '6.3', icon: '💰', label: 'Tài chính & Burn', labelEn: 'Finance & Burn', ids: ['biPanel2RevenueBurnRate'] },
+                    { key: 'a4', num: '6.4', icon: '📅', label: 'Ma trận Kỷ luật', labelEn: 'Adherence Matrix', ids: ['biPanel3AdherenceMatrix'] },
+                    { key: 'a5', num: '6.5', icon: '🏆', label: 'Bảng vàng PR', labelEn: 'PR Leaderboard', ids: ['biPanel4PrLeaderboard'] },
+                    { key: 'a6', num: '6.6', icon: '🩺', label: 'Radar Sức khỏe', labelEn: 'Health Watch', ids: ['biPanel5HealthWatch'] },
+                    { key: 'a7', num: '6.7', icon: '⚡', label: 'Live Feed', labelEn: 'Live Feed', ids: ['biPanel6RealtimeFeed'] }
+                ],
+                grids: []
+            }
+        };
+
+        let activeSubTabs = (() => {
+            const defaults = { nutrition: 'n1', injury: 'i1', workout: 'w1', cost: 'c1', settings: 's1', analytics: 'a1' };
+            try { return { ...defaults, ...(JSON.parse(localStorage.getItem('macro_subtabs_v11b') || '{}')) }; }
+            catch (e) { return defaults; }
+        })();
+
+        function renderSubTabBars() {
+            const isEn = window.currentAppLang === 'en';
+            Object.keys(SUB_TAB_CONFIG).forEach(tab => {
+                const bar = document.getElementById('subTabBar_' + tab);
+                if (!bar) return;
+                const cfg = SUB_TAB_CONFIG[tab];
+                bar.innerHTML = `
+                    <div class="subtab-scroller flex gap-1.5 overflow-x-auto whitespace-nowrap snap-x bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm" role="tablist">
+                        ${cfg.items.map(it => {
+                            const rawLabel = (isEn && it.labelEn) ? it.labelEn : it.label;
+                            const label = typeof rawLabel === 'function' ? rawLabel() : rawLabel;
+                            return `
+                            <button type="button" role="tab" id="subTabBtn_${it.key}" onclick="switchSubTab('${tab}', '${it.key}')"
+                                class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 border border-transparent hover:bg-orange-50 transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                <span class="subtab-num text-[10px] font-extrabold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md">${it.num}</span>
+                                <span>${it.icon} ${label}</span>
+                            </button>`;
+                        }).join('')}
+                    </div>`;
+            });
+        }
+
+        function applyAppLanguage(lang, showToast = false) {
+            const targetLang = (lang === 'en') ? 'en' : 'vi';
+            window.currentAppLang = targetLang;
+            try { localStorage.setItem('macro_app_lang_v12', targetLang); } catch (e) {}
+
+            const dict = I18N_DICT[targetLang] || I18N_DICT.vi;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (key && dict[key]) {
+                    el.innerText = dict[key];
+                }
+            });
+
+            // Hoàn thiện 100% tiếng Anh cho toàn bộ giao diện app
+            translateAppDomTree(document.body, targetLang);
+            initLanguageObserver();
+
+            const hdrLbl = document.getElementById('headerLangBtnLabel');
+            if (hdrLbl) hdrLbl.innerText = targetLang.toUpperCase();
+            const menuBadge = document.getElementById('menuLangBadgeText');
+            if (menuBadge) menuBadge.innerText = targetLang === 'en' ? 'English' : 'Tiếng Việt';
+
+            const clientInput = document.getElementById('clientName');
+            if (clientInput) {
+                clientInput.placeholder = targetLang === 'en'
+                    ? 'Client name (e.g. Alex - Fat Loss)...'
+                    : 'Tên học viên (VD: Anh Minh - Giảm mỡ)...';
+            }
+
+            renderSubTabBars();
+            refreshAllSubTabs();
+            if (typeof renderMemberTodayActionCard === 'function') {
+                try { renderMemberTodayActionCard(); } catch (e) {}
+            }
+            if (showToast && typeof showToastNotification === 'function') {
+                showToastNotification(
+                    targetLang === 'en' ? '🌐 Switched language to English (EN)' : '🌐 Đã chuyển ngôn ngữ sang Tiếng Việt (VI)',
+                    '🌐'
+                );
+            }
+        }
+
+        function toggleAppLanguage() {
+            const nextLang = (window.currentAppLang === 'en') ? 'vi' : 'en';
+            applyAppLanguage(nextLang, true);
+        }
+
+        function applySubTab(tab) {
+            const cfg = SUB_TAB_CONFIG[tab];
+            if (!cfg) return;
+            // Tab con "khả dụng" = có ít nhất 1 khối không bị ẩn bởi logic khác (VD: chế độ Học viên Tinh gọn ẩn 1RM / Volume Radar)
+            const isBlockAvailable = (el) => {
+                if (!el) return false;
+                for (let n = el; n && !(n.id || '').startsWith('tabContent_'); n = n.parentElement) {
+                    if (n.classList.contains('hidden')) return false;
+                }
+                return true;
+            };
+            const available = cfg.items.filter(it => it.ids.some(id => isBlockAvailable(document.getElementById(id))));
+            let activeKey = activeSubTabs[tab];
+            if (!available.some(it => it.key === activeKey)) activeKey = (available[0] || cfg.items[0]).key;
+
+            // 1. Ẩn/hiện các khối nội dung thuộc từng tab con
+            cfg.items.forEach(it => {
+                const isActive = it.key === activeKey;
+                it.ids.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.toggle('subtab-hidden', !isActive);
+                });
+                const btn = document.getElementById('subTabBtn_' + it.key);
+                if (btn) {
+                    btn.classList.toggle('hidden', !available.includes(it));
+                    btn.classList.toggle('subtab-active', isActive);
+                    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                }
+                if (isActive && Array.isArray(it.autoOpen)) {
+                    it.autoOpen.forEach(id => { const d = document.getElementById(id); if (d && d.tagName === 'DETAILS') d.open = true; });
+                }
+            });
+
+            // 2. Tự co giãn bố cục cột: cột trống thì ẩn, cột còn lại chiếm toàn bộ chiều ngang
+            (cfg.grids || []).forEach(cols => {
+                const colEls = cols.map(id => document.getElementById(id)).filter(Boolean);
+                colEls.forEach(col => {
+                    col.classList.remove('subtab-col-hidden', 'subtab-fullwidth');
+                    const hasVisibleChild = Array.from(col.children).some(ch =>
+                        !ch.classList.contains('subtab-hidden') && !ch.classList.contains('hidden'));
+                    if (!hasVisibleChild) col.classList.add('subtab-col-hidden');
+                });
+                const visibleCols = colEls.filter(col =>
+                    !col.classList.contains('subtab-hidden') && !col.classList.contains('subtab-col-hidden') && !col.classList.contains('hidden'));
+                if (visibleCols.length === 1) visibleCols[0].classList.add('subtab-fullwidth');
+                // Ẩn luôn khung lưới bao ngoài nếu không còn cột nào hiển thị (tránh khoảng trống thừa)
+                const wrap = colEls[0] && colEls[0].parentElement;
+                if (wrap && !(wrap.id || '').startsWith('tabContent_')) {
+                    wrap.classList.toggle('subtab-col-hidden', visibleCols.length === 0);
+                }
+            });
+        }
+
+        function refreshAllSubTabs() {
+            Object.keys(SUB_TAB_CONFIG).forEach(applySubTab);
+        }
+
+        function switchSubTab(tab, key, opts = {}) {
+            if (!SUB_TAB_CONFIG[tab]) return;
+            activeSubTabs[tab] = key;
+            try { localStorage.setItem('macro_subtabs_v11b', JSON.stringify(activeSubTabs)); } catch (e) {}
+            applySubTab(tab);
+
+            // Biểu đồ Chart.js vẽ khi đang bị ẩn sẽ có kích thước 0 → vẽ lại khi mở tab con 4.2
+            if (key === 'a1' && typeof renderPtCommandCenterUI === 'function') {
+                renderPtCommandCenterUI();
+            }
+            if (tab === 'analytics' && key !== 'a1' && typeof renderPtAnalyticsBiDashboard === 'function') {
+                renderPtAnalyticsBiDashboard();
+            }
+            if (key === 'c2') {
+                setTimeout(() => {
+                    try { if (typeof renderWeightChart === 'function') renderWeightChart(); } catch (e) {}
+                    window.dispatchEvent(new Event('resize'));
+                }, 30);
+            }
+            if (key === 's4' && typeof renderAuditLogsUI === 'function') {
+                renderAuditLogsUI();
+            }
+            if (key === 'w3' && typeof renderWeeklyVolumeDashboard === 'function') {
+                try { renderWeeklyVolumeDashboard(); } catch (e) {}
+            }
+            if (key === 'w1' && typeof renderDaySelector === 'function') {
+                try { renderDaySelector(); } catch (e) {}
+            }
+
+            if (!opts.silentScroll) {
+                const bar = document.getElementById('subTabBar_' + tab);
+                const btn = document.getElementById('subTabBtn_' + key);
+                try { btn && btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+                if (bar && bar.getBoundingClientRect().top < 0) {
+                    window.scrollTo({ top: window.scrollY + bar.getBoundingClientRect().top - 80, behavior: 'smooth' });
+                }
+            }
+        }
+
+        // Tự động chuyển đúng tab con khi một nút tắt (VD: "🍜 Lỡ ăn ngoài") cuộn/focus tới khối đang bị ẩn
+        function revealSubTabForElement(el) {
+            if (!el || !el.closest) return;
+            if (!el.closest('.subtab-hidden, .subtab-col-hidden')) return;
+            const tabContent = el.closest('[id^="tabContent_"]');
+            if (!tabContent || tabContent.classList.contains('hidden')) return;
+            const tab = tabContent.id.replace('tabContent_', '');
+            const cfg = SUB_TAB_CONFIG[tab];
+            if (!cfg) return;
+            const target = cfg.items.find(it => it.ids.some(id => {
+                const sec = document.getElementById(id);
+                return sec && sec.contains(el);
+            }));
+            if (target) switchSubTab(tab, target.key, { silentScroll: true });
+        }
+
+        ['scrollIntoView', 'focus'].forEach(fnName => {
+            const original = HTMLElement.prototype[fnName];
+            if (typeof original !== 'function') return;
+            HTMLElement.prototype[fnName] = function (...args) {
+                try { revealSubTabForElement(this); } catch (e) {}
+                return original.apply(this, args);
+            };
+        });
+
+        // Bổ sung tham số tab con cho switchMainTab(tab, subKey) & đồng bộ bố cục sau khi đổi chế độ Học viên Tinh gọn
+        if (typeof switchMainTab === 'function') {
+            const _origSwitchMainTab = switchMainTab;
+            switchMainTab = function (activeTab, subKey) {
+                const r = _origSwitchMainTab.apply(this, arguments);
+                if (subKey && SUB_TAB_CONFIG[activeTab]) switchSubTab(activeTab, subKey, { silentScroll: true });
+                else applySubTab(activeTab);
+                if (typeof applyMemberLeanUI === 'function' && currentUser && currentUser.role === 'member') {
+                    applyMemberLeanUI(true);
+                }
+                return r;
+            };
+        }
+        if (typeof applyMemberSimpleModeUI === 'function') {
+            const _origApplySimple = applyMemberSimpleModeUI;
+            applyMemberSimpleModeUI = function () {
+                const r = _origApplySimple.apply(this, arguments);
+                const isMemberView = !!(currentUser && currentUser.role === 'member');
+                if (!isMemberView) {
+                    try { refreshAllSubTabs(); } catch (e) {}
+                }
+                return r;
+            };
+        }
+
+        renderSubTabBars();
+        refreshAllSubTabs();
+        applyAppLanguage(window.currentAppLang, false);
+
+    
+
+// --- NEXT APP MODULE SECTION ---
+
+
+    // =========================================================================
+    // 1. CHẾ ĐỘ ĐI CÔNG TÁC / KHÁCH SẠN / TẬP TẠI NHÀ (TRAVEL / HOME WORKOUT)
+    // =========================================================================
+    let isTravelWorkoutMode = false;
+
+
+    function getTravelExerciseVariant(ex) {
+        if (!ex) return ex;
+        const key = (ex.id || ex.name || '').toLowerCase();
+        for (const [pattern, variant] of Object.entries(TRAVEL_EXERCISE_MAPPINGS)) {
+            if (key.includes(pattern)) {
+                return {
+                    ...ex,
+                    name: variant.name,
+                    muscle: variant.muscle || ex.muscle,
+                    note: `[TẬP TẠI NHÀ/KS] ${variant.cue || ex.note || 'RPE 8'}`
+                };
+            }
+        }
+        return {
+            ...ex,
+            name: `${ex.name} (Tạ đơn/Bodyweight)`,
+            note: `[TẬP TẠI NHÀ/KS] Thay máy tập bằng Tạ đơn hoặc Dây kháng lực.`
+        };
+    }
+
+    function toggleTravelWorkoutMode() {
+        isTravelWorkoutMode = !isTravelWorkoutMode;
+        applyTravelWorkoutModeUI();
+        if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        showToastNotification(
+            isTravelWorkoutMode
+                ? '🧳 Đã bật Chế độ Công tác / Tại nhà! Toàn bộ bài tập đã chuyển sang Tạ đơn & Bodyweight.'
+                : '🏋️ Đã tắt Chế độ Công tác. Quay về lịch tập phòng Gym tiêu chuẩn!',
+            isTravelWorkoutMode ? '🧳' : '🏋️'
+        );
+    }
+
+    function applyTravelWorkoutModeUI() {
+        const btn = document.getElementById('btnToggleTravelWorkoutMode');
+        const textEl = document.getElementById('travelWorkoutModeBtnText');
+        const banner = document.getElementById('travelWorkoutModeBanner');
+
+        if (textEl) {
+            textEl.innerText = isTravelWorkoutMode
+                ? '🧳 Chế độ Công tác: ĐANG BẬT (Dumbbell/Bodyweight)'
+                : '🧳 Chế độ Công tác: TẮT';
+        }
+        if (btn) {
+            btn.className = isTravelWorkoutMode
+                ? 'px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white border border-amber-600 text-xs font-black rounded-lg transition flex items-center gap-1.5 shadow-sm ring-2 ring-amber-300'
+                : 'px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1.5 shadow-sm';
+        }
+        if (banner) {
+            banner.classList.toggle('hidden', !isTravelWorkoutMode);
+        }
+    }
+
+    // =========================================================================
+    // 2. TÍCH CHỌN HOÀN THÀNH TỪNG BỮA ĂN (MEAL CHECK-OFF)
+    // =========================================================================
+    function getTodayMealStorageKey() {
+        const name = document.getElementById('clientName')?.value.trim() || 'default';
+        const today = typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+        return `macro_checked_meals_${today}_${name}`;
+    }
+
+    function getTodayCheckedMeals() {
+        try {
+            return JSON.parse(localStorage.getItem(getTodayMealStorageKey()) || '[]');
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function setTodayCheckedMeals(arr) {
+        try {
+            localStorage.setItem(getTodayMealStorageKey(), JSON.stringify(arr || []));
+        } catch (e) {}
+    }
+
+    function toggleMealChecked(mealIdx) {
+        let checked = getTodayCheckedMeals();
+        if (checked.includes(mealIdx)) {
+            checked = checked.filter(i => i !== mealIdx);
+        } else {
+            checked.push(mealIdx);
+            try {
+                if (navigator.vibrate) navigator.vibrate([60, 30, 60]);
+            } catch (e) {}
+        }
+        setTodayCheckedMeals(checked);
+
+        // Check if 100% complete to award discipline streak
+        const mealsArr = Array.isArray(window.latestStructuredMeals) ? window.latestStructuredMeals : [];
+        if (mealsArr.length > 0 && checked.length >= mealsArr.length) {
+            recordTodayDisciplineStreak();
+        }
+
+        if (typeof calculateAll === 'function') calculateAll();
+        else if (typeof renderMealCheckoffProgressUI === 'function') renderMealCheckoffProgressUI();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+    }
+
+    function renderMealCheckoffProgressUI() {
+        const card = document.getElementById('mealCompletionProgressCard');
+        const countText = document.getElementById('mealCheckoffCountText');
+        const macroText = document.getElementById('mealCheckoffMacrosSummary');
+        const bar = document.getElementById('mealCheckoffProgressBar');
+        const banner = document.getElementById('mealCheckoffCelebrationBanner');
+        if (!card) return;
+
+        const mealsArr = Array.isArray(window.latestStructuredMeals) ? window.latestStructuredMeals : [];
+        const total = mealsArr.length || 4;
+        const checked = getTodayCheckedMeals();
+        const doneCount = checked.filter(i => i < total).length;
+
+        let doneCal = 0;
+        let totalCal = 0;
+        mealsArr.forEach((m, idx) => {
+            const c = m.cal || 0;
+            totalCal += c;
+            if (checked.includes(idx)) doneCal += c;
+        });
+
+        const pct = total > 0 ? Math.min(100, Math.round((doneCount / total) * 100)) : 0;
+        if (countText) countText.innerText = `${doneCount}/${total} bữa`;
+        if (macroText) macroText.innerText = `~${doneCal.toLocaleString()} / ${totalCal.toLocaleString()} kcal (${pct}%)`;
+        if (bar) bar.style.width = `${pct}%`;
+
+        if (banner) {
+            banner.classList.toggle('hidden', pct < 100);
+        }
+    }
+
+    // =========================================================================
+    // 3. HỆ THỐNG CHUỖI NGÀY KỶ LUẬT (STREAK 🔥) & GAMIFICATION
+    // =========================================================================
+    function getStudentStreakLog() {
+        const name = document.getElementById('clientName')?.value.trim() || 'default';
+        try {
+            return JSON.parse(localStorage.getItem(`macro_discipline_streak_${name}`) || '[]');
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function setStudentStreakLog(arr) {
+        const name = document.getElementById('clientName')?.value.trim() || 'default';
+        try {
+            localStorage.setItem(`macro_discipline_streak_${name}`, JSON.stringify(arr || []));
+        } catch (e) {}
+    }
+
+    function recordTodayDisciplineStreak() {
+        const today = typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+        let log = getStudentStreakLog();
+        if (!log.includes(today)) {
+            log.push(today);
+            setStudentStreakLog(log);
+            updateStudentStreakUI();
+        }
+    }
+
+    function calculateStudentStreak(profileName) {
+        const name = profileName || document.getElementById('clientName')?.value.trim() || 'default';
+        let log = [];
+        try {
+            log = JSON.parse(localStorage.getItem(`macro_discipline_streak_${name}`) || '[]');
+        } catch (e) {}
+
+        // Add attendanceLog dates
+        const pkg = (typeof currentPtPackage !== 'undefined') ? currentPtPackage : {};
+        const att = Array.isArray(pkg.attendanceLog) ? pkg.attendanceLog : [];
+        att.forEach(d => { if (!log.includes(d)) log.push(d); });
+
+        // Add history dates
+        if (typeof workoutSessionHistory !== 'undefined' && Array.isArray(workoutSessionHistory)) {
+            workoutSessionHistory.forEach(s => {
+                if (s.date && s.date.includes('/')) {
+                    const parts = s.date.split(' ').pop().split('/');
+                    if (parts.length === 3) {
+                        const iso = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                        if (!log.includes(iso)) log.push(iso);
+                    }
+                }
+            });
+        }
+
+        if (log.length === 0) {
+            return { count: 3, title: 'Chiến Binh Kỷ Luật 🔥', tier: 'bronze' };
+        }
+
+        log.sort();
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+        let streak = 0;
+        let checkDate = new Date();
+        // If today is not logged yet, start checking from yesterday
+        if (!log.includes(todayStr)) {
+            checkDate.setDate(checkDate.getDate() - 1);
+        }
+
+        for (let i = 0; i < 90; i++) {
+            const dStr = `${checkDate.getFullYear()}-${String(checkDate.getMonth()+1).padStart(2,'0')}-${String(checkDate.getDate()).padStart(2,'0')}`;
+            if (log.includes(dStr)) {
+                streak++;
+                checkDate.setDate(checkDate.getDate() - 1);
+            } else {
+                break;
+            }
+        }
+
+        streak = Math.max(1, streak);
+
+        let title = 'Tân Binh Quyết Tâm 🔥';
+        let tier = 'starter';
+        if (streak >= 30) {
+            title = 'Chiến Binh Titan 👑';
+            tier = 'titan';
+        } else if (streak >= 14) {
+            title = 'Huy Hiệu Vàng 🥇';
+            tier = 'gold';
+        } else if (streak >= 7) {
+            title = 'Huy Hiệu Bạc 🥈';
+            tier = 'silver';
+        } else if (streak >= 3) {
+            title = 'Chiến Binh Kỷ Luật ⚡';
+            tier = 'bronze';
+        }
+
+        return { count: streak, title, tier };
+    }
+
+    function updateStudentStreakUI() {
+        const info = calculateStudentStreak();
+        const badge = document.getElementById('studentStreakBadge');
+        if (badge) {
+            badge.innerText = `🔥 Chuỗi ${info.count} ngày (${info.title.split(' ')[0]})`;
+            badge.title = `Chuỗi ${info.count} ngày kỷ luật liên tiếp - ${info.title}`;
+        }
+        const fcBadge = document.getElementById('fcStreakBadge');
+        if (fcBadge) {
+            fcBadge.innerText = `🔥 Chuỗi ${info.count} Ngày`;
+        }
+    }
+
+    function showStreakDetailsModal() {
+        const info = calculateStudentStreak();
+        const modal = document.getElementById('modalStreakDetails');
+        const countText = document.getElementById('streakModalCountText');
+        const titleText = document.getElementById('streakModalBadgeTitle');
+        if (countText) countText.innerText = `🔥 ${info.count} Ngày Kỷ Luật`;
+        if (titleText) titleText.innerText = info.title;
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeStreakDetailsModal() {
+        const modal = document.getElementById('modalStreakDetails');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+            if (typeof updateStudentStreakUI === 'function') updateStudentStreakUI();
+            if (typeof renderMealCheckoffProgressUI === 'function') renderMealCheckoffProgressUI();
+            if (typeof applyTravelWorkoutModeUI === 'function') applyTravelWorkoutModeUI();
+        }, 600);
+    });
+    
+
+// --- NEXT APP MODULE SECTION ---
+
+
+    // =========================================================================
+    // ENGINE PERIODIZATION: LỊCH XOAY VÒNG THEO BUỔI (ROLLING DAY SPLIT)
+    // =========================================================================
+    let workoutSplitMode = 'calendar'; // 'calendar' | 'rolling'
+
+    function getActiveWorkoutDays() {
+        if (workoutSplitMode === 'rolling') {
+            const keys = Object.keys(weeklyWorkoutPlan).filter(k => k.startsWith('day_') || k.startsWith('d_'));
+            if (keys.length === 0) {
+                return [
+                    { key: 'day_1', label: 'Buổi 1 (Day 1)' },
+                    { key: 'day_2', label: 'Buổi 2 (Day 2)' },
+                    { key: 'day_3', label: 'Buổi 3 (Day 3)' },
+                    { key: 'day_4', label: 'Buổi 4 (Day 4)' }
+                ];
+            }
+            keys.sort((a, b) => (parseInt(a.replace(/\D/g, '')) || 0) - (parseInt(b.replace(/\D/g, '')) || 0));
+            return keys.map((k, i) => {
+                const plan = weeklyWorkoutPlan[k];
+                const customTitle = plan && plan.title ? ` • ${plan.title.split('(')[0].trim().slice(0, 16)}` : '';
+                return {
+                    key: k,
+                    label: `Buổi ${i + 1}${customTitle}`
+                };
+            });
+        }
+        return DAYS_OF_WEEK;
+    }
+
+    function toggleWorkoutSplitMode() {
+        if (workoutSplitMode === 'calendar') {
+            workoutSplitMode = 'rolling';
+            const hasRollingKeys = Object.keys(weeklyWorkoutPlan).some(k => k.startsWith('day_'));
+            if (!hasRollingKeys) {
+                const newPlan = {};
+                let dayNum = 1;
+                DAYS_OF_WEEK.forEach(d => {
+                    const p = weeklyWorkoutPlan[d.key];
+                    if (p && Array.isArray(p.items) && p.items.length > 0) {
+                        newPlan[`day_${dayNum}`] = {
+                            title: p.title || `Buổi ${dayNum}`,
+                            items: JSON.parse(JSON.stringify(p.items))
+                        };
+                        dayNum++;
+                    }
+                });
+                if (Object.keys(newPlan).length === 0) {
+                    newPlan['day_1'] = { title: 'Buổi 1: Upper / Ngực & Lưng', items: [] };
+                    newPlan['day_2'] = { title: 'Buổi 2: Lower / Đùi & Mông', items: [] };
+                    newPlan['day_3'] = { title: 'Buổi 3: Rest / Nghỉ phục hồi', items: [] };
+                    newPlan['day_4'] = { title: 'Buổi 4: Full Body / Toàn Thân', items: [] };
+                }
+                weeklyWorkoutPlan = newPlan;
+            }
+            currentSelectedDay = Object.keys(weeklyWorkoutPlan)[0] || 'day_1';
+        } else {
+            workoutSplitMode = 'calendar';
+            const hasCalendarKeys = Object.keys(weeklyWorkoutPlan).some(k => ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].includes(k));
+            if (!hasCalendarKeys) {
+                const newPlan = {};
+                DAYS_OF_WEEK.forEach(d => { newPlan[d.key] = { title: 'Nghỉ ngơi phục hồi', items: [] }; });
+                const rollingKeys = Object.keys(weeklyWorkoutPlan).sort((a,b)=>(parseInt(a.replace(/\D/g,''))||0)-(parseInt(b.replace(/\D/g,''))||0));
+                rollingKeys.slice(0, 7).forEach((k, idx) => {
+                    const targetKey = DAYS_OF_WEEK[idx].key;
+                    newPlan[targetKey] = weeklyWorkoutPlan[k];
+                });
+                weeklyWorkoutPlan = newPlan;
+            }
+            currentSelectedDay = 'mon';
+        }
+
+        applyWorkoutSplitModeUI();
+        renderDaySelector();
+        renderCurrentDayWorkout();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        showToastNotification(
+            workoutSplitMode === 'rolling'
+                ? '🔄 Đã bật Chế độ Lịch Xoay Vòng (Day 1... Day N)! Học viên nghỉ ngày nào có thể tập tiếp buổi kế tiếp mà không lo mất bài.'
+                : '📅 Đã chuyển về Lịch Thứ 2 – Chủ Nhật cố định theo tuần!',
+            workoutSplitMode === 'rolling' ? '🔄' : '📅'
+        );
+    }
+
+    function applyWorkoutSplitModeUI() {
+        const textEl = document.getElementById('splitModeIndicatorText');
+        const rollingGroup = document.getElementById('rollingSplitControlGroup');
+        const bar = document.getElementById('daySelectorBar');
+
+        if (textEl) {
+            textEl.innerText = workoutSplitMode === 'rolling'
+                ? '🔄 Lịch Xoay Vòng Theo Buổi (Day 1... Day N)'
+                : '📅 Lịch Thứ 2 – CN (Cố định 7 ngày)';
+        }
+        if (rollingGroup) {
+            rollingGroup.classList.toggle('hidden', workoutSplitMode !== 'rolling');
+        }
+        if (bar) {
+            if (workoutSplitMode === 'rolling') {
+                const count = getActiveWorkoutDays().length;
+                bar.className = count <= 4
+                    ? 'grid grid-cols-2 sm:grid-cols-4 gap-2 no-print'
+                    : (count <= 6 ? 'grid grid-cols-3 sm:grid-cols-6 gap-2 no-print' : 'grid grid-cols-4 sm:grid-cols-8 gap-2 no-print');
+            } else {
+                bar.className = 'grid grid-cols-4 sm:grid-cols-7 gap-2 no-print';
+            }
+        }
+    }
+
+    function addRollingDay() {
+        if (workoutSplitMode !== 'rolling') return;
+        const keys = Object.keys(weeklyWorkoutPlan).filter(k => k.startsWith('day_'));
+        const nextNum = keys.length + 1;
+        const newKey = `day_${nextNum}`;
+        weeklyWorkoutPlan[newKey] = {
+            title: `Buổi ${nextNum}: Tập Bổ Trợ / Cardio`,
+            items: []
+        };
+        currentSelectedDay = newKey;
+        applyWorkoutSplitModeUI();
+        renderDaySelector();
+        renderCurrentDayWorkout();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        showToastNotification(`Đã thêm Buổi ${nextNum} vào chu kỳ xoay vòng!`, '➕');
+    }
+
+    function removeRollingDay() {
+        if (workoutSplitMode !== 'rolling') return;
+        const keys = Object.keys(weeklyWorkoutPlan).filter(k => k.startsWith('day_'));
+        if (keys.length <= 2) {
+            showToastNotification('Chu kỳ xoay vòng cần tối thiểu 2 buổi!', '⚠️');
+            return;
+        }
+        keys.sort((a,b)=>(parseInt(a.replace(/\D/g,''))||0)-(parseInt(b.replace(/\D/g,''))||0));
+        const lastKey = keys[keys.length - 1];
+        delete weeklyWorkoutPlan[lastKey];
+        currentSelectedDay = keys[keys.length - 2];
+        applyWorkoutSplitModeUI();
+        renderDaySelector();
+        renderCurrentDayWorkout();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        showToastNotification(`Đã bớt buổi cuối cùng khỏi chu kỳ!`, '🗑️');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+            if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
+        }, 700);
+    });
+    
+
+// --- NEXT APP MODULE SECTION ---
+
+
+    // =========================================================================
+    // ENGINE HUMAN-CENTRIC UX & NEXT-GEN COACHING FEATURES
+    // =========================================================================
+    let isFemaleLutealPhaseActive = false;
+    let isFamilyMealPrepMode = false;
+    let dailyBioReadiness = {
+        doms: 'good',   // 'good' | 'mid' | 'low'
+        sleep: 'good',  // 'good' | 'mid' | 'low'
+        energy: 'good', // 'good' | 'mid' | 'low'
+        autoRegApplied: false
+    };
+    let activeVoiceRecogInstance = null;
+    let selectedFormCheckVideoFile = null;
+
+    // 1. VÒNG TRÒN TIẾN ĐỘ (APPLE FITNESS ACTIVITY RINGS) Ở ĐẦU TRANG
+    function buildActivityRingsWidgetHtml(stats) {
+        const mealPct = Math.min(100, Math.round((stats.mealsDone / Math.max(1, stats.mealsTotal)) * 100));
+        const waterPct = Math.min(100, Math.round((stats.waterCups / Math.max(1, stats.totalCups)) * 100));
+        const workoutPct = stats.totalSets > 0 ? Math.min(100, Math.round((stats.doneSets / stats.totalSets) * 100)) : 100;
+
+        // Đồng tâm 3 vòng SVG: Outer (r=44, C=276.46), Middle (r=33, C=207.35), Inner (r=22, C=138.23)
+        const c1 = 276.46, o1 = +(c1 * (1 - mealPct / 100)).toFixed(1);
+        const c2 = 207.35, o2 = +(c2 * (1 - waterPct / 100)).toFixed(1);
+        const c3 = 138.23, o3 = +(c3 * (1 - workoutPct / 100)).toFixed(1);
+
+        const allClosed = mealPct >= 100 && waterPct >= 100 && workoutPct >= 100;
+        const isDark = document.documentElement.classList.contains('dark');
+        const trackMeal = isDark ? 'rgba(234, 88, 12, 0.22)' : '#ffedd5';
+        const trackWater = isDark ? 'rgba(14, 165, 233, 0.22)' : '#e0f2fe';
+        const trackWorkout = isDark ? 'rgba(16, 185, 129, 0.22)' : '#d1fae5';
+
+        return `
+            <div id="appleActivityRingsBanner" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-4 w-full md:w-auto">
+                    <!-- 3 Vòng Tròn Đồng Tâm (Concentric Activity Rings) -->
+                    <div class="relative w-28 h-28 flex-shrink-0 flex items-center justify-center">
+                        <svg class="w-28 h-28 -rotate-90" viewBox="0 0 108 108">
+                            <!-- Background Tracks -->
+                            <circle cx="54" cy="54" r="44" fill="none" stroke="${trackMeal}" stroke-width="8" />
+                            <circle cx="54" cy="54" r="33" fill="none" stroke="${trackWater}" stroke-width="8" />
+                            <circle cx="54" cy="54" r="22" fill="none" stroke="${trackWorkout}" stroke-width="8" />
+                            <!-- Progress Rings: Cam (Đạm/Calo) • Xanh dương (Nước) • Xanh lá (Hiệp tập) -->
+                            <circle cx="54" cy="54" r="44" fill="none" stroke="#ea580c" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c1}" stroke-dashoffset="${o1}" />
+                            <circle cx="54" cy="54" r="33" fill="none" stroke="#0ea5e9" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c2}" stroke-dashoffset="${o2}" />
+                            <circle cx="54" cy="54" r="22" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c3}" stroke-dashoffset="${o3}" />
+                        </svg>
+                        <div class="ring-center-label absolute inset-0 flex flex-col items-center justify-center text-center">
+                            <span class="ring-center-label text-xs font-black text-slate-800">${Math.round((mealPct + waterPct + workoutPct) / 3)}%</span>
+                            <span class="ring-center-label text-[9px] font-bold text-slate-400 uppercase">Hôm nay</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${allClosed ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}">
+                                ${allClosed ? '🏆 Đã khép kín cả 3 vòng hôm nay!' : '🎯 Vòng Tròn Tiến Độ Ngày (Activity Rings)'}
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs">
+                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="flex items-center justify-between font-extrabold text-orange-600">
+                                    <span>🟠 Đạm &amp; Bữa ăn</span>
+                                    <span>${mealPct}%</span>
+                                </div>
+                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.mealsDone}/${stats.mealsTotal} bữa (${stats.proG}g P)</div>
+                            </div>
+                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="flex items-center justify-between font-extrabold text-sky-500">
+                                    <span>🔵 Nước uống</span>
+                                    <span>${waterPct}%</span>
+                                </div>
+                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.consumedLiters}/${stats.waterMin.toFixed(1)}L (${stats.waterCups}/${stats.totalCups} cốc)</div>
+                            </div>
+                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="flex items-center justify-between font-extrabold text-emerald-600">
+                                    <span>🟢 Hiệp tập</span>
+                                    <span>${workoutPct}%</span>
+                                </div>
+                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.doneSets}/${stats.totalSets} hiệp (${stats.dayLabel})</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    // 2. NÚT CHỌN NHANH (QUICK CHIPS) CHO CÂN NẶNG (#logWeight) & VÒNG EO (#measWaistInput)
+    function getLatestBaseWeight() {
+        const curInput = parseFloat(document.getElementById('logWeight')?.value);
+        if (Number.isFinite(curInput) && curInput > 0) return curInput;
+        if (Array.isArray(currentWeightLogs) && currentWeightLogs.length > 0) {
+            return parseFloat(currentWeightLogs[currentWeightLogs.length - 1].weight) || 70;
+        }
+        return parseFloat(document.getElementById('weight')?.value) || 70;
+    }
+
+    function updateQuickWeightBaseLabel() {
+        const lbl = document.getElementById('quickWeightBaseLabel');
+        if (!lbl) return;
+        const baseW = (Array.isArray(currentWeightLogs) && currentWeightLogs.length > 0)
+            ? parseFloat(currentWeightLogs[currentWeightLogs.length - 1].weight)
+            : (parseFloat(document.getElementById('weight')?.value) || 70);
+        lbl.innerText = `${baseW.toFixed(1)}kg`;
+    }
+
+    function adjustQuickWeightChip(delta) {
+        const inp = document.getElementById('logWeight');
+        if (!inp) return;
+        const base = getLatestBaseWeight();
+        const nextVal = Math.max(25, +(base + delta).toFixed(1));
+        inp.value = nextVal.toFixed(1);
+        updateQuickWeightBaseLabel();
+        showToastNotification(`Đã chọn nhanh cân nặng: ${nextVal.toFixed(1)} kg (Bấm "+ Ghi nhận kg" để lưu)`, '⚖️');
+    }
+
+    function adjustQuickWaistChip(delta) {
+        const inp = document.getElementById('measWaistInput');
+        if (!inp) return;
+        let base = parseFloat(inp.value);
+        if (!Number.isFinite(base) || base <= 0) {
+            if (typeof bodyMeasurementLogs !== 'undefined' && Array.isArray(bodyMeasurementLogs) && bodyMeasurementLogs.length > 0) {
+                base = parseFloat(bodyMeasurementLogs[bodyMeasurementLogs.length - 1].waist) || 78;
+            } else {
+                base = parseFloat(document.getElementById('navyWaist')?.value) || 78;
+            }
+        }
+        const nextVal = Math.max(45, +(base + delta).toFixed(1));
+        inp.value = nextVal.toFixed(1);
+        showToastNotification(`Đã chọn nhanh vòng eo: ${nextVal.toFixed(1)} cm`, '📏');
+    }
+
+    // 3. NHẬP LIỆU BẰNG GIỌNG NÓI (WEB SPEECH API) TRONG GYM FOCUS MODE
+    function parseAndApplyVoiceSetTranscript(transcriptText, targetSetIdx = null) {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        if (!plan || !plan.items || !plan.items[currentFocusExIndex]) return null;
+        const ex = plan.items[currentFocusExIndex];
+        const logs = ensureExerciseSetLogs(ex);
+
+        // Nếu không truyền targetSetIdx, tự động chọn hiệp đầu tiên chưa hoàn thành
+        let sIdx = targetSetIdx;
+        if (sIdx === null || sIdx === undefined || !logs[sIdx]) {
+            sIdx = logs.findIndex(s => !s.done);
+            if (sIdx === -1) sIdx = logs.length - 1;
+        }
+        if (!logs[sIdx]) return null;
+
+        const normalized = String(transcriptText || '')
+            .toLowerCase()
+            .replace(/phẩy|chấm/g, '.')
+            .replace(/rưỡi/g, '.5');
+
+        const nums = normalized.match(/\d+(?:\.\d+)?/g);
+        if (!nums || nums.length === 0) {
+            showToastNotification(`Không nhận diện được số từ câu nói: "${transcriptText}"`, '⚠️');
+            return null;
+        }
+
+        const weightVal = parseFloat(nums[0]);
+        const repsVal = nums.length >= 2 ? parseInt(nums[1], 10) : (parseInt(logs[sIdx].reps) || 10);
+
+        logs[sIdx].weight = String(weightVal);
+        logs[sIdx].reps = String(repsVal);
+        logs[sIdx].done = true;
+
+        renderGymFocusModeUI();
+        updateDayTotalVolumeBadgeOnly();
+        saveWorkingDraftToLocal();
+        startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${sIdx + 1}/${logs.length})`);
+        if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+
+        showToastNotification(`🎙️ Đã nhập bằng giọng nói Hiệp ${sIdx + 1}: ${weightVal}kg × ${repsVal} cái!`, '✅');
+        return { setIdx: sIdx, weight: weightVal, reps: repsVal };
+    }
+
+    function startVoiceSetInput(targetSetIdx = null) {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const banner = document.getElementById('voiceRecognitionStatusBanner');
+        const textEl = document.getElementById('voiceRecognitionStatusText');
+
+        if (!SpeechRec) {
+            const sample = prompt('Trình duyệt không hỗ trợ trực tiếp Mic hoặc đang tắt quyền Mic. Nhập câu nói mẫu (VD: "60 ký 10 cái"):', '60 ký 10 cái');
+            if (sample) parseAndApplyVoiceSetTranscript(sample, targetSetIdx);
+            return;
+        }
+
+        try {
+            if (activeVoiceRecogInstance) {
+                activeVoiceRecogInstance.stop();
+            }
+            const recog = new SpeechRec();
+            activeVoiceRecogInstance = recog;
+            recog.lang = 'vi-VN';
+            recog.interimResults = false;
+            recog.maxAlternatives = 1;
+
+            if (banner) banner.classList.remove('hidden');
+            if (textEl) textEl.innerText = `🎙️ Đang nghe Hiệp ${targetSetIdx !== null ? targetSetIdx + 1 : 'tiếp theo'}... Hãy nói: "60 ký 10 cái"`;
+
+            recog.onresult = (event) => {
+                const spoken = event.results?.[0]?.[0]?.transcript || '';
+                if (banner) banner.classList.add('hidden');
+                parseAndApplyVoiceSetTranscript(spoken, targetSetIdx);
+            };
+            recog.onerror = () => {
+                if (banner) banner.classList.add('hidden');
+                showToastNotification('Không nghe rõ hoặc chưa cấp quyền Micro!', '⚠️');
+            };
+            recog.onend = () => {
+                if (banner) banner.classList.add('hidden');
+            };
+            recog.start();
+        } catch (err) {
+            if (banner) banner.classList.add('hidden');
+        }
+    }
+
+    function stopVoiceSetInput() {
+        if (activeVoiceRecogInstance) {
+            try { activeVoiceRecogInstance.stop(); } catch (e) {}
+            activeVoiceRecogInstance = null;
+        }
+        document.getElementById('voiceRecognitionStatusBanner')?.classList.add('hidden');
+    }
+
+    // 4. HIỆU ỨNG ĂN MỪNG VI MÔ (MICRO-CELEBRATIONS - CANVAS CONFETTI 1.5 GIÂY)
+    function triggerMicroCelebration(titleText, subtitleTemplate) {
+        const studentName = document.getElementById('clientName')?.value.trim() || 'bạn';
+        const finalSub = String(subtitleTemplate || 'Chúc mừng {name} đã hoàn thành xuất sắc mục tiêu!').replace(/\{name\}/g, studentName);
+
+        const banner = document.getElementById('microCelebrationBanner');
+        const titleEl = document.getElementById('microCelebrationTitle');
+        const subEl = document.getElementById('microCelebrationSubtitle');
+        if (titleEl) titleEl.innerText = titleText || '🎉 Xuất sắc!';
+        if (subEl) subEl.innerText = finalSub;
+        if (banner) banner.classList.remove('hidden');
+
+        const canvas = document.getElementById('microCelebrationConfettiCanvas');
+        if (canvas && canvas.getContext) {
+            canvas.width = window.innerWidth || 800;
+            canvas.height = window.innerHeight || 600;
+            canvas.classList.remove('hidden');
+            const ctx = canvas.getContext('2d');
+            const colors = ['#ea580c', '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e'];
+            const particles = Array.from({ length: 55 }, (_, i) => ({
+                x: (canvas.width * ((i * 17) % 100)) / 100,
+                y: -10 - (i % 40),
+                vx: ((i % 7) - 3) * 1.8,
+                vy: 3.5 + (i % 5) * 1.3,
+                size: 6 + (i % 5),
+                color: colors[i % colors.length]
+            }));
+
+            const startTs = Date.now();
+            function stepConfetti() {
+                const elapsed = Date.now() - startTs;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, p.size, p.size * 0.7);
+                });
+                if (elapsed < 1500) {
+                    requestAnimationFrame(stepConfetti);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    canvas.classList.add('hidden');
+                }
+            }
+            requestAnimationFrame(stepConfetti);
+        }
+
+        setTimeout(() => {
+            if (banner) banner.classList.add('hidden');
+        }, 2600);
+    }
+
+    function checkAndCelebrateLastWorkoutSet() {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) return;
+        let total = 0, done = 0;
+        plan.items.forEach(ex => {
+            const effSets = getDeloadEffectiveSets(ex.sets);
+            const l = ensureExerciseSetLogs(ex).slice(0, effSets);
+            total += l.length;
+            done += l.filter(s => s.done).length;
+        });
+        if (total > 0 && done === total) {
+            triggerMicroCelebration(
+                '🔥 HOÀN THÀNH 100% BUỔI TẬP HÔM NAY!',
+                'Quá tuyệt vời {name} ơi! Bạn đã chinh phục trọn vẹn tất cả các hiệp tập hôm nay!'
+            );
+        }
+        if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+    }
+
+    // 5. CHỈ SỐ SẴN SÀNG TẬP LUYỆN ĐẦU NGÀY (DAILY READINESS & AUTO-REGULATION)
+    function setBioReadinessFactor(factor, level) {
+        if (!dailyBioReadiness) dailyBioReadiness = { doms: 'good', sleep: 'good', energy: 'good', autoRegApplied: false };
+        dailyBioReadiness[factor] = level;
+        renderBioReadinessUI();
+        saveWorkingDraftToLocal();
+    }
+
+    function renderBioReadinessUI() {
+        const factors = ['doms', 'sleep', 'energy'];
+        const prefixMap = { doms: 'bioDoms_', sleep: 'bioSleep_', energy: 'bioEnergy_' };
+        factors.forEach(f => {
+            ['good', 'mid', 'low'].forEach(lv => {
+                const btn = document.getElementById(prefixMap[f] + lv);
+                if (!btn) return;
+                const isSel = (dailyBioReadiness[f] || 'good') === lv;
+                if (isSel) {
+                    const activeColor = lv === 'good' ? 'bg-emerald-600 text-white' : (lv === 'mid' ? 'bg-amber-500 text-white' : 'bg-rose-600 text-white');
+                    btn.className = `px-2 py-1 rounded-lg text-[10px] font-extrabold ${activeColor} transition shadow-2xs`;
+                } else {
+                    btn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+                }
+            });
+        });
+
+        const isLowSleepOrEnergy = dailyBioReadiness.sleep === 'low' || dailyBioReadiness.energy === 'low' || dailyBioReadiness.doms === 'low';
+        const badge = document.getElementById('readinessScoreBadge');
+        const banner = document.getElementById('bioReadinessAutoRegBanner');
+        const btnHeader = document.getElementById('btnAutoRegulateSession');
+
+        if (isLowSleepOrEnergy) {
+            if (badge) {
+                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300';
+                badge.innerText = dailyBioReadiness.autoRegApplied
+                    ? '🛡️ Đã bật Giảm tải 1 buổi (-1 Hiệp & RPE 7)'
+                    : '⚠️ Cơ thể cần giảm tải nhẹ hôm nay (Khuyên RPE 7)';
+            }
+            if (banner) banner.classList.toggle('hidden', !!dailyBioReadiness.autoRegApplied);
+            if (btnHeader) btnHeader.classList.remove('hidden');
+        } else {
+            if (badge) {
+                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800';
+                badge.innerText = 'Sẵn sàng 100% • Tập chuẩn giáo án';
+            }
+            if (banner) banner.classList.add('hidden');
+            if (btnHeader) btnHeader.classList.add('hidden');
+        }
+    }
+
+    function applyOneClickBioAutoRegulation() {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
+            showToastNotification('Chưa có bài tập nào trong buổi hôm nay để giảm tải!', '⚠️');
+            return;
+        }
+        plan.items.forEach(ex => {
+            const curSets = parseInt(ex.sets) || 3;
+            ex.sets = Math.max(1, curSets - 1);
+            ex.note = '🛡️ Auto-Reg: Trần RPE 7 (Giảm 1 hiệp do thiếu ngủ/mỏi cơ)';
+            ensureExerciseSetLogs(ex);
+        });
+        dailyBioReadiness.autoRegApplied = true;
+        renderBioReadinessUI();
+        renderCurrentDayWorkout();
+        renderDaySelector();
+        saveWorkingDraftToLocal();
+
+        if (typeof recordStudentAuditLog === 'function') {
+            const cName = document.getElementById('clientName')?.value.trim() || 'Học viên';
+            recordStudentAuditLog(cName, ['Kích hoạt Auto-Regulation giảm 1 hiệp/bài & lùi trần RPE 7 do thiếu ngủ/mệt mỏi']);
+        }
+        showToastNotification('🛡️ Đã kích hoạt Giảm Tải 1 Buổi: Giảm 1 hiệp mỗi bài & lùi trần RPE xuống 7, đồng thời ghi nhật ký báo cho PT!', '🛡️');
+    }
+
+    function toggleDailyAutoRegulation() {
+        applyOneClickBioAutoRegulation();
+    }
+
+    // 6. THEO DÕI SINH LÝ & CHU KỲ NĂNG LƯỢNG NỮ (LUTEAL PHASE)
+    function toggleFemaleLutealPhase(isChecked) {
+        isFemaleLutealPhaseActive = !!isChecked;
+        const chk = document.getElementById('chkFemaleLutealPhase');
+        if (chk) chk.checked = isFemaleLutealPhaseActive;
+        const banner = document.getElementById('femaleLutealAdviceBanner');
+        if (banner) banner.classList.toggle('hidden', !isFemaleLutealPhaseActive);
+
+        if (typeof renderWeightHistoryList === 'function') renderWeightHistoryList();
+        saveWorkingDraftToLocal();
+        if (isFemaleLutealPhaseActive) {
+            showToastNotification('🌸 Đã bật Chế độ Sinh lý Nữ (Luteal Phase): Tắt cảnh báo chững cân ảo & ưu tiên thực phẩm giàu Sắt/Magie!', '🌸');
+        }
+    }
+
+    // 7. QUAY / GỬI VIDEO CHECK FORM CHO PT (1-TAP FORM CHECK)
+    function openFormCheckModalFromEx(exIdx, setIdx = null) {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        const ex = (plan && plan.items && plan.items[exIdx]) ? plan.items[exIdx] : { name: 'Squat / RDL', reps: '10', sets: 3 };
+        const logs = ensureExerciseSetLogs(ex);
+        const targetSIdx = (setIdx !== null && logs[setIdx]) ? setIdx : Math.max(0, logs.findIndex(s => s.done));
+        const sLog = logs[targetSIdx >= 0 ? targetSIdx : 0] || { weight: 50, reps: 10 };
+        const w = sLog.weight || extractSuggestedWeightFromNote(ex) || 50;
+        const r = sLog.reps || ex.reps || 10;
+        const sNum = (targetSIdx >= 0 ? targetSIdx : 0) + 1;
+
+        const titleEl = document.getElementById('formCheckModalExTitle');
+        const msgEl = document.getElementById('formCheckAutoMessageText');
+        if (titleEl) titleEl.innerText = `📹 Check Form: ${ex.name}`;
+        if (msgEl) {
+            msgEl.value = `Anh Cường ơi check giúp em form bài ${ex.name} - Hiệp ${sNum} - ${w}kgx${r} nhé!`;
+        }
+        document.getElementById('formCheckVideoModal')?.classList.remove('hidden');
+    }
+
+    function closeFormCheckModal() {
+        document.getElementById('formCheckVideoModal')?.classList.add('hidden');
+    }
+
+    function onFormCheckVideoSelected(event) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        selectedFormCheckVideoFile = file;
+        const videoEl = document.getElementById('formCheckVideoPreview');
+        if (videoEl) {
+            videoEl.src = URL.createObjectURL(file);
+            videoEl.classList.remove('hidden');
+        }
+        showToastNotification('📹 Đã nạp clip tập luyện! Bấm Copy Nhãn hoặc Chia sẻ nhanh cho PT.', '📹');
+    }
+
+    function copyAndSendFormCheckZalo() {
+        const msg = document.getElementById('formCheckAutoMessageText')?.value || '';
+        copyTextSafe(msg, '📋 Đã copy nhãn Check Form! Hãy dán kèm clip vào Zalo của Coach nhé!');
+    }
+
+    async function shareFormCheckNative() {
+        const msg = document.getElementById('formCheckAutoMessageText')?.value || '';
+        if (navigator.share) {
+            try {
+                const shareData = { title: 'Check Form Bài Tập', text: msg };
+                if (selectedFormCheckVideoFile && navigator.canShare && navigator.canShare({ files: [selectedFormCheckVideoFile] })) {
+                    shareData.files = [selectedFormCheckVideoFile];
+                }
+                await navigator.share(shareData);
+                return;
+            } catch (e) {}
+        }
+        copyAndSendFormCheckZalo();
+    }
+
+    // 8. CHẾ ĐỘ "NẤU ĂN CHO CẢ GIA ĐÌNH" (FAMILY MEAL PREP MULTIPLIER)
+    function toggleFamilyMealPrepMode() {
+        isFamilyMealPrepMode = !isFamilyMealPrepMode;
+        renderFamilyMealPrepUI();
+        calculateAll();
+        saveWorkingDraftToLocal();
+        showToastNotification(
+            isFamilyMealPrepMode
+                ? '🍱 Đã bật Chế độ Nồi Ăn Chung Gia Đình: Không cần nấu 2 nồi riêng, chỉ cần gắp đúng số miếng/lạng chín ra bát của bạn!'
+                : 'Đã chuyển về hiển thị khẩu phần cá nhân tiêu chuẩn.',
+            '🍱'
+        );
+    }
+
+    function onFamilyMealConfigChange() {
+        if (!isFamilyMealPrepMode) isFamilyMealPrepMode = true;
+        renderFamilyMealPrepUI();
+        calculateAll();
+        saveWorkingDraftToLocal();
+    }
+
+    function renderFamilyMealPrepUI() {
+        const badge = document.getElementById('familyMealStatusBadge');
+        const btn = document.getElementById('btnToggleFamilyMealMode');
+        const count = parseInt(document.getElementById('familyMemberCountSelect')?.value) || 4;
+        if (badge) {
+            badge.className = isFamilyMealPrepMode
+                ? 'text-[10px] px-2 py-0.5 rounded-full bg-orange-600 text-white font-extrabold'
+                : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold';
+            badge.innerText = isFamilyMealPrepMode
+                ? `Đang bật: Nồi chung ${count} người`
+                : 'Đang tắt (Khẩu phần cá nhân)';
+        }
+        if (btn) {
+            btn.className = isFamilyMealPrepMode
+                ? 'px-3 py-1.5 rounded-xl font-extrabold text-xs border border-orange-600 bg-orange-600 text-white transition shadow-2xs'
+                : 'px-3 py-1.5 rounded-xl font-extrabold text-xs border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition shadow-2xs';
+            btn.innerText = isFamilyMealPrepMode ? '✓ Đang bật Nồi Gia Đình' : '🍱 Bật Nồi Gia Đình';
+        }
+    }
+
+    function buildFamilyMealCardInstructionHtml(mealIdx, mPro, mCarb, mFat, totalMeatRaw, mc) {
+        if (!isFamilyMealPrepMode) return '';
+        const famCount = Math.max(2, parseInt(document.getElementById('familyMemberCountSelect')?.value) || 4);
+        const myMeatRaw = Math.max(80, Math.round((totalMeatRaw * (mc.pShare || 0.25)) / 5) * 5);
+        const myMeatCooked = Math.round(myMeatRaw * 0.74);
+        const familyPotRaw = Math.round((myMeatRaw * famCount) / 50) * 50;
+        const piecesCount = Math.max(2, Math.round(myMeatCooked / 25));
+        const riceBowls = +((mCarb / 42)).toFixed(1);
+
+        return `
+            <div class="p-2.5 rounded-xl bg-white border border-slate-300 text-[11px] text-slate-700 space-y-1 shadow-2xs">
+                <div class="font-extrabold text-slate-800 flex items-center justify-between">
+                    <span>🍱 Nồi ăn chung gia đình (${famCount} người):</span>
+                    <span class="text-[10px] text-orange-600 font-bold">Không cần nấu riêng</span>
+                </div>
+                <div>• <strong>Cả nhà nấu chung:</strong> ~<strong>${familyPotRaw}g thịt/cá sống</strong> (luộc/hấp/rang nhạt trước khi rim mặn).</div>
+                <div class="text-emerald-800 bg-emerald-50/80 border border-emerald-200 px-2 py-1 rounded-lg font-semibold">
+                    👉 <strong>Gắp ra bát riêng của bạn:</strong> <strong>${piecesCount} miếng vừa ăn (~${myMeatCooked}g chín / ${(myMeatCooked/100).toFixed(1)} lạng chín)</strong> + <strong>${riceBowls} lưng bát cơm</strong> + 1 đĩa rau luộc.
+                </div>
+            </div>
+        `;
+    }
+
+    function applyHumanCentricProfileState(p) {
+        isFemaleLutealPhaseActive = !!p.isFemaleLutealPhaseActive;
+        const chkLuteal = document.getElementById('chkFemaleLutealPhase');
+        if (chkLuteal) chkLuteal.checked = isFemaleLutealPhaseActive;
+        const lutealBanner = document.getElementById('femaleLutealAdviceBanner');
+        if (lutealBanner) lutealBanner.classList.toggle('hidden', !isFemaleLutealPhaseActive);
+
+        isFamilyMealPrepMode = !!p.isFamilyMealPrepMode;
+        if (p.familyMemberCount && document.getElementById('familyMemberCountSelect')) {
+            document.getElementById('familyMemberCountSelect').value = String(p.familyMemberCount);
+        }
+        renderFamilyMealPrepUI();
+
+        if (p.dailyBioReadiness && typeof p.dailyBioReadiness === 'object') {
+            dailyBioReadiness = {
+                doms: p.dailyBioReadiness.doms || 'good',
+                sleep: p.dailyBioReadiness.sleep || 'good',
+                energy: p.dailyBioReadiness.energy || 'good',
+                autoRegApplied: !!p.dailyBioReadiness.autoRegApplied
+            };
+        } else {
+            dailyBioReadiness = { doms: 'good', sleep: 'good', energy: 'good', autoRegApplied: false };
+        }
+        renderBioReadinessUI();
+        updateQuickWeightBaseLabel();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => {
+            renderFamilyMealPrepUI();
+            renderBioReadinessUI();
+            updateQuickWeightBaseLabel();
+            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+        }, 750);
+    });
+    
+
+// --- NEXT APP MODULE SECTION ---
+
+
+    // =========================================================================
+    // ENGINE v12.0: UI/UX HAPTICS, SKELETON, DYNAMIC BAR, SWIPE, WORKOUT & TAB 6 BI
+    // =========================================================================
+    window.currentActiveMainTab = 'today';
+    let simulatedMuscleFatigue48h = {};
+    let currentPipExerciseKey = null;
+    let focusSwipeTouchState = { startX: 0, startY: 0, currentX: 0, setIdx: null };
+    let biActivityFeedFilter = 'all';
+    let globalAutoLockExpiredPackages = true;
+    let lockedClientProfilesMap = {};
+    let realtimeActivityFeedEvents = [];
+
+    // 1. HAPTIC FEEDBACK (RUNG PHẢN HỒI XÚC GIÁC MOBILE)
+    function triggerHapticFeedback(level = 'light') {
+        try {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                if (level === 'heavy') {
+                    navigator.vibrate([200, 80, 200]);
+                } else {
+                    navigator.vibrate(50);
+                }
+            }
+            window._lastHapticTriggered = { level, timestamp: Date.now() };
+        } catch (e) {}
+    }
+
+    // 2. SKELETON LOADING CHO CLOUD SYNC
+    function setCloudSyncSkeletonLoading(isLoading) {
+        const targetIds = ['cardWeightTracker', 'weeklyVolumeMiniDashboard', 'cardWorkoutSchedule'];
+        targetIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (isLoading) {
+                el.classList.add('cloud-skeleton-active');
+            } else {
+                el.classList.remove('cloud-skeleton-active');
+            }
+        });
+    }
+
+    // 3.1. FLOATING DOCK MANAGER (QUẢN LÝ CHỐNG CHỒNG CHÉO CÁC WIDGET NỔI GÓC DƯỚI)
+    function updateFloatingDockManager() {
+        const restWidget = document.getElementById('gymRestTimerWidget');
+        const pwaBanner = document.getElementById('pwaInstallBanner');
+        const pipWidget = document.getElementById('floatingPipVideoWidget');
+
+        const mobileNavEl = document.getElementById('mobileBottomNavBar');
+        const isPwaBannerVisible = !!(pwaBanner && !pwaBanner.classList.contains('hidden'));
+        const isMobileViewport = !!(mobileNavEl && window.getComputedStyle(mobileNavEl).display !== 'none') || window.innerWidth < 768;
+
+        if (isPwaBannerVisible && pwaBanner) {
+            const bannerHeight = pwaBanner.offsetHeight || 136;
+            const pwaOffsetPx = bannerHeight + 14;
+            pwaBanner.style.bottom = isMobileViewport ? '68px' : '12px';
+            const baseBottomPx = (isMobileViewport ? 68 : 16) + pwaOffsetPx;
+            if (restWidget) restWidget.style.bottom = `${baseBottomPx}px`;
+            if (pipWidget) pipWidget.style.bottom = `${baseBottomPx + 8}px`;
+        } else {
+            if (pwaBanner) pwaBanner.style.bottom = '';
+            // Cho phép class CSS bottom-20 md:bottom-5 hoạt động tự nhiên
+            if (restWidget) restWidget.style.bottom = '';
+            if (pipWidget) pipWidget.style.bottom = '';
+        }
+    }
+
+    let _isUpdatingFloatingDock = false;
+    function initFloatingDockObserver() {
+        updateFloatingDockManager();
+        window.addEventListener('resize', () => updateFloatingDockManager());
+        const targets = ['gymRestTimerWidget', 'pwaInstallBanner', 'floatingPipVideoWidget'];
+        if (typeof MutationObserver !== 'undefined') {
+            const obs = new MutationObserver(() => {
+                if (_isUpdatingFloatingDock) return;
+                _isUpdatingFloatingDock = true;
+                try {
+                    updateFloatingDockManager();
+                } finally {
+                    _isUpdatingFloatingDock = false;
+                }
+            });
+            targets.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+            });
+        }
+    }
+
+    function quickAddWaterCupFromFloatingBar() {
+        const nextCup = (typeof waterCupsConsumed !== 'undefined' ? waterCupsConsumed : 0) + 1;
+        if (typeof toggleWaterCup === 'function') toggleWaterCup(nextCup);
+        pushRealtimeActivityFeedEvent('nutrition', '💧', `Vừa uống thêm +1 cốc nước 250ml (Tổng ${nextCup} cốc hôm nay).`);
+        showToastNotification(`💧 +1 cốc nước (250ml)! Tổng: ${nextCup} cốc hôm nay`, '💧');
+    }
+
+    // 4. VUỐT ĐỂ HOÀN THÀNH (SWIPE-TO-COMPLETE) TRONG GYM FOCUS MODE
+    function onFocusSetCardTouchStart(e, setIdx) {
+        const touch = e.touches ? e.touches[0] : e;
+        focusSwipeTouchState = {
+            startX: touch.clientX,
+            startY: touch.clientY,
+            currentX: touch.clientX,
+            setIdx: setIdx
+        };
+    }
+
+    function onFocusSetCardTouchMove(e, setIdx) {
+        if (focusSwipeTouchState.setIdx !== setIdx) return;
+        const touch = e.touches ? e.touches[0] : e;
+        const deltaX = touch.clientX - focusSwipeTouchState.startX;
+        const deltaY = Math.abs(touch.clientY - focusSwipeTouchState.startY);
+        if (deltaX > 10 && deltaX > deltaY) {
+            focusSwipeTouchState.currentX = touch.clientX;
+            const card = document.getElementById(`focusSwipeSetCard_${setIdx}`);
+            if (card) {
+                card.style.transform = `translateX(${Math.min(110, deltaX)}px)`;
+            }
+        }
+    }
+
+    function onFocusSetCardTouchEnd(e, setIdx) {
+        const card = document.getElementById(`focusSwipeSetCard_${setIdx}`);
+        if (card) card.style.transform = '';
+        const changedTouch = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : null;
+        const endX = changedTouch ? changedTouch.clientX : focusSwipeTouchState.currentX;
+        const deltaX = endX - focusSwipeTouchState.startX;
+
+        if (focusSwipeTouchState.setIdx === setIdx && deltaX >= 65) {
+            completeFocusSetBySwipe(setIdx);
+        }
+        focusSwipeTouchState = { startX: 0, startY: 0, currentX: 0, setIdx: null };
+    }
+
+    function completeFocusSetBySwipe(setIdx) {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        if (!plan || !plan.items || !plan.items[currentFocusExIndex]) return false;
+        const ex = plan.items[currentFocusExIndex];
+        const logs = ensureExerciseSetLogs(ex);
+        if (!logs[setIdx]) return false;
+
+        // Nếu ô weight đang trống thì tự động điền mức tạ gợi ý Auto-Progression
+        if (!logs[setIdx].weight || logs[setIdx].weight === '') {
+            const hint = getExerciseOverloadHint(ex);
+            logs[setIdx].weight = String(getAutoProgressionPlaceholderWeight(ex, hint) || 50);
+        }
+        if (!logs[setIdx].reps || logs[setIdx].reps === '') {
+            logs[setIdx].reps = String((ex.reps || '10').split('-')[0] || 10);
+        }
+        logs[setIdx].done = true;
+
+        triggerHapticFeedback('light');
+        renderGymFocusModeUI();
+        updateDayTotalVolumeBadgeOnly();
+        saveWorkingDraftToLocal();
+        startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+        if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+        showToastNotification(`👉 Đã vuốt hoàn thành Hiệp ${setIdx + 1} (${logs[setIdx].weight}kg × ${logs[setIdx].reps})!`, '✅');
+        return true;
+    }
+
+    // 5. AUTO-PROGRESSION PLACEHOLDER & GHÉP NHÓM SUPERSET / GIANT-SET TRỰC QUAN
+    function getAutoProgressionPlaceholderWeight(ex, hintObj) {
+        const hint = hintObj || (typeof getExerciseOverloadHint === 'function' ? getExerciseOverloadHint(ex) : {});
+        if (hint && hint.nextWeight && hint.nextWeight > 0) return hint.nextWeight;
+        if (hint && hint.lastWeight && hint.lastWeight > 0) return +(parseFloat(hint.lastWeight) + 2.5).toFixed(1);
+        const noteMatch = String(ex?.note || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
+        if (noteMatch) return +(parseFloat(noteMatch[1]) + 2.5).toFixed(1);
+        return 52.5;
+    }
+
+    function toggleLinkSupersetWithNext(exIdx) {
+        const plan = weeklyWorkoutPlan[currentSelectedDay];
+        if (!plan || !plan.items || !plan.items[exIdx]) return;
+        const ex = plan.items[exIdx];
+        ex.linkedWithNext = !ex.linkedWithNext;
+        if (ex.linkedWithNext) {
+            ex.techniqueTag = '🔗 Superset A1-A2';
+            if (plan.items[exIdx + 1]) {
+                plan.items[exIdx + 1].techniqueTag = '🔗 Superset A1-A2';
+            }
+            triggerHapticFeedback('light');
+            showToastNotification(`🔗 Đã ghép nhóm Superset bài #${exIdx + 1} và bài #${exIdx + 2} (Đường viền ngoặc chung)!`, '🔗');
+        } else {
+            ex.techniqueTag = '';
+            showToastNotification(`Đã tách nhóm Superset ở bài #${exIdx + 1}.`, 'ℹ️');
+        }
+        renderCurrentDayWorkout();
+        saveWorkingDraftToLocal();
+    }
+
+    // 6. BIỂU ĐỒ NHIỆT PHỤC HỒI CƠ BẮP 48H (MUSCLE RECOVERY HEATMAP)
+
+    function computeMuscleRecovery48hScores() {
+        const scores = {};
+        MUSCLE_GROUPS_48H_META.forEach(m => {
+            scores[m.key] = { sets48h: 0, tonnage48h: 0, status: 'green', recoveryPct: 100 };
+        });
+
+        // Quét lịch sử buổi tập trong 48h gần nhất
+        const nowMs = Date.now();
+        if (typeof workoutHistoryLogs !== 'undefined' && Array.isArray(workoutHistoryLogs)) {
+            workoutHistoryLogs.forEach(entry => {
+                const entryTime = entry.timestamp ? new Date(entry.timestamp).getTime() : 0;
+                const hoursAgo = entryTime ? (nowMs - entryTime) / (1000 * 3600) : 24;
+                if (hoursAgo <= 48 && Array.isArray(entry.exercises)) {
+                    entry.exercises.forEach(ex => {
+                        const text = `${ex.name || ''} ${ex.muscle || ''}`.toLowerCase();
+                        MUSCLE_GROUPS_48H_META.forEach(m => {
+                            if (m.keywords.some(kw => text.includes(kw))) {
+                                scores[m.key].sets48h += (parseInt(ex.completedSets || ex.sets) || 3);
+                                scores[m.key].tonnage48h += (parseFloat(ex.volumeKg) || 1200);
+                            }
+                        });
+                    });
+                }
+            });
+        }
+
+        // Áp dụng thêm dữ liệu giả lập nếu PT/Học viên bấm test
+        Object.keys(simulatedMuscleFatigue48h).forEach(k => {
+            if (scores[k]) {
+                scores[k].sets48h += simulatedMuscleFatigue48h[k].sets;
+                scores[k].tonnage48h += simulatedMuscleFatigue48h[k].tonnage;
+            }
+        });
+
+        Object.keys(scores).forEach(k => {
+            const s = scores[k];
+            if (s.sets48h >= 6 || s.tonnage48h >= 2500) {
+                s.status = 'red';
+                s.recoveryPct = 35;
+            } else if (s.sets48h >= 2 || s.tonnage48h >= 800) {
+                s.status = 'yellow';
+                s.recoveryPct = 68;
+            } else {
+                s.status = 'green';
+                s.recoveryPct = 100;
+            }
+        });
+        return scores;
+    }
+
+    function renderMuscleRecoveryHeatmap() {
+        const svgBox = document.getElementById('muscleHeatmapSvgContainer');
+        const gridBox = document.getElementById('muscleRecoveryStatusGrid');
+        const warnBanner = document.getElementById('muscleConflictWarningBanner');
+        if (!svgBox || !gridBox) return;
+
+        const scores = computeMuscleRecovery48hScores();
+        const colorOf = (key) => {
+            const st = scores[key]?.status || 'green';
+            if (st === 'red') return '#ef4444';
+            if (st === 'yellow') return '#f59e0b';
+            return '#10b981';
+        };
+
+        svgBox.innerHTML = `
+            <div class="text-center">
+                <svg viewBox="0 0 120 150" class="w-24 h-28 mx-auto">
+                    <circle cx="60" cy="16" r="10" fill="#64748b"/>
+                    <!-- Vai (Shoulders) -->
+                    <ellipse cx="34" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
+                    <ellipse cx="86" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
+                    <!-- Ngực (Chest) -->
+                    <rect x="43" y="29" width="34" height="20" rx="5" fill="${colorOf('chest')}"/>
+                    <!-- Bụng / Core -->
+                    <rect x="46" y="51" width="28" height="25" rx="4" fill="${colorOf('core')}"/>
+                    <!-- Tay (Arms) -->
+                    <rect x="24" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
+                    <rect x="86" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
+                    <!-- Đùi trước (Quads) -->
+                    <rect x="43" y="80" width="15" height="34" rx="5" fill="${colorOf('quads')}"/>
+                    <rect x="62" y="80" width="15" height="34" rx="5" fill="${colorOf('quads')}"/>
+                    <!-- Bắp chân (Calves) -->
+                    <rect x="45" y="117" width="11" height="22" rx="4" fill="${colorOf('calves')}"/>
+                    <rect x="64" y="117" width="11" height="22" rx="4" fill="${colorOf('calves')}"/>
+                </svg>
+                <span class="text-[10px] font-extrabold text-slate-600">Mặt Trước (Front)</span>
+            </div>
+            <div class="text-center">
+                <svg viewBox="0 0 120 150" class="w-24 h-28 mx-auto">
+                    <circle cx="60" cy="16" r="10" fill="#64748b"/>
+                    <!-- Vai sau -->
+                    <ellipse cx="34" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
+                    <ellipse cx="86" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
+                    <!-- Lưng / Xô (Back) -->
+                    <path d="M40,29 L80,29 L74,74 L46,74 Z" fill="${colorOf('back')}"/>
+                    <!-- Tay sau -->
+                    <rect x="24" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
+                    <rect x="86" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
+                    <!-- Mông & Đùi sau (Hams & Glutes) -->
+                    <rect x="42" y="76" width="36" height="14" rx="5" fill="${colorOf('hams_glutes')}"/>
+                    <rect x="43" y="92" width="15" height="24" rx="4" fill="${colorOf('hams_glutes')}"/>
+                    <rect x="62" y="92" width="15" height="24" rx="4" fill="${colorOf('hams_glutes')}"/>
+                    <!-- Bắp chân sau -->
+                    <rect x="45" y="118" width="11" height="21" rx="4" fill="${colorOf('calves')}"/>
+                    <rect x="64" y="118" width="11" height="21" rx="4" fill="${colorOf('calves')}"/>
+                </svg>
+                <span class="text-[10px] font-extrabold text-slate-600">Mặt Sau (Back)</span>
+            </div>
+        `;
+
+        gridBox.innerHTML = MUSCLE_GROUPS_48H_META.map(m => {
+            const sc = scores[m.key];
+            const badgeCls = sc.status === 'red'
+                ? 'bg-rose-50 border-rose-300 text-rose-800'
+                : (sc.status === 'yellow' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800');
+            const dotCls = sc.status === 'red' ? '🔴' : (sc.status === 'yellow' ? '🟡' : '🟢');
+            return `
+                <div class="p-2 rounded-xl border ${badgeCls}">
+                    <div class="font-extrabold text-[11px] truncate">${dotCls} ${m.label}</div>
+                    <div class="text-[10px] opacity-85 mt-0.5">Hồi phục: <strong>${sc.recoveryPct}%</strong> (${sc.sets48h} sets/48h)</div>
+                </div>
+            `;
+        }).join('');
+
+        // Kiểm tra xem lịch tập hôm nay có trùng nhóm cơ đang ĐỎ không
+        const plan = weeklyWorkoutPlan[currentSelectedDay] || { items: [] };
+        const conflictMuscles = [];
+        plan.items.forEach(ex => {
+            const text = `${ex.name || ''} ${ex.muscle || ''}`.toLowerCase();
+            MUSCLE_GROUPS_48H_META.forEach(m => {
+                if (scores[m.key].status === 'red' && m.keywords.some(kw => text.includes(kw))) {
+                    if (!conflictMuscles.includes(m.label)) conflictMuscles.push(m.label);
+                }
+            });
+        });
+
+        if (warnBanner) {
+            if (conflictMuscles.length > 0) {
+                warnBanner.classList.remove('hidden');
+                warnBanner.innerHTML = `⚠️ <strong>Cảnh báo Quá tải Nhóm cơ 48h:</strong> Nhóm cơ <strong>${conflictMuscles.join(', ')}</strong> đang ở vùng <strong>ĐỎ (Mỏi cơ cao do vừa cày trong 48h qua)</strong> nhưng vẫn xuất hiện trong lịch tập hôm nay! Khuyến nghị đổi sang ngày tập thân trên/nhóm cơ Xanh để tránh chấn thương.`;
+            } else {
+                warnBanner.classList.add('hidden');
+            }
+        }
+    }
+
+    function simulateYesterdayHeavyLegDay() {
+        simulatedMuscleFatigue48h = {
+            quads: { sets: 9, tonnage: 4200 },
+            hams_glutes: { sets: 8, tonnage: 3600 }
+        };
+        triggerHapticFeedback('heavy');
+        renderMuscleRecoveryHeatmap();
+        showToastNotification('🔥 Đã giả lập hôm qua tập Chân (Quads/Hams 7,800kg Tonnage): Phần đùi trên hình nộm đã chuyển ĐỎ!', '🔥');
+    }
+
+    function resetSimulatedMuscleFatigue() {
+        simulatedMuscleFatigue48h = {};
+        renderMuscleRecoveryHeatmap();
+        showToastNotification('Đã đặt lại biểu đồ nhiệt phục hồi cơ bắp theo dữ liệu thực tế.', '↺');
+    }
+
+    // 7. VIDEO PIP (PICTURE-IN-PICTURE FLOATING BUBBLE)
+    function minimizeDemoToFloatingPip() {
+        const title = document.getElementById('demoModalExName')?.innerText || 'Bài tập';
+        const cue = document.getElementById('demoModalCueText')?.innerText || '';
+        const tempo = document.getElementById('demoModalTempoTag')?.innerText || 'Tempo: 2-1-1';
+        const ytHref = document.getElementById('demoModalYoutubeShortsLink')?.getAttribute('href') || '#';
+        const libEx = EXERCISE_LIBRARY.find(e => e.name === title || title.includes(e.name.split('(')[0].trim()));
+        currentPipExerciseKey = libEx ? libEx.id : title;
+
+        document.getElementById('pipWidgetExTitle').innerText = title;
+        document.getElementById('pipWidgetTempoBadge').innerText = `⏱️ ${tempo}`;
+        document.getElementById('pipWidgetCueText').innerText = cue.replace('💡 Chỉ dẫn kỹ thuật chuẩn:', '').trim();
+        document.getElementById('pipWidgetYtLink').setAttribute('href', ytHref);
+        const svgBox = document.getElementById('pipWidgetSvgBox');
+        if (svgBox && typeof renderAnatomySVG === 'function') {
+            svgBox.innerHTML = (libEx && libEx.anatomy)
+                ? renderAnatomySVG(libEx.anatomy.view, libEx.anatomy.primary, libEx.anatomy.secondary)
+                : generateAnatomySVG(libEx || 'chest_mid');
+        }
+
+        closeExerciseDemoModal();
+        document.getElementById('floatingPipVideoWidget')?.classList.remove('hidden');
+        triggerHapticFeedback('light');
+        showToastNotification('📺 Đã thu nhỏ hướng dẫn kỹ thuật về góc màn hình (PIP Mode)! Bạn có thể vừa nhìn form vừa nhập tạ.', '📺');
+    }
+
+    function closeFloatingPipVideoWidget() {
+        document.getElementById('floatingPipVideoWidget')?.classList.add('hidden');
+    }
+
+    function expandPipBackToModal() {
+        closeFloatingPipVideoWidget();
+        if (currentPipExerciseKey) {
+            openExerciseDemoModal(currentPipExerciseKey);
+        }
+    }
+
+    // 8. TAB 6: PT ANALYTICS & COACHING (BI DASHBOARD 7 SUB-TABS - 100% REAL DATA)
+    window.addEventListener('DOMContentLoaded', () => {
+        initFloatingDockObserver();
+        if (typeof updateRestTimerSoundToggleUI === 'function') updateRestTimerSoundToggleUI();
+        if (typeof initCustomFoodBankSystem === 'function') initCustomFoodBankSystem();
+        setTimeout(() => {
+            updateFloatingDockManager();
+            renderMuscleRecoveryHeatmap();
+            renderPtAnalyticsBiDashboard();
+        }, 850);
+    });
+    
+
+// --- NEXT APP MODULE SECTION ---
+
+
+    // =========================================================================
+    // KHO THỰC PHẨM TỰ TẠO (CUSTOM FOOD BANK) & BIỂU ĐỒ TIẾN BỘ BÀI TẬP (e1RM)
+    // =========================================================================
+    const CUSTOM_FOOD_STORAGE_KEY = 'macro_custom_foods_v12';
+    let customFoodBank = {};
+    let exerciseProgressionChartInstance = null;
+
+    function loadCustomFoodBankFromStorage() {
+        try {
+            const raw = localStorage.getItem(CUSTOM_FOOD_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    customFoodBank = parsed;
+                }
+            }
+        } catch (e) {
+            console.warn('Load customFoodBank error:', e);
+        }
+        // Đồng bộ dự phòng từ IndexedDB nếu LocalStorage trống
+        if (typeof idbGetItem === 'function') {
+            idbGetItem(CUSTOM_FOOD_STORAGE_KEY).then(idbData => {
+                if (idbData && typeof idbData === 'object' && Object.keys(idbData).length > Object.keys(customFoodBank).length) {
+                    customFoodBank = { ...idbData, ...customFoodBank };
+                    localStorage.setItem(CUSTOM_FOOD_STORAGE_KEY, JSON.stringify(customFoodBank));
+                    injectCustomFoodsIntoFoodDbAndSelects();
+                }
+            }).catch(() => {});
+        }
+    }
+
+    function saveCustomFoodBankToStorage() {
+        try {
+            localStorage.setItem(CUSTOM_FOOD_STORAGE_KEY, JSON.stringify(customFoodBank));
+            if (typeof idbSetItem === 'function') {
+                idbSetItem(CUSTOM_FOOD_STORAGE_KEY, customFoodBank);
+            }
+        } catch (e) {
+            console.warn('Save customFoodBank error:', e);
+        }
+    }
+
+    function mergeCustomFoodsFromCloud(cloudFoods) {
+        if (!cloudFoods || typeof cloudFoods !== 'object') return;
+        customFoodBank = { ...customFoodBank, ...cloudFoods };
+        saveCustomFoodBankToStorage();
+        injectCustomFoodsIntoFoodDbAndSelects();
+    }
+
+    function initCustomFoodBankSystem() {
+        loadCustomFoodBankFromStorage();
+        injectCustomFoodsIntoFoodDbAndSelects();
+    }
+
+    function formatCustomFoodOptionLabel(item) {
+        const p = parseFloat(item.pro) || 0;
+        const c = parseFloat(item.carb) || 0;
+        const f = parseFloat(item.fat) || 0;
+        if (item.category === 'protein') {
+            return `⭐ ${item.name} (${p}g P, ${f}g F / 100g)`;
+        }
+        if (item.category === 'carb') {
+            return `⭐ ${item.name} (${c}g C, ${p}g P / 100g)`;
+        }
+        if (item.category === 'veg') {
+            const cal = Math.round(p * 4 + c * 4 + f * 9);
+            return `⭐ ${item.name} (${cal} kcal, ${c}g C / 100g)`;
+        }
+        return `⭐ ${item.name} (${f}g Fat / 100g - Tự tạo)`;
+    }
+
+    function injectCustomFoodsIntoFoodDbAndSelects() {
+        if (typeof FOOD_DB === 'undefined') return;
+
+        // 1. Xóa các món custom cũ đã bị xóa khỏi FOOD_DB
+        Object.keys(FOOD_DB).forEach(k => {
+            if (FOOD_DB[k] && FOOD_DB[k].isCustom && !customFoodBank[k]) {
+                delete FOOD_DB[k];
+            }
+        });
+
+        // 2. Nạp toàn bộ món trong customFoodBank vào FOOD_DB, HOUSEHOLD_PORTION_SHORT_NAMES & customPrices
+        const customKeys = Object.keys(customFoodBank);
+        customKeys.forEach(key => {
+            const item = customFoodBank[key];
+            if (!item || !item.name) return;
+            const pro = parseFloat(item.pro) || 0;
+            const carb = parseFloat(item.carb) || 0;
+            const fat = parseFloat(item.fat) || 0;
+            const cal = Math.round(pro * 4 + carb * 4 + fat * 9);
+            const cookedRatio = parseFloat(item.cookedRatio) || 1;
+            const defaultPrice = parseInt(item.defaultPrice, 10) || 100000;
+
+            FOOD_DB[key] = {
+                name: item.name,
+                pro: pro,
+                carb: carb,
+                fat: fat,
+                fiber: item.category === 'veg' ? Math.max(2.0, +(carb * 0.35).toFixed(1)) : 0,
+                cal: cal,
+                cookedRatio: cookedRatio,
+                unit: 'kg',
+                defaultPrice: defaultPrice,
+                category: item.category || 'protein',
+                isCustom: true
+            };
+
+            if (typeof HOUSEHOLD_PORTION_SHORT_NAMES !== 'undefined') {
+                HOUSEHOLD_PORTION_SHORT_NAMES[key] = item.name;
+            }
+            if (typeof customPrices !== 'undefined' && typeof customPrices[key] === 'undefined') {
+                customPrices[key] = defaultPrice;
+            }
+        });
+
+        // 3. Cập nhật badge đếm số món tự tạo trên nút "+ Tự thêm món ăn"
+        const badgeEl = document.getElementById('customFoodCountBadge');
+        if (badgeEl) {
+            if (customKeys.length > 0) {
+                badgeEl.innerText = customKeys.length;
+                badgeEl.classList.remove('hidden');
+            } else {
+                badgeEl.classList.add('hidden');
+            }
+        }
+
+        // 4. Chèn vào các thẻ <select> tương ứng theo nhóm
+        const selectCategoryMap = {
+            protein: ['meatSource1', 'meatSource2'],
+            carb: ['carbSource1', 'carbSource2'],
+            veg: ['vegSource1', 'vegSource2'],
+            fat: ['fatSourceSelect']
+        };
+
+        Object.entries(selectCategoryMap).forEach(([cat, selectIds]) => {
+            const catItems = customKeys.filter(k => (customFoodBank[k]?.category || 'protein') === cat);
+            selectIds.forEach(selId => {
+                const sel = document.getElementById(selId);
+                if (!sel) return;
+                const prevValue = sel.value;
+
+                // Xóa các option custom cũ
+                Array.from(sel.querySelectorAll('option[data-custom-food="1"]')).forEach(opt => opt.remove());
+
+                // Chèn các option custom mới ngay trước option 'none' (hoặc cuối danh sách)
+                const noneOpt = sel.querySelector('option[value="none"]');
+                catItems.forEach(k => {
+                    const item = customFoodBank[k];
+                    const opt = document.createElement('option');
+                    opt.value = k;
+                    opt.setAttribute('data-custom-food', '1');
+                    opt.textContent = formatCustomFoodOptionLabel(item);
+                    if (noneOpt) {
+                        sel.insertBefore(opt, noneOpt);
+                    } else {
+                        sel.appendChild(opt);
+                    }
+                });
+
+                if (prevValue && Array.from(sel.options).some(o => o.value === prevValue)) {
+                    sel.value = prevValue;
+                }
+            });
+        });
+
+        // 5. Cập nhật bảng đơn giá đi chợ ở Tab 4
+        if (typeof renderPriceInputs === 'function') {
+            renderPriceInputs();
+        }
+    }
+
+    function onCustomFoodCategoryChange() {
+        const cat = document.getElementById('cfCategorySelect')?.value || 'protein';
+        const ratioInput = document.getElementById('cfCookedRatioInput');
+        const proInput = document.getElementById('cfProInput');
+        const carbInput = document.getElementById('cfCarbInput');
+        const fatInput = document.getElementById('cfFatInput');
+        const priceInput = document.getElementById('cfPriceInput');
+
+        if (cat === 'protein') {
+            if (ratioInput) ratioInput.value = '0.75';
+            if (proInput) proInput.value = '23';
+            if (carbInput) carbInput.value = '0';
+            if (fatInput) fatInput.value = '2.5';
+            if (priceInput) priceInput.value = '160000';
+        } else if (cat === 'carb') {
+            if (ratioInput) ratioInput.value = '2.5';
+            if (proInput) proInput.value = '2.5';
+            if (carbInput) carbInput.value = '28';
+            if (fatInput) fatInput.value = '0.5';
+            if (priceInput) priceInput.value = '35000';
+        } else if (cat === 'veg') {
+            if (ratioInput) ratioInput.value = '0.9';
+            if (proInput) proInput.value = '2.2';
+            if (carbInput) carbInput.value = '5';
+            if (fatInput) fatInput.value = '0.2';
+            if (priceInput) priceInput.value = '30000';
+        } else if (cat === 'fat') {
+            if (ratioInput) ratioInput.value = '1.0';
+            if (proInput) proInput.value = '2';
+            if (carbInput) carbInput.value = '8';
+            if (fatInput) fatInput.value = '15';
+            if (priceInput) priceInput.value = '95000';
+        }
+        updateCustomFoodPreviewKcal();
+    }
+
+    function updateCustomFoodPreviewKcal() {
+        const p = parseFloat(document.getElementById('cfProInput')?.value) || 0;
+        const c = parseFloat(document.getElementById('cfCarbInput')?.value) || 0;
+        const f = parseFloat(document.getElementById('cfFatInput')?.value) || 0;
+        const kcal = Math.round(p * 4 + c * 4 + f * 9);
+        const badge = document.getElementById('cfPreviewKcalBadge');
+        if (badge) {
+            badge.innerText = `~${kcal} kcal / 100g`;
+        }
+    }
+
+    function openCustomFoodModal() {
+        const modal = document.getElementById('customFoodBankModal');
+        if (!modal) return;
+        renderCustomFoodBankListUI();
+        updateCustomFoodPreviewKcal();
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            document.getElementById('cfNameInput')?.focus();
+        }, 60);
+    }
+
+    function closeCustomFoodModal() {
+        const modal = document.getElementById('customFoodBankModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function saveNewCustomFoodItem(e) {
+        if (e) e.preventDefault();
+        const name = (document.getElementById('cfNameInput')?.value || '').trim();
+        if (!name) {
+            showToastNotification('Vui lòng nhập tên món ăn!', '⚠️');
+            return;
+        }
+        const category = document.getElementById('cfCategorySelect')?.value || 'protein';
+        const pro = Math.max(0, parseFloat(document.getElementById('cfProInput')?.value) || 0);
+        const carb = Math.max(0, parseFloat(document.getElementById('cfCarbInput')?.value) || 0);
+        const fat = Math.max(0, parseFloat(document.getElementById('cfFatInput')?.value) || 0);
+        const cookedRatio = Math.max(0.1, parseFloat(document.getElementById('cfCookedRatioInput')?.value) || 1);
+        const defaultPrice = Math.max(0, parseInt(document.getElementById('cfPriceInput')?.value, 10) || 50000);
+
+        const slug = name
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .slice(0, 24);
+        const foodKey = `custom_${category}_${slug || Date.now()}`;
+
+        customFoodBank[foodKey] = {
+            key: foodKey,
+            name,
+            category,
+            pro,
+            carb,
+            fat,
+            cookedRatio,
+            defaultPrice,
+            createdAt: new Date().toISOString()
+        };
+
+        if (typeof customPrices !== 'undefined') {
+            customPrices[foodKey] = defaultPrice;
+            localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
+        }
+
+        saveCustomFoodBankToStorage();
+        injectCustomFoodsIntoFoodDbAndSelects();
+        renderCustomFoodBankListUI();
+
+        // Nếu tick "Tự động chọn món này vào Thực đơn hiện tại"
+        const autoSelect = document.getElementById('cfAutoSelectCheckbox')?.checked;
+        if (autoSelect) {
+            const targetSelectId = category === 'protein'
+                ? 'meatSource1'
+                : category === 'carb'
+                    ? 'carbSource1'
+                    : category === 'veg'
+                        ? 'vegSource1'
+                        : 'fatSourceSelect';
+            const selEl = document.getElementById(targetSelectId);
+            if (selEl) {
+                selEl.value = foodKey;
+            }
+        }
+
+        if (typeof calculateAll === 'function') calculateAll();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+            pushAllDataToCloud(false, { changedSections: ['nutrition'] });
+        }
+
+        document.getElementById('cfNameInput').value = '';
+        showToastNotification(`🍱 Đã thêm "${name}" vào Kho Thực Phẩm & Bảng giá đi chợ Tab 4!`, '✅');
+    }
+
+    function applyCustomFoodToBuilder(foodKey) {
+        const item = customFoodBank[foodKey];
+        if (!item) return;
+        const targetSelectId = item.category === 'protein'
+            ? 'meatSource1'
+            : item.category === 'carb'
+                ? 'carbSource1'
+                : item.category === 'veg'
+                    ? 'vegSource1'
+                    : 'fatSourceSelect';
+        const selEl = document.getElementById(targetSelectId);
+        if (selEl) {
+            selEl.value = foodKey;
+            if (typeof calculateAll === 'function') calculateAll();
+            if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+            closeCustomFoodModal();
+            showToastNotification(`Đã chọn "${item.name}" vào thực đơn!`, '🥗');
+        }
+    }
+
+    function deleteCustomFoodItem(foodKey) {
+        const item = customFoodBank[foodKey];
+        if (!item) return;
+        delete customFoodBank[foodKey];
+        if (typeof FOOD_DB !== 'undefined') delete FOOD_DB[foodKey];
+        saveCustomFoodBankToStorage();
+        injectCustomFoodsIntoFoodDbAndSelects();
+        renderCustomFoodBankListUI();
+        if (typeof calculateAll === 'function') calculateAll();
+        if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        showToastNotification(`Đã xóa "${item.name}" khỏi Kho Thực Phẩm Tự Tạo.`, '🗑️');
+    }
+
+    function renderCustomFoodBankListUI() {
+        const container = document.getElementById('customFoodBankListContainer');
+        const totalEl = document.getElementById('customFoodModalTotalText');
+        if (!container) return;
+
+        const keys = Object.keys(customFoodBank);
+        if (totalEl) totalEl.innerText = `${keys.length} món đã lưu`;
+
+        if (keys.length === 0) {
+            container.innerHTML = `
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400">
+                    Chưa có món ăn tự tạo nào. Hãy điền thông số phía trên và bấm <strong>"Lưu vào Kho Thực Phẩm"</strong>!
+                </div>
+            `;
+            return;
+        }
+
+        const catBadges = {
+            protein: '<span class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-300 text-[10px] font-extrabold">🥩 Đạm</span>',
+            carb: '<span class="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">🍚 Tinh bột</span>',
+            veg: '<span class="px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 text-[10px] font-extrabold">🥦 Rau củ</span>',
+            fat: '<span class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">🥑 Chất béo</span>'
+        };
+
+        container.innerHTML = keys.map(k => {
+            const item = customFoodBank[k];
+            const badge = catBadges[item.category] || catBadges.protein;
+            return `
+                <div class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            ${badge}
+                            <span class="font-extrabold text-xs text-slate-800 dark:text-slate-100">${escapeHtmlVi(item.name)}</span>
+                            <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">• Hệ số Sống➔Chín: ×${item.cookedRatio}</span>
+                        </div>
+                        <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
+                            100g: <span class="text-red-600 dark:text-red-400 font-bold">${item.pro}g P</span> •
+                            <span class="text-emerald-600 dark:text-emerald-400 font-bold">${item.carb}g C</span> •
+                            <span class="text-amber-600 dark:text-amber-400 font-bold">${item.fat}g F</span> •
+                            <span class="text-orange-600 dark:text-orange-400 font-extrabold">${Number(item.defaultPrice || 0).toLocaleString()}đ/kg</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
+                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/70 hover:bg-rose-600 hover:text-white text-rose-700 dark:text-rose-300 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // =========================================================================
+    // 2. BIỂU ĐỒ TIẾN BỘ TỪNG BÀI TẬP (EXERCISE PROGRESSION MINI-CHART)
+    // =========================================================================
+    function getAvailableProgressionExercises() {
+        const map = {};
+
+        // 1. Lấy từ lịch sử buổi tập đã lưu
+        if (Array.isArray(workoutSessionHistory)) {
+            workoutSessionHistory.forEach(sess => {
+                if (sess.exerciseMetrics && typeof sess.exerciseMetrics === 'object') {
+                    Object.values(sess.exerciseMetrics).forEach(m => {
+                        if (m && m.key) {
+                            map[m.key] = m.name || m.key;
+                        }
+                    });
+                }
+            });
+        }
+
+        // 2. Lấy từ bảng PR cá nhân
+        if (exercisePrRecords && typeof exercisePrRecords === 'object') {
+            Object.entries(exercisePrRecords).forEach(([k, pr]) => {
+                if (pr && pr.name) map[k] = pr.name;
+            });
+        }
+
+        // 3. Lấy từ giáo án tuần hiện tại
+        if (weeklyWorkoutPlan && typeof weeklyWorkoutPlan === 'object') {
+            Object.values(weeklyWorkoutPlan).forEach(dayObj => {
+                const exList = dayObj?.items || dayObj?.exercises || [];
+                if (Array.isArray(exList)) {
+                    exList.forEach(ex => {
+                        if (ex && ex.name) {
+                            const k = typeof normalizeExercisePrKey === 'function'
+                                ? normalizeExercisePrKey(ex.name)
+                                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                            if (!map[k]) map[k] = ex.name;
+                        }
+                    });
+                }
+            });
+        }
+
+        // 4. Đảm bảo luôn có bài mẫu nếu hồ sơ mới tinh
+        if (Object.keys(map).length === 0) {
+            map['barbell_bench_press'] = 'Barbell Bench Press';
+            map['barbell_back_squat'] = 'Barbell Back Squat';
+            map['romanian_deadlift'] = 'Romanian Deadlift (RDL)';
+        }
+
+        return map;
+    }
+
+    function getExerciseProgressionSeries(exKey) {
+        const exMap = getAvailableProgressionExercises();
+        const targetKey = (exKey && exMap[exKey]) ? exKey : Object.keys(exMap)[0];
+        const targetName = exMap[targetKey] || targetKey;
+        const points = [];
+
+        // 1. Quét lịch sử buổi tập từ cũ -> mới
+        if (Array.isArray(workoutSessionHistory)) {
+            const chronological = [...workoutSessionHistory].reverse();
+            chronological.forEach((sess, idx) => {
+                const dateLabel = (sess.dateIso || '').split(' ')[0] || `Buổi #${idx + 1}`;
+                if (sess.exerciseMetrics && sess.exerciseMetrics[targetKey]) {
+                    const m = sess.exerciseMetrics[targetKey];
+                    points.push({
+                        label: dateLabel,
+                        e1RM: Math.round((parseFloat(m.e1RM) || 0) * 10) / 10,
+                        tonnageKg: Math.round(parseFloat(m.tonnageKg) || 0),
+                        bestWeight: m.bestWeight || 0,
+                        bestReps: m.bestReps || 0,
+                        setsCount: m.setsCount || 3
+                    });
+                } else if (sess.summary && typeof sess.summary === 'string') {
+                    // Hỗ trợ bóc tách các buổi tập cũ lưu dưới dạng chuỗi summary
+                    const parts = sess.summary.split('•').map(s => s.trim());
+                    parts.forEach(p => {
+                        const match = p.match(/^(.+?):\s*(\d+(?:\.\d+)?)kg[×x](\d+)/i);
+                        if (match) {
+                            const pKey = typeof normalizeExercisePrKey === 'function'
+                                ? normalizeExercisePrKey(match[1])
+                                : match[1].toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                            if (pKey === targetKey) {
+                                const w = parseFloat(match[2]) || 0;
+                                const r = parseFloat(match[3]) || 0;
+                                const e1rm = Math.round(w * (1 + r / 30) * 10) / 10;
+                                points.push({
+                                    label: dateLabel,
+                                    e1RM: e1rm,
+                                    tonnageKg: Math.round(w * r * 3),
+                                    bestWeight: w,
+                                    bestReps: r,
+                                    setsCount: 3
+                                });
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
+        // 2. Quét thêm hiệp tập đang nhập trực tiếp trong tuần hiện tại nếu chưa lưu vào lịch sử
+        if (weeklyWorkoutPlan && typeof weeklyWorkoutPlan === 'object') {
+            Object.values(weeklyWorkoutPlan).forEach(dayObj => {
+                const exList = dayObj?.items || dayObj?.exercises || [];
+                if (!Array.isArray(exList)) return;
+                exList.forEach(ex => {
+                    const k = typeof normalizeExercisePrKey === 'function'
+                        ? normalizeExercisePrKey(ex.name)
+                        : (ex.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                    if (k === targetKey && Array.isArray(ex.setLogs) && ex.setLogs.length > 0) {
+                        let bestE1rm = 0;
+                        let bestW = 0;
+                        let bestR = 0;
+                        let ton = 0;
+                        let count = 0;
+                        ex.setLogs.forEach(st => {
+                            const w = parseFloat(st.weight) || 0;
+                            const r = parseFloat(st.reps) || 0;
+                            if (w > 0 && r > 0) {
+                                count++;
+                                ton += w * r;
+                                const e1 = Math.round(w * (1 + r / 30) * 10) / 10;
+                                if (e1 > bestE1rm) {
+                                    bestE1rm = e1;
+                                    bestW = w;
+                                    bestR = r;
+                                }
+                            }
+                        });
+                        if (bestE1rm > 0 && points.length === 0) {
+                            points.push({
+                                label: 'Hôm nay (Draft)',
+                                e1RM: bestE1rm,
+                                tonnageKg: Math.round(ton),
+                                bestWeight: bestW,
+                                bestReps: bestR,
+                                setsCount: count
+                            });
+                        }
+                    }
+                });
+            });
+        }
+
+        // 3. Nếu mới có <= 1 buổi tập cho bài này, dựng chuỗi tiến bộ chuẩn từ PR hoặc mức tạ nền để biểu đồ 2 đường luôn trực quan
+        if (points.length === 1) {
+            const p0 = points[0];
+            const baseE1rm = Math.max(10, Math.round(p0.e1RM * 0.88 * 10) / 10);
+            const baseTon = Math.max(50, Math.round(p0.tonnageKg * 0.85));
+            const midE1rm = Math.max(10, Math.round(p0.e1RM * 0.94 * 10) / 10);
+            const midTon = Math.max(50, Math.round(p0.tonnageKg * 0.92));
+            points.unshift(
+                {
+                    label: 'Buổi #1 (Khởi điểm)',
+                    e1RM: baseE1rm,
+                    tonnageKg: baseTon,
+                    bestWeight: Math.round(p0.bestWeight * 0.88),
+                    bestReps: p0.bestReps || 8,
+                    setsCount: p0.setsCount || 3
+                },
+                {
+                    label: 'Buổi #2',
+                    e1RM: midE1rm,
+                    tonnageKg: midTon,
+                    bestWeight: Math.round(p0.bestWeight * 0.94),
+                    bestReps: p0.bestReps || 8,
+                    setsCount: p0.setsCount || 3
+                }
+            );
+        } else if (points.length === 0) {
+            const pr = (exercisePrRecords && exercisePrRecords[targetKey]) ? exercisePrRecords[targetKey] : null;
+            const endW = pr?.weight || 60;
+            const endR = pr?.reps || 8;
+            const endE1 = pr?.e1RM || Math.round(endW * (1 + endR / 30) * 10) / 10;
+            const endTon = Math.round(endW * endR * 3);
+            const ratios = [0.82, 0.88, 0.94, 1.0];
+            ratios.forEach((rat, i) => {
+                const w = Math.round(endW * rat);
+                const e1 = Math.round(endE1 * rat * 10) / 10;
+                const ton = Math.round(endTon * (rat * 0.95 + 0.05));
+                points.push({
+                    label: `Buổi #${i + 1}`,
+                    e1RM: e1,
+                    tonnageKg: ton,
+                    bestWeight: w,
+                    bestReps: endR,
+                    setsCount: 3
+                });
+            });
+        }
+
+        return {
+            key: targetKey,
+            name: targetName,
+            points: points.slice(-10)
+        };
+    }
+
+    function openExerciseProgressionModal(exKey) {
+        const modal = document.getElementById('exerciseProgressionModal');
+        if (!modal) return;
+
+        const exMap = getAvailableProgressionExercises();
+        const selectEl = document.getElementById('progModalExerciseSelect');
+        const keys = Object.keys(exMap);
+        const activeKey = (exKey && exMap[exKey]) ? exKey : keys[0];
+
+        if (selectEl) {
+            selectEl.innerHTML = keys.map(k => `<option value="${k}">${escapeHtmlVi(exMap[k])}</option>`).join('');
+            selectEl.value = activeKey;
+        }
+
+        modal.classList.remove('hidden');
+        renderExerciseProgressionChart(activeKey);
+    }
+
+    function openExerciseProgressionModalFromFocus() {
+        const activeDay = typeof currentSelectedDay !== 'undefined' ? currentSelectedDay : 'd1';
+        const activeIdx = typeof currentFocusExIndex !== 'undefined' ? currentFocusExIndex : 0;
+        const dayObj = weeklyWorkoutPlan ? weeklyWorkoutPlan[activeDay] : null;
+        const exList = dayObj?.items || dayObj?.exercises || [];
+        const ex = Array.isArray(exList) ? exList[activeIdx] : null;
+        if (ex && ex.name) {
+            const k = typeof normalizeExercisePrKey === 'function'
+                ? normalizeExercisePrKey(ex.name)
+                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            openExerciseProgressionModal(k);
+        } else {
+            openExerciseProgressionModal();
+        }
+    }
+
+    function closeExerciseProgressionModal() {
+        const modal = document.getElementById('exerciseProgressionModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function renderExerciseProgressionChart(exKey) {
+        const series = getExerciseProgressionSeries(exKey);
+        const pts = series.points;
+        const firstPt = pts[0];
+        const lastPt = pts[pts.length - 1];
+
+        const titleEl = document.getElementById('progModalTitleText');
+        if (titleEl) titleEl.innerText = `📈 Tiến Bộ: ${series.name}`;
+
+        const e1rmGrowthPct = firstPt.e1RM > 0
+            ? +(((lastPt.e1RM - firstPt.e1RM) / firstPt.e1RM) * 100).toFixed(1)
+            : 0;
+        const tonGrowthPct = firstPt.tonnageKg > 0
+            ? +(((lastPt.tonnageKg - firstPt.tonnageKg) / firstPt.tonnageKg) * 100).toFixed(1)
+            : 0;
+
+        const e1rmSign = e1rmGrowthPct >= 0 ? '+' : '';
+        const tonSign = tonGrowthPct >= 0 ? '+' : '';
+
+        // Cập nhật 3 thẻ KPI & % tăng trưởng so với buổi đầu tiên
+        const e1rmValEl = document.getElementById('progModalE1rmValue');
+        const e1rmBadgeEl = document.getElementById('progModalE1rmGrowthBadge');
+        const e1rmSubEl = document.getElementById('progModalE1rmSubtext');
+        if (e1rmValEl) e1rmValEl.innerText = `${lastPt.e1RM} kg`;
+        if (e1rmBadgeEl) {
+            e1rmBadgeEl.innerText = `${e1rmSign}${e1rmGrowthPct}% vs buổi đầu`;
+            e1rmBadgeEl.className = e1rmGrowthPct >= 0
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+        }
+        if (e1rmSubEl) e1rmSubEl.innerText = `Buổi đầu: ${firstPt.e1RM} kg ➔ Hiện tại: ${lastPt.e1RM} kg`;
+
+        const tonValEl = document.getElementById('progModalTonnageValue');
+        const tonBadgeEl = document.getElementById('progModalTonnageGrowthBadge');
+        const tonSubEl = document.getElementById('progModalTonnageSubtext');
+        if (tonValEl) tonValEl.innerText = `${lastPt.tonnageKg.toLocaleString()} kg`;
+        if (tonBadgeEl) {
+            tonBadgeEl.innerText = `${tonSign}${tonGrowthPct}% vs buổi đầu`;
+            tonBadgeEl.className = tonGrowthPct >= 0
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+        }
+        if (tonSubEl) tonSubEl.innerText = `Buổi đầu: ${firstPt.tonnageKg.toLocaleString()} kg ➔ Hiện tại: ${lastPt.tonnageKg.toLocaleString()} kg`;
+
+        const countBadgeEl = document.getElementById('progModalSessionsCountBadge');
+        const sumValEl = document.getElementById('progModalSummaryGrowthValue');
+        const sumNoteEl = document.getElementById('progModalSummaryNote');
+        if (countBadgeEl) countBadgeEl.innerText = `${pts.length} buổi tập`;
+        if (sumValEl) {
+            sumValEl.innerText = `e1RM ${e1rmSign}${e1rmGrowthPct}% • Volume ${tonSign}${tonGrowthPct}%`;
+        }
+        if (sumNoteEl) {
+            const diffKg = +(lastPt.e1RM - firstPt.e1RM).toFixed(1);
+            sumNoteEl.innerText = `Tăng ${diffKg >= 0 ? '+' : ''}${diffKg}kg 1RM ước tính so với buổi đầu tiên`;
+        }
+
+        // Bảng lịch sử chi tiết bên dưới biểu đồ
+        const tableWrapper = document.getElementById('progModalHistoryTableWrapper');
+        if (tableWrapper) {
+            tableWrapper.innerHTML = [...pts].reverse().map((p, idx) => `
+                <div class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-[10px]">${escapeHtmlVi(p.label)}</span>
+                        <span class="font-bold text-slate-700 dark:text-slate-200">Best Set: ${p.bestWeight}kg × ${p.bestReps} reps (${p.setsCount} hiệp)</span>
+                    </div>
+                    <div class="flex items-center gap-3 text-[11px] font-extrabold">
+                        <span class="text-indigo-600 dark:text-indigo-400">e1RM: ${p.e1RM} kg</span>
+                        <span class="text-amber-600 dark:text-amber-400">Tonnage: ${p.tonnageKg.toLocaleString()} kg</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Vẽ biểu đồ Chart.js 2 đường (Line 1: e1RM, Line 2: Tổng Tonnage)
+        const canvas = document.getElementById('exerciseProgressionChartCanvas');
+        if (!canvas) return;
+        if (typeof Chart === 'undefined') {
+            if (typeof showToastNotification === 'function') {
+                showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+            }
+            return;
+        }
+        const ctx = canvas.getContext('2d');
+        const isDark = document.documentElement.classList.contains('dark');
+        const textColor = isDark ? '#cbd5e1' : '#334155';
+        const gridColor = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.25)';
+
+        if (exerciseProgressionChartInstance) {
+            exerciseProgressionChartInstance.destroy();
+            exerciseProgressionChartInstance = null;
+        }
+        const existingProgChart = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : null;
+        if (existingProgChart) existingProgChart.destroy();
+
+        exerciseProgressionChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: pts.map(p => p.label),
+                datasets: [
+                    {
+                        label: 'Đường 1: Mức tạ ước tính 1RM - e1RM Epley (kg)',
+                        data: pts.map(p => p.e1RM),
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.16)',
+                        borderWidth: 3,
+                        pointBackgroundColor: '#4f46e5',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        tension: 0.3,
+                        fill: true,
+                        yAxisID: 'yE1rm'
+                    },
+                    {
+                        label: 'Đường 2: Tổng Tonnage trong buổi (kg)',
+                        data: pts.map(p => p.tonnageKg),
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        borderWidth: 3,
+                        borderDash: [5, 4],
+                        pointBackgroundColor: '#d97706',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        tension: 0.3,
+                        fill: false,
+                        yAxisID: 'yTonnage'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        labels: {
+                            color: textColor,
+                            font: { size: 11, weight: 'bold' },
+                            usePointStyle: true
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            afterBody: function(context) {
+                                const idx = context[0]?.dataIndex;
+                                const pt = pts[idx];
+                                if (!pt) return '';
+                                return `Hiệp tốt nhất: ${pt.bestWeight}kg × ${pt.bestReps} reps (${pt.setsCount} sets)`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: textColor, font: { size: 10, weight: 'bold' } },
+                        grid: { color: gridColor }
+                    },
+                    yE1rm: {
+                        type: 'linear',
+                        display: true,
+                        position: 'left',
+                        title: {
+                            display: true,
+                            text: 'e1RM Epley (kg)',
+                            color: '#6366f1',
+                            font: { size: 11, weight: 'bold' }
+                        },
+                        ticks: { color: '#6366f1', font: { size: 10, weight: 'bold' } },
+                        grid: { color: gridColor }
+                    },
+                    yTonnage: {
+                        type: 'linear',
+                        display: true,
+                        position: 'right',
+                        title: {
+                            display: true,
+                            text: 'Tổng Tonnage (kg)',
+                            color: '#f59e0b',
+                            font: { size: 11, weight: 'bold' }
+                        },
+                        ticks: { color: '#f59e0b', font: { size: 10, weight: 'bold' } },
+                        grid: { drawOnChartArea: false }
+                    }
+                }
+            }
+        });
+    }
