@@ -79,24 +79,24 @@
         }
 
         container.innerHTML = slots.map(s => `
-            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs hover:border-amber-400 transition space-y-2 flex flex-col justify-between">
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs hover:border-zinc-300 transition space-y-2 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between gap-1">
-                        <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-black text-xs">⏰ ${escapeHtmlVi(s.time)}</span>
+                        <span class="px-2 py-0.5 rounded-lg bg-zinc-100 text-black font-black text-xs">⏰ ${escapeHtmlVi(s.time)}</span>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="deletePtAgendaSlot('${s.id}')" class="text-slate-400 hover:text-rose-600 text-xs p-1" title="Xóa ca này">🗑️</button>
+                            <button type="button" onclick="deletePtAgendaSlot('${s.id}')" class="text-slate-400 hover:text-zinc-900 text-xs p-1" title="Xóa ca này">🗑️</button>
                         </div>
                     </div>
                     <div class="mt-1.5 flex items-center gap-1.5">
-                        <span class="text-sm font-extrabold text-slate-900 hover:text-orange-600 cursor-pointer flex items-center gap-1" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')">
+                        <span class="text-sm font-extrabold text-slate-900 hover:text-zinc-900 cursor-pointer flex items-center gap-1" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')">
                             <span>👤</span> ${escapeHtmlVi(s.clientName)}
                         </span>
                     </div>
-                    <div class="text-[11px] font-bold text-orange-700 mt-0.5">🎯 ${escapeHtmlVi(s.focusTopic || 'Tập theo giáo án')}</div>
+                    <div class="text-[11px] font-bold text-black mt-0.5">🎯 ${escapeHtmlVi(s.focusTopic || 'Tập theo giáo án')}</div>
                     ${s.note ? `<div class="text-[10px] text-slate-500 italic mt-0.5">📝 ${escapeHtmlVi(s.note)}</div>` : ''}
                 </div>
                 <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')" class="w-full py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 font-extrabold rounded-lg text-[11px] transition flex items-center justify-center gap-1">
+                    <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')" class="w-full py-1.5 bg-zinc-50 hover:bg-zinc-100 text-black font-extrabold rounded-lg text-[11px] transition flex items-center justify-center gap-1">
                         <span>🏋️ Mở lịch tập ngay</span>
                     </button>
                 </div>
@@ -268,36 +268,36 @@
             // Badges
             const isLowSessions = remaining <= 3;
             const sessionBadge = isLowSessions
-                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse">⚠️ Còn ${remaining}/${total} buổi</span>`
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-zinc-100 text-black border border-zinc-300 animate-pulse">⚠️ Còn ${remaining}/${total} buổi</span>`
                 : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">${used}/${total} buổi</span>`;
 
             let lastWorkoutBadge;
             if (daysElapsed === 0) {
-                lastWorkoutBadge = `<span class="text-emerald-700 font-extrabold">🟢 Hôm nay</span>`;
+                lastWorkoutBadge = `<span class="text-black font-extrabold">🟢 Hôm nay</span>`;
             } else if (daysElapsed === 1) {
-                lastWorkoutBadge = `<span class="text-emerald-700 font-bold">🟢 Hôm qua</span>`;
+                lastWorkoutBadge = `<span class="text-black font-bold">🟢 Hôm qua</span>`;
             } else if (daysElapsed <= 4) {
                 lastWorkoutBadge = `<span class="text-slate-700 font-medium">${daysElapsed} ngày trước</span>`;
             } else {
-                lastWorkoutBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300">🔴 >4 ngày (${daysElapsed} ngày)</span>`;
+                lastWorkoutBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black border border-zinc-300">🔴 >4 ngày (${daysElapsed} ngày)</span>`;
             }
 
             let adhBadge;
             if (adhScore >= 75) {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">${adhScore}% ⭐</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% ⭐</span>`;
             } else if (adhScore >= 50) {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">${adhScore}% ⚠️</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% ⚠️</span>`;
             } else {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">${adhScore}% 🔴</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% 🔴</span>`;
             }
 
             let payBadge;
             if (pkg.paymentStatus === 'paid') {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">🟢 Đã đóng</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-black">🟢 Đã đóng</span>`;
             } else if (pkg.paymentStatus === 'installment') {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">🟡 Trả góp</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-black">🟡 Trả góp</span>`;
             } else {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">🔴 Chưa đóng</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black">🔴 Chưa đóng</span>`;
             }
 
             const coachNoteSnippet = p.coachReviewNote ? escapeHtmlVi(p.coachReviewNote).slice(0, 45) + (p.coachReviewNote.length > 45 ? '...' : '') : '<span class="text-slate-400 italic">(Chưa có lời dặn)</span>';
@@ -307,9 +307,9 @@
             const weightText = p.weight ? `${p.weight}kg` : '';
 
             rows.push(`
-                <tr class="hover:bg-amber-50/40 transition">
+                <tr class="hover:bg-zinc-50 transition">
                     <td class="p-3">
-                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-orange-600 flex items-center gap-1" onclick="quickJumpToClientAgenda('${escapeHtmlVi(name)}')">
+                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-zinc-900 flex items-center gap-1" onclick="quickJumpToClientAgenda('${escapeHtmlVi(name)}')">
                             <span>👤</span> ${escapeHtmlVi(name)}
                         </div>
                         <div class="text-[10px] text-slate-400 mt-0.5">${genderText} • ${ageText} • ${weightText}</div>
@@ -325,10 +325,10 @@
                     </td>
                     <td class="p-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-500 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
+                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-900 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
                                 🏋️ Lịch tập
                             </button>
-                            <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
+                            <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-black rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
                                 💬 Lời dặn
                             </button>
                         </div>
@@ -404,9 +404,9 @@
             const card = document.getElementById('ptKpiExpiringCard');
             if (card) {
                 if (expiringOrLowCount > 0) {
-                    card.classList.add('border-rose-400', 'ring-2', 'ring-rose-200');
+                    card.classList.add('border-zinc-300', 'ring-2', 'ring-zinc-400');
                 } else {
-                    card.classList.remove('border-rose-400', 'ring-2', 'ring-rose-200');
+                    card.classList.remove('border-zinc-300', 'ring-2', 'ring-zinc-400');
                 }
             }
         }
@@ -686,10 +686,10 @@
         const legendBox = document.getElementById('biPackageLifecycleLegend');
         if (legendBox) {
             legendBox.innerHTML = `
-                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-emerald-600">🟢 Đang Active (&gt;3 buổi)</span><strong class="text-slate-800">${cActive} HV</strong></div>
-                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-amber-600">🟡 Sắp hết hạn (&le;3 buổi)</span><strong class="text-slate-800">${cExpiring} HV</strong></div>
-                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-rose-600">🔴 Đã hết hạn (0 buổi)</span><strong class="text-slate-800">${cExpired} HV</strong></div>
-                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-sky-600">🔵 Bảo lưu tạm thời</span><strong class="text-slate-800">${cHold} HV</strong></div>
+                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-zinc-900">🟢 Đang Active (&gt;3 buổi)</span><strong class="text-slate-800">${cActive} HV</strong></div>
+                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-zinc-900">🟡 Sắp hết hạn (&le;3 buổi)</span><strong class="text-slate-800">${cExpiring} HV</strong></div>
+                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-zinc-900">🔴 Đã hết hạn (0 buổi)</span><strong class="text-slate-800">${cExpired} HV</strong></div>
+                <div class="flex justify-between items-center p-2 rounded-xl bg-slate-50 border border-slate-200"><span class="font-bold text-zinc-900">🔵 Bảo lưu tạm thời</span><strong class="text-slate-800">${cHold} HV</strong></div>
             `;
         }
 
@@ -699,15 +699,15 @@
             if (clients.length === 0) {
                 urgentList.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-slate-400 text-xs">Chưa có hồ sơ học viên nào được lưu. Hãy nhập tên học viên và bấm "💾 Lưu" để thống kê vòng đời gói tập.</div>`;
             } else if (urgentClients.length === 0) {
-                urgentList.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-emerald-700 font-bold text-xs">✅ Tất cả ${clients.length} học viên đều còn trên 3 buổi tập!</div>`;
+                urgentList.innerHTML = `<div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center text-black font-bold text-xs">✅ Tất cả ${clients.length} học viên đều còn trên 3 buổi tập!</div>`;
             } else {
                 urgentList.innerHTML = urgentClients.map(c => `
                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                         <div>
-                            <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
+                            <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-zinc-900 text-white' : 'bg-zinc-900 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
                             <div class="text-[10px] text-slate-500">Tốc độ tập: ${c.burnRate} buổi/tuần</div>
                         </div>
-                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-rose-100'}">
+                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-zinc-900 text-white' : 'bg-slate-200 text-slate-700 hover:bg-zinc-100'}">
                             ${c.isLocked ? '🔒 Đang Khóa App' : '🔓 Khóa App Gia Hạn'}
                         </button>
                     </div>
@@ -725,15 +725,15 @@
             finCards.innerHTML = `
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">💵 Đã thu (Theo hồ sơ)</div>
-                    <div class="text-sm sm:text-base font-black text-emerald-600 mt-0.5">${(totalCollected / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">${(totalCollected / 1e6).toFixed(1)} Tr</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">⏳ Đang nợ (Trả góp/Chưa TT)</div>
-                    <div class="text-sm sm:text-base font-black text-amber-600 mt-0.5">${(totalDebt / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">${(totalDebt / 1e6).toFixed(1)} Tr</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 col-span-2 sm:col-span-1">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">📈 Dự thu gia hạn (≤6 buổi)</div>
-                    <div class="text-sm sm:text-base font-black text-orange-600 mt-0.5">+${(projectedRenewalRev / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">+${(projectedRenewalRev / 1e6).toFixed(1)} Tr</div>
                 </div>
             `;
         }
@@ -757,9 +757,9 @@
                         <tr>
                             <td class="p-2 font-extrabold text-slate-800">${escapeHtmlVi(c.name)}</td>
                             <td class="p-2 text-center font-bold">${c.remSess}/${c.totalSess}</td>
-                            <td class="p-2 text-center text-orange-600 font-extrabold">${c.burnRate} buổi/tuần</td>
+                            <td class="p-2 text-center text-zinc-900 font-extrabold">${c.burnRate} buổi/tuần</td>
                             <td class="p-2 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">📅 ${dateStr}</span></td>
-                            <td class="p-2 text-right font-extrabold text-emerald-600">+${(c.feeTotal / 1e6).toFixed(1)} Tr</td>
+                            <td class="p-2 text-right font-extrabold text-zinc-900">+${(c.feeTotal / 1e6).toFixed(1)} Tr</td>
                         </tr>
                     `;
                 }).join('');
@@ -777,8 +777,8 @@
                     const pct = Math.round((greenCount / 7) * 100);
                     const cellsHtml = c.adherence7d.map((st) => {
                         const cellCls = st === 'green'
-                            ? 'bg-emerald-500 text-white'
-                            : (st === 'yellow' ? 'bg-amber-400 text-slate-950' : 'bg-rose-500 text-white');
+                            ? 'bg-zinc-900 text-white'
+                            : (st === 'yellow' ? 'bg-zinc-900 text-slate-950' : 'bg-zinc-900 text-white');
                         const label = st === 'green' ? '✓ 100%' : (st === 'yellow' ? 'Lệch Macro' : 'Nghỉ/Lố');
                         return `<td class="p-1.5 text-center"><span class="inline-block w-full py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${cellCls}">${label}</span></td>`;
                     }).join('');
@@ -786,9 +786,9 @@
                         <tr>
                             <td class="p-2.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtmlVi(c.name)}</td>
                             ${cellsHtml}
-                            <td class="p-2.5 text-center font-black ${pct >= 80 ? 'text-emerald-600' : (pct >= 50 ? 'text-amber-600' : 'text-rose-600')}">${pct}%</td>
+                            <td class="p-2.5 text-center font-black ${pct >= 80 ? 'text-zinc-900' : (pct >= 50 ? 'text-zinc-900' : 'text-zinc-900')}">${pct}%</td>
                             <td class="p-2.5 text-center">
-                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="px-2.5 py-1 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[10px] font-extrabold transition">💬 Nhắc kỷ luật</button>
+                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="px-2.5 py-1 bg-slate-100 hover:bg-zinc-900 hover:text-white text-slate-700 rounded-lg text-[10px] font-extrabold transition">💬 Nhắc kỷ luật</button>
                             </td>
                         </tr>
                     `;
@@ -805,10 +805,10 @@
             } else {
                 const medals = ['🥇 TOP 1 TONNAGE', '🥈 TOP 2 TONNAGE', '🥉 TOP 3 TONNAGE'];
                 podiumEl.innerHTML = sortedByTonnage.slice(0, 3).map((c, i) => `
-                    <div class="p-3 rounded-2xl bg-slate-50 border ${i === 0 ? 'border-amber-400 ring-1 ring-amber-300' : 'border-slate-200'} space-y-1">
-                        <div class="text-[10px] font-black text-orange-600 uppercase">${medals[i]}</div>
+                    <div class="p-3 rounded-2xl bg-slate-50 border ${i === 0 ? 'border-zinc-300 ring-1 ring-zinc-400' : 'border-slate-200'} space-y-1">
+                        <div class="text-[10px] font-black text-zinc-900 uppercase">${medals[i]}</div>
                         <div class="font-extrabold text-slate-900 truncate">${escapeHtmlVi(c.name)}</div>
-                        <div class="text-base font-black text-emerald-600">${c.weeklyTonnage.toLocaleString('vi-VN')} kg</div>
+                        <div class="text-base font-black text-zinc-900">${c.weeklyTonnage.toLocaleString('vi-VN')} kg</div>
                         <div class="text-[10px] text-slate-500">🏆 ${c.prCount} kỷ lục PR đã lưu</div>
                     </div>
                 `).join('');
@@ -823,7 +823,7 @@
                 prListEl.innerHTML = sortedByTonnage.slice(0, 5).map(c => `
                     <div class="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200">
                         <span class="font-extrabold text-slate-800">🔥 ${escapeHtmlVi(c.name)}</span>
-                        <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">🏆 ${escapeHtmlVi(c.bestPrLabel)}</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[11px]">🏆 ${escapeHtmlVi(c.bestPrLabel)}</span>
                     </div>
                 `).join('');
             }
@@ -839,7 +839,7 @@
             if (clients.length === 0) {
                 redListEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-slate-400 text-xs">Chưa có hồ sơ học viên để quét cảnh báo sức khỏe.</div>`;
             } else if (redAlerts.length === 0) {
-                redListEl.innerHTML = `<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-emerald-700 font-bold text-xs">✅ Toàn bộ ${clients.length} học viên đang có trạng thái Phục hồi & Xương khớp ổn định!</div>`;
+                redListEl.innerHTML = `<div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-center text-black font-bold text-xs">✅ Toàn bộ ${clients.length} học viên đang có trạng thái Phục hồi & Xương khớp ổn định!</div>`;
             } else {
                 redListEl.innerHTML = redAlerts.map(c => {
                     const reasons = [];
@@ -847,14 +847,14 @@
                     if (c.bioDoms === 'low') reasons.push('🔥 DOMS đau cơ căng thẳng');
                     if (c.injuries.length > 0) reasons.push(`🩺 Chấn thương (${c.injuries.join(', ')})`);
                     return `
-                        <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
-                                <div class="font-extrabold text-rose-900 flex items-center gap-1.5">
+                                <div class="font-extrabold text-black flex items-center gap-1.5">
                                     <span>🚨 ${escapeHtmlVi(c.name)}</span>
                                 </div>
-                                <div class="text-[11px] text-rose-700 font-semibold mt-0.5">${escapeHtmlVi(reasons.join(' • '))}</div>
+                                <div class="text-[11px] text-black font-semibold mt-0.5">${escapeHtmlVi(reasons.join(' • '))}</div>
                             </div>
-                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
+                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
                                 💬 Mở Zalo Khuyên Giảm Tải
                             </button>
                         </div>
@@ -942,7 +942,7 @@
             const btn = document.getElementById('btnFeedFilter_' + k);
             if (!btn) return;
             btn.className = (k === biActivityFeedFilter)
-                ? 'px-3 py-1.5 rounded-xl font-extrabold bg-orange-600 text-white text-[11px]'
+                ? 'px-3 py-1.5 rounded-xl font-extrabold bg-zinc-900 text-white text-[11px]'
                 : 'px-3 py-1.5 rounded-xl font-bold bg-slate-100 text-slate-700 text-[11px]';
         });
         renderBiRealtimeActivityFeed();
@@ -1055,7 +1055,7 @@
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2">
                         <span class="font-extrabold text-slate-800 text-xs">${escapeHtmlVi(ev.student)}</span>
-                        <span class="text-[10px] font-mono font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">${escapeHtmlVi(ev.time)}</span>
+                        <span class="text-[10px] font-mono font-bold text-zinc-900 bg-zinc-50 px-2 py-0.5 rounded">${escapeHtmlVi(ev.time)}</span>
                     </div>
                     <p class="text-[11px] text-slate-600 font-medium mt-0.5 leading-snug">${escapeHtmlVi(ev.text)}</p>
                 </div>

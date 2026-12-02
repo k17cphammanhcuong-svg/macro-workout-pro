@@ -206,8 +206,8 @@
                 if (firebaseWebApiKey) {
                     const hasToken = !!getActiveFirebaseIdToken();
                     badge.className = hasToken
-                        ? 'text-[10px] bg-emerald-600 text-white px-2.5 py-0.5 rounded-full font-extrabold'
-                        : 'text-[10px] bg-amber-100 text-amber-800 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold';
+                        ? 'text-[10px] bg-zinc-900 text-white px-2.5 py-0.5 rounded-full font-extrabold'
+                        : 'text-[10px] bg-zinc-100 text-black border border-zinc-300 px-2.5 py-0.5 rounded-full font-bold';
                     badge.innerText = hasToken ? '🔐 Firebase Auth Active (/users/{uid})' : '🔑 Đã lưu API Key (Chờ đăng nhập)';
                 } else {
                     badge.className = 'text-[10px] bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full font-bold';
@@ -784,11 +784,11 @@
             } else {
                 const msg = statusText || '☁️ Đã kết nối Cloud';
                 if (loginBadge) {
-                    loginBadge.className = 'bg-sky-100 text-sky-700 text-[11px] font-bold px-2.5 py-1 rounded-full';
+                    loginBadge.className = 'bg-zinc-100 text-black text-[11px] font-bold px-2.5 py-1 rounded-full';
                     loginBadge.innerText = msg;
                 }
                 if (headerBadge) {
-                    headerBadge.className = 'text-[11px] bg-sky-100 text-sky-800 border border-sky-300 px-2.5 py-1 rounded-md font-bold';
+                    headerBadge.className = 'text-[11px] bg-zinc-100 text-black border border-zinc-300 px-2.5 py-1 rounded-md font-bold';
                     headerBadge.innerText = msg;
                 }
             }
@@ -1527,12 +1527,12 @@
                 } else {
                     if (rowCountEl) rowCountEl.innerText = `${rep.profileDiffs.length + (rep.accountsDiff ? 1 : 0)} mục`;
                     const rowsHtml = rep.profileDiffs.map(d => {
-                        const tagColor = (d.severity === 'emerald') ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300' :
-                                         (d.severity === 'sky') ? 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300' :
-                                         (d.severity === 'amber') ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300' :
-                                         'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-950/60 dark:text-orange-300';
+                        const tagColor = (d.severity === 'emerald') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
+                                         (d.severity === 'sky') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
+                                         (d.severity === 'amber') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
+                                         'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100';
                         return `
-                            <tr class="hover:bg-orange-50/40 dark:hover:bg-slate-800/40 transition">
+                            <tr class="hover:bg-zinc-50 dark:hover:bg-slate-800/40 transition">
                                 <td class="p-2.5 font-bold text-slate-900 dark:text-white">
                                     <div class="flex items-center gap-1.5">
                                         <span>👤 ${escapeHtmlVi(d.name)}</span>
@@ -1557,7 +1557,7 @@
                     let accRowHtml = '';
                     if (rep.accountsDiff) {
                         accRowHtml = `
-                            <tr class="hover:bg-orange-50/40 dark:hover:bg-slate-800/40 transition">
+                            <tr class="hover:bg-zinc-50 dark:hover:bg-slate-800/40 transition">
                                 <td class="p-2.5 font-bold text-slate-900 dark:text-white">
                                     <div class="flex items-center gap-1.5">
                                         <span>👥 Tài khoản Đăng nhập</span>
@@ -1570,7 +1570,7 @@
                                     ${rep.cloudAccCount} tài khoản trên Cloud
                                 </td>
                                 <td class="p-2.5">
-                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300">
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100">
                                         Lệch số lượng tài khoản
                                     </span>
                                     <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Khuyên dùng Hợp nhất thông minh để giữ tài khoản trên cả 2 bên</div>

@@ -48,6 +48,16 @@
         let selectedInjuries = [];
         let customPrices = {};
         let weeklyWorkoutPlan = {};
+        let _isLoadingProfile = false;
+        function createEmptyWeeklyWorkoutPlan() {
+            const plan = {};
+            (typeof DAYS_OF_WEEK !== 'undefined' ? DAYS_OF_WEEK : [
+                { key: 'mon' }, { key: 'tue' }, { key: 'wed' }, { key: 'thu' }, { key: 'fri' }, { key: 'sat' }, { key: 'sun' }
+            ]).forEach(d => {
+                plan[d.key] = { title: 'Nghỉ ngơi', items: [] };
+            });
+            return plan;
+        }
         let weightChartInstance = null;
         let currentWeightLogs = [
             { date: '2026-10-01', weight: 73.0 },
@@ -142,11 +152,11 @@ function initAuthAndPermissions() {
                 container.innerHTML = INJURY_CONDITIONS.map(cond => {
                     const isChecked = selectedInjuries.includes(cond.id);
                     return `
-                        <label class="flex items-start gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-900 border-red-200 dark:border-red-900/40 cursor-pointer hover:border-red-400 transition text-[11px]">
-                            <input type="checkbox" name="intakeInjuryCheck" value="${cond.id}" ${isChecked ? 'checked' : ''} class="mt-0.5 accent-red-600">
+                        <label class="flex items-start gap-2 p-2.5 rounded-xl border bg-white dark:bg-slate-900 border-zinc-200 dark:border-zinc-700 cursor-pointer hover:border-zinc-300 transition text-[11px]">
+                            <input type="checkbox" name="intakeInjuryCheck" value="${cond.id}" ${isChecked ? 'checked' : ''} class="mt-0.5 accent-zinc-900">
                             <div>
                                 <div class="font-bold text-slate-800 dark:text-slate-100">${cond.name}</div>
-                                <div class="text-[10px] text-red-600 dark:text-red-400 mt-0.5">${cond.rpeCap}</div>
+                                <div class="text-[10px] text-zinc-900 dark:text-zinc-200 mt-0.5">${cond.rpeCap}</div>
                             </div>
                         </label>
                     `;
@@ -468,7 +478,7 @@ function initAuthAndPermissions() {
             }
 
             if (isEffectiveAdminView) {
-                badge.className = 'bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold px-2.5 py-1 rounded-md';
+                badge.className = 'bg-zinc-100 text-black border border-zinc-300 text-xs font-bold px-2.5 py-1 rounded-md';
                 badge.innerText = `👑 Admin: ${currentUser.username}`;
                 switchBtn.innerText = '🔄 Xem góc nhìn: Thành viên';
             } else {
@@ -623,11 +633,11 @@ function initAuthAndPermissions() {
             container.innerHTML = Object.entries(FITNESS_TERMS_GLOSSARY).map(([key, item]) => `
                 <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 space-y-2 shadow-sm">
                     <div class="flex items-center gap-2">
-                        <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider">${item.badge}</span>
+                        <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider">${item.badge}</span>
                         <strong class="text-slate-900 dark:text-white font-extrabold text-xs sm:text-sm">${item.title}</strong>
                     </div>
                     <p class="text-slate-700 dark:text-slate-200 font-medium leading-relaxed">${item.plain}</p>
-                    <div class="text-[11px] text-amber-950 dark:text-amber-200 bg-amber-50 dark:bg-slate-900/90 border border-amber-200 dark:border-amber-700/60 rounded-xl p-2.5 font-medium leading-snug">
+                    <div class="text-[11px] text-black dark:text-zinc-100 bg-zinc-50 dark:bg-slate-900/90 border border-zinc-200 dark:border-zinc-700 rounded-xl p-2.5 font-medium leading-snug">
                         💡 <strong>Ví dụ thực tế:</strong> ${item.example}
                     </div>
                 </div>
@@ -655,7 +665,7 @@ function initAuthAndPermissions() {
                 const btn = document.getElementById('btnSlot_' + m);
                 if (btn) {
                     btn.className = (m === mode)
-                        ? 'px-2 py-1 rounded-lg font-bold text-[10px] bg-orange-600 text-white transition'
+                        ? 'px-2 py-1 rounded-lg font-bold text-[10px] bg-zinc-900 text-white transition'
                         : 'px-2 py-1 rounded-lg font-bold text-[10px] text-slate-600 hover:bg-slate-100 transition';
                 }
             });
@@ -770,30 +780,30 @@ function initAuthAndPermissions() {
             });
 
             const mealBoxHtml = `
-                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'morning' ? 'border-emerald-400 shadow-md' : 'border-slate-200'} space-y-3">
+                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'morning' ? 'border-zinc-300 shadow-md' : 'border-slate-200'} space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
-                            <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'morning' ? 'Ưu tiên #1 Sáng/Trưa' : 'Dinh dưỡng & Nước'}</span>
+                            <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'morning' ? 'Ưu tiên #1 Sáng/Trưa' : 'Dinh dưỡng & Nước'}</span>
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">🍽️ Thực đơn bữa sắp tới &amp; Lượng nước cần uống</h3>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-orange-600 text-white border-orange-600' : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'}" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
+                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'}" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
                                 ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
                             </button>
-                            <span class="text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full">
+                            <span class="text-[11px] font-bold text-black bg-zinc-50 border border-zinc-200 px-2.5 py-0.5 rounded-full">
                                 Mục tiêu ngày: ${targetCal} kcal • ${proG}g Đạm
                             </span>
                         </div>
                     </div>
 
                     ${upcomingMeal ? `
-                    <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-1.5 text-xs">
+                    <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-1.5 text-xs">
                         <div class="flex items-center justify-between gap-2">
-                            <strong class="text-emerald-950 font-extrabold">${upcomingMeal.title}</strong>
-                            <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)</span>
+                            <strong class="text-black font-extrabold">${upcomingMeal.title}</strong>
+                            <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)</span>
                         </div>
                         ${isHouseholdPortionMode && upcomingMeal.householdSummary ? `
-                        <div class="bg-amber-100/90 border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-amber-950">
+                        <div class="bg-zinc-100 border border-zinc-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-black">
                             ✋ ${upcomingMeal.householdSummary}
                         </div>
                         ` : ''}
@@ -804,21 +814,21 @@ function initAuthAndPermissions() {
                     ` : ''}
 
                     <!-- Thanh uống nước nhanh ngay trên thẻ Hành động Hôm nay -->
-                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                    <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
                         <div class="space-y-1 flex-1">
                             <div class="flex items-center justify-between">
-                                <span class="font-extrabold text-sky-900">💧 Nước đã uống hôm nay: <strong class="text-sky-700">${consumedLiters} / ${waterMin.toFixed(1)} Lít</strong> (${waterCupsConsumed}/${totalCups} cốc)</span>
-                                <span class="text-[10px] font-bold text-sky-700">${waterPct}%</span>
+                                <span class="font-extrabold text-black">💧 Nước đã uống hôm nay: <strong class="text-black">${consumedLiters} / ${waterMin.toFixed(1)} Lít</strong> (${waterCupsConsumed}/${totalCups} cốc)</span>
+                                <span class="text-[10px] font-bold text-black">${waterPct}%</span>
                             </div>
-                            <div class="w-full bg-sky-200 h-2 rounded-full overflow-hidden">
-                                <div class="bg-gradient-to-r from-sky-500 to-blue-600 h-full transition-all duration-300" style="width: ${waterPct}%"></div>
+                            <div class="w-full bg-zinc-200 h-2 rounded-full overflow-hidden">
+                                <div class="bg-zinc-900 dark:bg-zinc-800 h-full transition-all duration-300" style="width: ${waterPct}%"></div>
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-sky-600 hover:bg-sky-500 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
+                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
                                 <span>🥤 +1 Cốc (250ml)</span>
                             </button>
-                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
+                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
                                 🍜 Lỡ ăn ngoài
                             </button>
                         </div>
@@ -827,13 +837,13 @@ function initAuthAndPermissions() {
             `;
 
             const workoutBoxHtml = `
-                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-orange-500 shadow-lg ring-2 ring-orange-200' : 'border-slate-200'} space-y-3">
+                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-zinc-900 shadow-lg ring-2 ring-zinc-400' : 'border-slate-200'} space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div>
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
-                                <span class="text-xs font-extrabold text-orange-700">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
-                                ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
+                                <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
+                                <span class="text-xs font-extrabold text-black">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
+                                ${isDeloadWeek ? '<span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 Gồm <strong>${exItems.length} bài tập</strong> (${doneSetsToday}/${totalSetsToday} hiệp hoàn thành) • Chạm vào <strong>ⓘ RPE</strong> để hiểu cảm giác chọn mức tạ chuẩn.
@@ -841,7 +851,7 @@ function initAuthAndPermissions() {
                         </div>
 
                         <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
-                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-zinc-900 dark:bg-zinc-800 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
                             <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
                         </button>
                     </div>
@@ -850,7 +860,7 @@ function initAuthAndPermissions() {
                     <div class="flex flex-wrap gap-1.5 pt-1">
                         ${exItems.slice(0, 5).map((ex, i) => `
                             <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-[11px]">
-                                <span class="font-extrabold text-orange-600">#${i + 1}</span>
+                                <span class="font-extrabold text-zinc-900">#${i + 1}</span>
                                 <span class="font-bold text-slate-800 truncate max-w-[170px]">${ex.name.split('(')[0].trim()}</span>
                                 <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${ex.reps}</span>
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
@@ -863,15 +873,15 @@ function initAuthAndPermissions() {
 
             const coachNote = (document.getElementById('coachReviewNoteInput')?.value || '').trim();
             const coachPinnedBoxHtml = coachNote ? `
-                <div class="p-3 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-400 dark:border-amber-500 rounded-xl shadow-2xs relative overflow-hidden">
+                <div class="p-3 bg-zinc-900 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 rounded-xl shadow-2xs relative overflow-hidden">
                     <div class="flex items-center justify-between mb-1">
                         <div class="flex items-center gap-1.5">
                             <span class="text-sm">📌</span>
-                            <span class="text-[11px] font-black uppercase tracking-wider text-amber-900 dark:text-amber-300">Lời dặn mới từ Coach</span>
+                            <span class="text-[11px] font-black uppercase tracking-wider text-black dark:text-zinc-100">Lời dặn mới từ Coach</span>
                         </div>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 bg-amber-400 text-amber-950 rounded-full">QUAN TRỌNG</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 bg-zinc-900 text-black rounded-full">QUAN TRỌNG</span>
                     </div>
-                    <div class="text-xs text-slate-800 dark:text-slate-100 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-amber-500">
+                    <div class="text-xs text-slate-800 dark:text-slate-100 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-zinc-900">
                         ${coachNote.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}
                     </div>
                 </div>
@@ -887,15 +897,15 @@ function initAuthAndPermissions() {
                 <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
-                            <span class="bg-amber-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">⚖️ Check-in nhanh</span>
+                            <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">⚖️ Check-in nhanh</span>
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">Ghi nhanh cân nặng hôm nay &amp; Lời dặn Coach</h3>
                         </div>
-                        <button type="button" onclick="switchMainTab('cost')" class="text-[11px] font-bold text-orange-600 hover:underline">Xem biểu đồ &amp; ảnh ➔</button>
+                        <button type="button" onclick="switchMainTab('cost')" class="text-[11px] font-bold text-zinc-900 hover:underline">Xem biểu đồ &amp; ảnh ➔</button>
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
                         <div class="flex items-center gap-1.5">
                             <span class="font-bold text-slate-600">Cân hôm nay:</span>
-                            <input type="number" id="todayQuickWeightInput" step="0.1" value="${latestW.toFixed(1)}" class="w-20 bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-orange-600 outline-none">
+                            <input type="number" id="todayQuickWeightInput" step="0.1" value="${latestW.toFixed(1)}" class="w-20 bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-zinc-900 outline-none">
                             <span class="font-bold text-slate-500">kg</span>
                         </div>
                         <div class="flex items-center gap-1 flex-wrap">
@@ -903,7 +913,7 @@ function initAuthAndPermissions() {
                             <button type="button" onclick="quickAdjustTodayWeight(-0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.5</button>
-                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
+                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
                         </div>
                     </div>
                     ${coachPinnedBoxHtml}
@@ -918,7 +928,7 @@ function initAuthAndPermissions() {
                     <span class="text-[11px] font-bold text-slate-600 mr-1">✅ Tích bữa hôm nay (${checkedMealsList.length}/${mealsTotalCount}):</span>
                     ${Array.from({ length: mealsTotalCount }, (_, idx) => {
                         const isDone = checkedMealsList.includes(idx);
-                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-400'}">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
+                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'}">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
                     }).join('')}
                 </div>
             `;
@@ -1150,13 +1160,13 @@ function initAuthAndPermissions() {
             PERMISSION_DEFINITIONS.forEach(p => {
                 const checked = !!memberPermissions[p.key];
                 const row = document.createElement('label');
-                row.className = `flex items-start justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-orange-50/80 border-orange-300' : 'bg-slate-50 border-slate-200'}`;
+                row.className = `flex items-start justify-between gap-3 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-zinc-50 border-zinc-300' : 'bg-slate-50 border-slate-200'}`;
                 row.innerHTML = `
                     <div>
                         <div class="font-bold text-slate-800">${p.label}</div>
                         <div class="text-[11px] text-slate-500 mt-0.5">${p.desc}</div>
                     </div>
-                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleMemberPermission('${p.key}', this.checked)" class="w-4 h-4 accent-orange-600 mt-1">
+                    <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleMemberPermission('${p.key}', this.checked)" class="w-4 h-4 accent-zinc-900 mt-1">
                 `;
                 container.appendChild(row);
             });
@@ -1188,22 +1198,22 @@ function initAuthAndPermissions() {
                 const isRootAdmin = acc.username === 'cuong8000';
                 const tr = document.createElement('tr');
                 const uidBadge = acc.uid
-                    ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[9px]" title="Firebase Auth UID: ${acc.uid}">UID:${String(acc.uid).slice(0, 6)}…</span>`
+                    ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-zinc-50 text-black border border-zinc-200 font-mono text-[9px]" title="Firebase Auth UID: ${acc.uid}">UID:${String(acc.uid).slice(0, 6)}…</span>`
                     : '';
                 const pwdDisplay = acc.password
-                    ? `<span class="font-mono text-orange-700">${acc.password}</span>`
-                    : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">🔒 Firebase Auth</span>`;
+                    ? `<span class="font-mono text-black">${acc.password}</span>`
+                    : `<span class="text-[10px] font-bold text-black bg-zinc-50 px-1.5 py-0.5 rounded border border-zinc-200">🔒 Firebase Auth</span>`;
 
                 let assignedProfileCellHtml = '';
                 if (acc.role === 'admin') {
-                    assignedProfileCellHtml = `<span class="text-xs text-amber-700 font-semibold">👑 Toàn quyền (Admin)</span>`;
+                    assignedProfileCellHtml = `<span class="text-xs text-black font-semibold">👑 Toàn quyền (Admin)</span>`;
                 } else {
                     const profileOptions = Object.keys(profiles).map(pName => {
                         const sel = (acc.assignedProfile === pName) ? 'selected' : '';
                         return `<option value="${pName}" ${sel}>${pName}</option>`;
                     }).join('');
                     assignedProfileCellHtml = `
-                        <select onchange="updateAccountAssignedProfile(${idx}, this.value)" class="text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:ring-1 focus:ring-orange-500 max-w-[180px]">
+                        <select onchange="updateAccountAssignedProfile(${idx}, this.value)" class="text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:ring-1 focus:ring-zinc-400 max-w-[180px]">
                             <option value="">-- Tất cả / Tự do --</option>
                             ${profileOptions}
                         </select>
@@ -1214,13 +1224,13 @@ function initAuthAndPermissions() {
                     <td class="py-2 px-2 font-bold text-slate-800 dark:text-slate-100">${acc.username}${uidBadge} <div class="text-[10px] text-slate-400 font-normal">${acc.displayName || ''}</div></td>
                     <td class="py-2 px-2">${pwdDisplay}</td>
                     <td class="py-2 px-2">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${acc.role === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${acc.role === 'admin' ? 'bg-zinc-100 text-black' : 'bg-slate-100 text-slate-700'}">
                             ${acc.role === 'admin' ? '👑 Admin' : '👤 Học viên'}
                         </span>
                     </td>
                     <td class="py-2 px-2 text-slate-600 font-medium">${assignedProfileCellHtml}</td>
                     <td class="py-2 px-2 text-right">
-                        ${isRootAdmin ? '<span class="text-[10px] text-slate-400 italic">Admin gốc</span>' : `<button onclick="deleteUserAccount(${idx})" class="text-red-500 hover:text-red-700 font-bold text-xs">Xóa</button>`}
+                        ${isRootAdmin ? '<span class="text-[10px] text-slate-400 italic">Admin gốc</span>' : `<button onclick="deleteUserAccount(${idx})" class="text-zinc-900 hover:text-black font-bold text-xs">Xóa</button>`}
                     </td>
                 `;
                 tbody.appendChild(tr);
@@ -1464,10 +1474,10 @@ function initAuthAndPermissions() {
                 const tabAttr = navBtn.getAttribute('data-tab');
                 const isBtnActive = (tabAttr === activeTab) || (tabAttr === 'more' && isMoreGroupActive);
                 if (isBtnActive) {
-                    navBtn.classList.add('text-orange-600', 'font-extrabold', 'bg-orange-50');
+                    navBtn.classList.add('text-zinc-900', 'font-extrabold', 'bg-zinc-50');
                     navBtn.classList.remove('text-slate-600');
                 } else {
-                    navBtn.classList.remove('text-orange-600', 'font-extrabold', 'bg-orange-50');
+                    navBtn.classList.remove('text-zinc-900', 'font-extrabold', 'bg-zinc-50');
                     navBtn.classList.add('text-slate-600');
                 }
             });
@@ -1476,10 +1486,10 @@ function initAuthAndPermissions() {
             document.querySelectorAll('.mobile-sheet-item').forEach(itemBtn => {
                 const sTab = itemBtn.getAttribute('data-sheet-tab');
                 if (sTab === activeTab) {
-                    itemBtn.classList.add('border-orange-400', 'bg-orange-50', 'ring-1', 'ring-orange-300');
+                    itemBtn.classList.add('border-zinc-300', 'bg-zinc-50', 'ring-1', 'ring-zinc-400');
                     itemBtn.classList.remove('border-slate-200', 'bg-slate-50');
                 } else {
-                    itemBtn.classList.remove('border-orange-400', 'bg-orange-50', 'ring-1', 'ring-orange-300');
+                    itemBtn.classList.remove('border-zinc-300', 'bg-zinc-50', 'ring-1', 'ring-zinc-400');
                     itemBtn.classList.add('border-slate-200', 'bg-slate-50');
                 }
             });
@@ -1773,12 +1783,12 @@ function initAuthAndPermissions() {
             INJURY_CONDITIONS.forEach(cond => {
                 const checked = selectedInjuries.includes(cond.id);
                 const label = document.createElement('label');
-                label.className = `flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-red-50 border-red-400 text-red-900 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-300'}`;
+                label.className = `flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-zinc-50 border-zinc-300 text-black shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-zinc-300'}`;
                 label.innerHTML = `
-                    <input type="checkbox" value="${cond.id}" ${checked ? 'checked' : ''} onchange="toggleInjuryCondition('${cond.id}')" class="mt-0.5 accent-red-600 w-4 h-4">
+                    <input type="checkbox" value="${cond.id}" ${checked ? 'checked' : ''} onchange="toggleInjuryCondition('${cond.id}')" class="mt-0.5 accent-zinc-900 w-4 h-4">
                     <div>
                         <div class="font-bold leading-tight">${cond.name}</div>
-                        <div class="text-[11px] ${checked ? 'text-red-600 font-semibold' : 'text-slate-500'} mt-1">${cond.rpeCap}</div>
+                        <div class="text-[11px] ${checked ? 'text-zinc-900 font-semibold' : 'text-slate-500'} mt-1">${cond.rpeCap}</div>
                     </div>
                 `;
                 container.appendChild(label);
@@ -1809,11 +1819,11 @@ function initAuthAndPermissions() {
                     const hasContra = warns.some(w => w.severity === 'contraindicated');
                     const div = document.createElement('div');
                     div.className = hasContra
-                        ? 'p-2.5 rounded-lg bg-rose-50/80 border border-rose-300'
-                        : 'p-2.5 rounded-lg bg-amber-50/70 border border-amber-300';
+                        ? 'p-2.5 rounded-lg bg-zinc-50 border border-zinc-300'
+                        : 'p-2.5 rounded-lg bg-zinc-50 border border-zinc-300';
                     div.innerHTML = `
-                        <div class="font-bold ${hasContra ? 'text-rose-700' : 'text-amber-800'}">${hasContra ? '⛔' : '⚠️'} ${ex.name} <span class="text-slate-500 font-normal">(${ex.muscle})</span></div>
-                        ${warns.map(w => `<div class="text-slate-700 mt-1 pl-2 border-l-2 ${w.severity === 'contraindicated' ? 'border-rose-500' : 'border-amber-500'}">${w.message}</div>`).join('')}
+                        <div class="font-bold ${hasContra ? 'text-black' : 'text-black'}">${hasContra ? '⛔' : '⚠️'} ${ex.name} <span class="text-slate-500 font-normal">(${ex.muscle})</span></div>
+                        ${warns.map(w => `<div class="text-slate-700 mt-1 pl-2 border-l-2 ${w.severity === 'contraindicated' ? 'border-zinc-900' : 'border-zinc-900'}">${w.message}</div>`).join('')}
                     `;
                     box.appendChild(div);
                 }
@@ -1836,22 +1846,22 @@ function initAuthAndPermissions() {
             else digestiveWarn.classList.add('hidden');
 
             if (selectedInjuries.length === 0) {
-                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-300';
+                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300';
                 badge.innerText = '✅ Không có chấn thương / Thể trạng bình thường';
-                rpeText.className = 'text-lg font-extrabold text-emerald-600 mt-1';
+                rpeText.className = 'text-lg font-extrabold text-zinc-900 mt-1';
                 rpeText.innerText = 'RPE 8 - 9 (Tiêu chuẩn)';
                 bannerWorkout.classList.add('hidden');
 
-                badgeTabInjury.className = 'text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full';
+                badgeTabInjury.className = 'text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full';
                 badgeTabInjury.innerText = 'An toàn';
                 badgeTabWorkout.className = 'text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full';
                 badgeTabWorkout.innerText = '7 ngày';
             } else {
-                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-400';
+                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300';
                 badge.innerText = `⚠️ Đang áp dụng ${selectedInjuries.length} lưu ý điều chỉnh bệnh lý / khớp`;
                 
                 const hasSevere = selectedInjuries.includes('lower_back') || selectedInjuries.includes('cardio_bp');
-                rpeText.className = 'text-lg font-extrabold text-red-600 mt-1';
+                rpeText.className = 'text-lg font-extrabold text-zinc-900 mt-1';
                 rpeText.innerText = hasSevere ? 'Giới hạn RPE 6.5 - 7.5 (Cấm tập tới Failure)' : 'Giới hạn RPE 7 - 7.5 (Tăng kiểm soát Tempo)';
 
                 bannerWorkout.classList.remove('hidden');
@@ -1865,9 +1875,9 @@ function initAuthAndPermissions() {
                     }
                 });
 
-                badgeTabInjury.className = 'text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold';
+                badgeTabInjury.className = 'text-[10px] bg-zinc-900 text-white px-2 py-0.5 rounded-full font-bold';
                 badgeTabInjury.innerText = `${selectedInjuries.length} lưu ý`;
-                badgeTabWorkout.className = 'text-[10px] bg-amber-600 text-white px-2 py-0.5 rounded-full font-bold';
+                badgeTabWorkout.className = 'text-[10px] bg-zinc-900 text-white px-2 py-0.5 rounded-full font-bold';
                 badgeTabWorkout.innerText = '⚠️ Lưu ý khớp';
             }
 
@@ -2027,16 +2037,16 @@ function initAuthAndPermissions() {
 
                 const btn = document.createElement('button');
                 btn.onclick = () => { currentSelectedDay = d.key; renderDaySelector(); renderCurrentDayWorkout(); };
-                btn.className = `p-2.5 rounded-xl border text-left transition ${isSelected ? 'day-active shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-orange-400'}`;
+                btn.className = `p-2.5 rounded-xl border text-left transition ${isSelected ? 'day-active shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-zinc-300'}`;
                 btn.innerHTML = `
                     <div class="text-xs font-bold flex justify-between items-center">
                         <span>${d.label}</span>
                         <div class="flex items-center gap-1">
-                            ${redCount > 0 ? `<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️${redCount}</span>` : ''}
+                            ${redCount > 0 ? `<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️${redCount}</span>` : ''}
                             <span class="text-[10px] px-1.5 py-0.5 rounded ${isSelected ? 'bg-black/20 text-white' : 'bg-slate-200 text-slate-700'}">${dayData.items.length} bài</span>
                         </div>
                     </div>
-                    <div class="text-[11px] truncate mt-1 ${isSelected ? 'text-orange-100' : 'text-slate-500'}">${dayData.title || 'Chưa đặt tên'}</div>
+                    <div class="text-[11px] truncate mt-1 ${isSelected ? 'text-zinc-200' : 'text-slate-500'}">${dayData.title || 'Chưa đặt tên'}</div>
                 `;
                 bar.appendChild(btn);
             });
@@ -2153,14 +2163,14 @@ function initAuthAndPermissions() {
                 const card = document.createElement('div');
                 card.className = isFlagged 
                     ? (hasContraindicated
-                        ? 'contraindicated-rose-card border-2 border-rose-600 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm'
-                        : 'caution-amber-card border border-amber-500 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm')
-                    : 'bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3 hover:border-orange-400 transition';
+                        ? 'contraindicated-rose-card border-2 border-zinc-900 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm'
+                        : 'caution-amber-card border border-zinc-900 rounded-xl p-3.5 flex flex-col justify-between gap-3 shadow-sm')
+                    : 'bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-3 hover:border-zinc-300 transition';
 
                 const warningBadgesHtml = isFlagged
                     ? warnings.map(w => w.severity === 'contraindicated'
-                        ? `<div class="text-[11px] bg-rose-100/90 border border-rose-300 text-rose-900 p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
-                        : `<div class="text-[11px] bg-amber-100/80 border border-amber-300 text-amber-900 p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
+                        ? `<div class="text-[11px] bg-zinc-100 border border-zinc-300 text-black p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
+                        : `<div class="text-[11px] bg-zinc-100 border border-zinc-300 text-black p-2 rounded-lg mt-1.5 leading-snug">${w.message}</div>`
                     ).join('')
                     : '';
 
@@ -2174,11 +2184,11 @@ function initAuthAndPermissions() {
                                 <div class="flex flex-wrap gap-1">
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded ${ex.type === 'Compound' ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-700'}">${ex.type}</span>
                                     ${isFlagged ? (hasContraindicated
-                                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white uppercase">⛔ Chống chỉ định</span>'
-                                        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-600 text-white">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-white uppercase">⛔ Chống chỉ định</span>'
+                                        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-white">⚠️ Lưu ý điều chỉnh</span>') : ''}
                                 </div>
-                                <h3 class="text-xs font-bold ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-900') : 'text-slate-800'} leading-snug">${ex.name}</h3>
-                                <p class="text-[11px] text-orange-600 font-semibold">🎯 ${ex.muscle}</p>
+                                <h3 class="text-xs font-bold ${isFlagged ? (hasContraindicated ? 'text-black' : 'text-black') : 'text-slate-800'} leading-snug">${ex.name}</h3>
+                                <p class="text-[11px] text-zinc-900 font-semibold">🎯 ${ex.muscle}</p>
                                 <p class="text-[11px] text-slate-500 leading-relaxed">${ex.cue}</p>
                             </div>
                         </div>
@@ -2186,7 +2196,7 @@ function initAuthAndPermissions() {
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[11px]">
                         <span class="text-slate-500">Đề xuất: <strong class="text-slate-800">${ex.defaultSets}x${ex.defaultReps}</strong></span>
-                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-red-600 hover:bg-red-500' : 'bg-orange-600 hover:bg-orange-500'} text-white font-bold rounded-lg transition">
+                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-zinc-900 hover:bg-zinc-900' : 'bg-zinc-900 hover:bg-zinc-900'} text-white font-bold rounded-lg transition">
                             + Thêm vào ngày chọn
                         </button>
                     </div>
@@ -2332,7 +2342,7 @@ function initAuthAndPermissions() {
                     <span class="text-[10px] text-slate-400 block mb-1">Đơn vị: 1 ${item.unit}</span>
                     <input type="number" step="500" value="${customPrices[key]}" 
                         oninput="updateSinglePrice('${key}', this.value)"
-                        class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-orange-600 font-extrabold outline-none">
+                        class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-zinc-900 font-extrabold outline-none">
                 `;
                 container.appendChild(div);
             });
@@ -2530,7 +2540,7 @@ function initAuthAndPermissions() {
                 let html = '';
                 for (let i = 1; i <= totalCups; i++) {
                     const isFilled = i <= waterCupsConsumed;
-                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-sky-500 text-white border-sky-600 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-sky-300'}" title="Cốc ${i} (${i * 250}ml)">
+                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-zinc-900 text-white border-zinc-900 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-zinc-300'}" title="Cốc ${i} (${i * 250}ml)">
                         <span>${isFilled ? '🥤' : '🥛'}</span>
                         <span class="text-[9px]">${i}</span>
                     </button>`;
@@ -2637,7 +2647,7 @@ function initAuthAndPermissions() {
             if (Math.abs(weightDiff) < 0.2) {
                 goalTextHtml = `✅ Đang ở mức <strong>Cân nặng mục tiêu (${targetWeight} kg)</strong>. Chế độ: <strong>Giữ cân / Recomp</strong>.`;
             } else {
-                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-emerald-600">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-orange-600">${weightDiff} kg</strong>`;
+                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
                 const dailyCalDiff = Math.abs(goal) || 300;
                 const estWeeks = Math.max(1, Math.round((Math.abs(weightDiff) * 7700) / (dailyCalDiff * 7)));
                 const ratePerWeek = ((dailyCalDiff * 7) / 7700).toFixed(2);
@@ -2670,7 +2680,7 @@ function initAuthAndPermissions() {
                     document.getElementById('fatMassValueText').innerText = fatMass;
                 }
                 if (bfStatusBadge) {
-                    bfStatusBadge.className = 'text-[10px] text-emerald-700 font-bold';
+                    bfStatusBadge.className = 'text-[10px] text-black font-bold';
                     bfStatusBadge.innerText = `✓ Đang tính theo LBM (Katch-McArdle: ${lbm}kg nạc)`;
                 }
                 if (bmrFormulaLabel) bmrFormulaLabel.innerText = 'Theo LBM Katch-McArdle';
@@ -2866,9 +2876,9 @@ function initAuthAndPermissions() {
                 if (socialBox) {
                     socialBox.classList.remove('hidden');
                     socialBox.innerHTML = `
-                        <div class="font-extrabold text-orange-800">🍜 Đang kích hoạt bù trừ: ${socialDed.names.join(' + ')}</div>
-                        <div>• <strong>Đã nạp từ món ăn ngoài:</strong> <span class="text-red-600 font-bold">${socialDed.cal} kcal</span> (Đạm: <strong>${socialDed.pro}g</strong> • Tinh bột: <strong>${socialDed.carb}g</strong> • Béo: <strong>${socialDed.fat}g</strong>)</div>
-                        <div>• <strong>Quỹ Macro còn lại trong ngày:</strong> <span class="text-emerald-700 font-bold">${compensatedTargetCal} kcal</span> (Đạm còn: <strong>${compensatedProGrams}g</strong> • Tinh bột còn: <strong>${compensatedCarbGrams}g</strong> • Béo còn: <strong>${compensatedFatGrams}g</strong>)</div>
+                        <div class="font-extrabold text-black">🍜 Đang kích hoạt bù trừ: ${socialDed.names.join(' + ')}</div>
+                        <div>• <strong>Đã nạp từ món ăn ngoài:</strong> <span class="text-zinc-900 font-bold">${socialDed.cal} kcal</span> (Đạm: <strong>${socialDed.pro}g</strong> • Tinh bột: <strong>${socialDed.carb}g</strong> • Béo: <strong>${socialDed.fat}g</strong>)</div>
+                        <div>• <strong>Quỹ Macro còn lại trong ngày:</strong> <span class="text-black font-bold">${compensatedTargetCal} kcal</span> (Đạm còn: <strong>${compensatedProGrams}g</strong> • Tinh bột còn: <strong>${compensatedCarbGrams}g</strong> • Béo còn: <strong>${compensatedFatGrams}g</strong>)</div>
                         <div class="text-slate-600 italic">👉 Định lượng <strong>${meat1Obj.name} (${meat1Grams}g sống)</strong> và <strong>${carb1Obj.name} (${carb1Grams}g)</strong> bên dưới đã tự động co lại vừa khít mục tiêu!</div>
                     `;
                 }
@@ -2993,9 +3003,9 @@ function initAuthAndPermissions() {
                 tr.innerHTML = `
                     <td class="py-2 px-2 text-slate-500 font-medium">${item.group}</td>
                     <td class="py-2 px-2 text-slate-800 font-bold">${item.label}</td>
-                    <td class="py-2 px-2 text-center font-semibold text-orange-700 bg-orange-50/50">${item.weekQty}</td>
+                    <td class="py-2 px-2 text-center font-semibold text-black bg-zinc-50">${item.weekQty}</td>
                     <td class="py-2 px-2 text-right text-slate-500">${item.unitPrice}</td>
-                    <td class="py-2 px-2 text-right font-extrabold text-emerald-700">${item.cost.toLocaleString()}đ</td>
+                    <td class="py-2 px-2 text-right font-extrabold text-black">${item.cost.toLocaleString()}đ</td>
                 `;
                 tbody.appendChild(tr);
             });
@@ -3122,20 +3132,20 @@ function initAuthAndPermissions() {
 
             if (btnMealPlan && textMealPlan) {
                 if (isHouseholdPortionMode) {
-                    btnMealPlan.className = 'px-3 py-1.5 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white border-2 border-orange-600 rounded-xl text-xs font-extrabold transition shadow-md flex items-center gap-1.5';
+                    btnMealPlan.className = 'px-3 py-1.5 bg-zinc-900 dark:bg-zinc-800   text-white border-2 border-zinc-900 rounded-xl text-xs font-extrabold transition shadow-md flex items-center gap-1.5';
                     textMealPlan.innerText = '✋ Đang bật: Ước lượng Bàn tay / Chén bát (Bấm ⇄ Gram chuẩn)';
                 } else {
-                    btnMealPlan.className = 'px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border-2 border-amber-400 rounded-xl text-xs font-extrabold transition shadow-sm flex items-center gap-1.5';
+                    btnMealPlan.className = 'px-3 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-black border-2 border-zinc-300 rounded-xl text-xs font-extrabold transition shadow-sm flex items-center gap-1.5';
                     textMealPlan.innerText = '⚖️ Đơn vị: Gram chuẩn ⇄ ✋ Ước lượng Bàn tay / Chén bát';
                 }
             }
 
             if (btnBuilder) {
                 if (isHouseholdPortionMode) {
-                    btnBuilder.className = 'px-2.5 py-1 bg-orange-600 hover:bg-orange-500 text-white border border-orange-700 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
+                    btnBuilder.className = 'px-2.5 py-1 bg-zinc-900 hover:bg-zinc-900 text-white border border-zinc-900 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
                     btnBuilder.innerText = '✋ Đang bật: Ước lượng Bàn tay / Bát ăn cơm';
                 } else {
-                    btnBuilder.className = 'px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
+                    btnBuilder.className = 'px-2.5 py-1 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 rounded-xl text-[11px] font-extrabold transition shadow-sm no-print';
                     btnBuilder.innerText = '⚖️ Đơn vị: Gram chuẩn ⇄ ✋ Ước lượng';
                 }
             }
@@ -3161,12 +3171,12 @@ function initAuthAndPermissions() {
             const cookedG = key === 'tuna_can' ? Math.round(rawGrams) : Math.round(rawGrams * ratio);
             const palmUnit = formatHouseholdPortion(key, cookedG, { unitOnly: true });
             if (isHouseholdPortionMode) {
-                return `✋ Ước lượng: <strong class="text-orange-700">~${palmUnit} thịt chín</strong> (~${cookedG}g chín / ${rawGrams}g sống)`;
+                return `✋ Ước lượng: <strong class="text-black">~${palmUnit} thịt chín</strong> (~${cookedG}g chín / ${rawGrams}g sống)`;
             }
             if (key === 'tuna_can') {
-                return `⚖️ Ăn liền (đã vắt nước): <strong class="text-red-700">${rawGrams}g</strong> (~${palmUnit})`;
+                return `⚖️ Ăn liền (đã vắt nước): <strong class="text-black">${rawGrams}g</strong> (~${palmUnit})`;
             }
-            return `⚖️ Cân khi chín: ~<strong class="text-red-700">${cookedG}g chín</strong> (hao ~${Math.round((1 - ratio) * 100)}% • ✋ ~<strong>${palmUnit}</strong>)`;
+            return `⚖️ Cân khi chín: ~<strong class="text-black">${cookedG}g chín</strong> (hao ~${Math.round((1 - ratio) * 100)}% • ✋ ~<strong>${palmUnit}</strong>)`;
         }
 
         function formatCarbConversionNote(key, grams) {
@@ -3175,47 +3185,47 @@ function initAuthAndPermissions() {
             }
             const bowlUnit = formatHouseholdPortion(key, grams, { unitOnly: true });
             if (isHouseholdPortionMode) {
-                return `✋ Ước lượng: <strong class="text-emerald-800">~${bowlUnit}</strong> (~${grams}g ${FOOD_DB[key].name})`;
+                return `✋ Ước lượng: <strong class="text-black">~${bowlUnit}</strong> (~${grams}g ${FOOD_DB[key].name})`;
             }
             if (FOOD_DB[key].isCustom && FOOD_DB[key].cookedRatio && FOOD_DB[key].cookedRatio !== 1) {
                 const cRatio = parseFloat(FOOD_DB[key].cookedRatio) || 1;
                 if (cRatio > 1) {
                     const rawDryG = Math.round(grams / cRatio);
-                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-emerald-800">${rawDryG}g sống/khô</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
+                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-black">${rawDryG}g sống/khô</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
                 } else {
                     const rawFreshG = Math.round(grams / cRatio);
-                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-emerald-800">${rawFreshG}g sống</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
+                    return `⚖️ Quy đổi Sống ➔ Chín (×${cRatio}): ~<strong class="text-black">${rawFreshG}g sống</strong> ➔ <strong>${grams}g chín</strong> (~${bowlUnit})`;
                 }
             }
             if (key === 'white_rice' || key === 'brown_rice') {
                 const rawRiceG = Math.round(grams * 0.38);
                 const bowls = (grams / 130).toFixed(1).replace('.0', '');
-                return `⚖️ Tương đương ~<strong class="text-emerald-800">${rawRiceG}g gạo khô</strong> (✋ ~${bowls} lưng bát ăn cơm)`;
+                return `⚖️ Tương đương ~<strong class="text-black">${rawRiceG}g gạo khô</strong> (✋ ~${bowls} lưng bát ăn cơm)`;
             }
             if (key === 'sweet_potato' || key === 'potato') {
                 const rawPotatoG = Math.round(grams * 1.12);
                 const tubers = Math.max(0.5, +(grams / 130).toFixed(1));
-                return `⚖️ Cân sống: ~<strong class="text-emerald-800">${rawPotatoG}g củ tươi</strong> (~${tubers} củ vừa / ${bowlUnit})`;
+                return `⚖️ Cân sống: ~<strong class="text-black">${rawPotatoG}g củ tươi</strong> (~${tubers} củ vừa / ${bowlUnit})`;
             }
             if (key === 'oats') {
                 const cookedPorridge = Math.round(grams * 3.5);
-                return `⚖️ Cân khô ${grams}g ➔ Nấu chín ~<strong class="text-emerald-800">${cookedPorridge}g cháo yến mạch</strong> (~${bowlUnit})`;
+                return `⚖️ Cân khô ${grams}g ➔ Nấu chín ~<strong class="text-black">${cookedPorridge}g cháo yến mạch</strong> (~${bowlUnit})`;
             }
             if (key === 'banana') {
                 const fruits = Math.max(0.5, +(grams / 100).toFixed(1));
-                return `⚖️ Khoảng ~<strong class="text-emerald-800">${fruits} quả chuối chín</strong> (bỏ vỏ • ~${bowlUnit})`;
+                return `⚖️ Khoảng ~<strong class="text-black">${fruits} quả chuối chín</strong> (bỏ vỏ • ~${bowlUnit})`;
             }
             if (key === 'whole_bread') {
                 const slices = Math.max(1, +(grams / 35).toFixed(1));
-                return `⚖️ Khoảng ~<strong class="text-emerald-800">${slices} lát bánh mì</strong> nguyên cám (~${bowlUnit})`;
+                return `⚖️ Khoảng ~<strong class="text-black">${slices} lát bánh mì</strong> nguyên cám (~${bowlUnit})`;
             }
             if (key === 'corn') {
                 const cobs = Math.max(0.5, +(grams / 140).toFixed(1));
-                return `⚖️ Khoảng ~<strong class="text-emerald-800">${cobs} bắp ngô luộc</strong> (phần hạt • ~${bowlUnit})`;
+                return `⚖️ Khoảng ~<strong class="text-black">${cobs} bắp ngô luộc</strong> (phần hạt • ~${bowlUnit})`;
             }
             if (key === 'noodles' || key === 'pho_banh') {
                 const bowls = (grams / 130).toFixed(1).replace('.0', '');
-                return `⚖️ Cân sợi trụng chín (✋ ~<strong class="text-emerald-800">${bowls} lưng bát ăn cơm</strong>)`;
+                return `⚖️ Cân sợi trụng chín (✋ ~<strong class="text-black">${bowls} lưng bát ăn cơm</strong>)`;
             }
             return `⚖️ Cân thực tế: <strong>${grams}g</strong> (~${bowlUnit})`;
         }
@@ -3247,10 +3257,10 @@ function initAuthAndPermissions() {
                 const cookedG = Math.round(rawG * (item.cookedRatio || 0.74));
                 const palmUnit = formatHouseholdPortion(k, cookedG, { unitOnly: true });
                 return `
-                    <div onclick="document.getElementById('meatSource1').value='${k}'; calculateAll();" class="p-2 rounded-lg bg-slate-50 hover:bg-orange-50 border border-slate-200 hover:border-orange-300 cursor-pointer transition">
+                    <div onclick="document.getElementById('meatSource1').value='${k}'; calculateAll();" class="p-2 rounded-lg bg-slate-50 hover:bg-zinc-50 border border-slate-200 hover:border-zinc-300 cursor-pointer transition">
                         <div class="font-bold text-slate-800 truncate">${item.name}</div>
-                        <div class="text-red-600 font-extrabold mt-0.5">${rawG}g sống <span class="text-slate-500 font-normal">(~${cookedG}g chín)</span></div>
-                        <div class="text-[10px] text-amber-800 font-semibold mt-0.5">✋ ~${palmUnit}</div>
+                        <div class="text-zinc-900 font-extrabold mt-0.5">${rawG}g sống <span class="text-slate-500 font-normal">(~${cookedG}g chín)</span></div>
+                        <div class="text-[10px] text-black font-semibold mt-0.5">✋ ~${palmUnit}</div>
                     </div>
                 `;
             }).join('');
@@ -3483,20 +3493,20 @@ function initAuthAndPermissions() {
                 }
 
                 cardsHtml.push(`
-                    <div class="rounded-2xl p-3.5 space-y-2.5 transition ${isMealDone ? 'bg-emerald-50/80 border-2 border-emerald-400 shadow-sm' : (isHouseholdPortionMode ? 'bg-slate-50 border border-amber-300 ring-1 ring-amber-200/70' : 'bg-slate-50 border border-slate-200 hover:border-orange-300')}">
+                    <div class="rounded-2xl p-3.5 space-y-2.5 transition ${isMealDone ? 'bg-zinc-50 border-2 border-zinc-300 shadow-sm' : (isHouseholdPortionMode ? 'bg-slate-50 border border-zinc-300 ring-1 ring-zinc-400' : 'bg-slate-50 border border-slate-200 hover:border-zinc-300')}">
                         <div class="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
                             <div>
                                 <div class="font-extrabold text-slate-800 text-xs">${mc.title}</div>
-                                <span class="text-[10px] text-orange-700 font-semibold">${mc.tag}</span>
+                                <span class="text-[10px] text-black font-semibold">${mc.tag}</span>
                             </div>
                             <div class="text-right">
-                                <span class="bg-orange-100 text-orange-800 font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
+                                <span class="bg-zinc-100 text-black font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
                                 <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${mPro}g P • ${mCarb}g C • ${mFat}g F</div>
                             </div>
                         </div>
                         ${isHouseholdPortionMode && householdSummaryLine ? `
-                        <div class="bg-amber-100/80 border border-amber-300 rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-amber-950 leading-snug shadow-sm">
-                            <span class="text-[10px] uppercase tracking-wider bg-orange-600 text-white px-1.5 py-0.5 rounded mr-1">✋ Khẩu phần mắt thường</span>
+                        <div class="bg-zinc-100 border border-zinc-300 rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-black leading-snug shadow-sm">
+                            <span class="text-[10px] uppercase tracking-wider bg-zinc-900 text-white px-1.5 py-0.5 rounded mr-1">✋ Khẩu phần mắt thường</span>
                             ${householdSummaryLine}
                         </div>
                         ` : ''}
@@ -3507,7 +3517,7 @@ function initAuthAndPermissions() {
 
                         <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN (MEAL CHECK-OFF) -->
                         <div class="pt-2 border-t border-slate-200/70 no-print">
-                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-emerald-600 text-white hover:bg-emerald-500' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
+                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-zinc-900 text-white hover:bg-zinc-900' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
                                 <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH KHI ĂN XONG BỮA NÀY'}</span>
                             </button>
                         </div>
@@ -3637,21 +3647,21 @@ function initAuthAndPermissions() {
             if (paymentPill) {
                 if (currentPtPackage.paymentStatus === 'paid') {
                     paymentPill.innerText = 'Đã TT';
-                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white font-bold';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-bold';
                 } else if (currentPtPackage.paymentStatus === 'installment') {
                     paymentPill.innerText = 'Trả góp';
-                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-white font-bold';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-bold';
                 } else {
                     paymentPill.innerText = 'Chưa TT';
-                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-red-600 text-white font-bold';
+                    paymentPill.className = 'text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-bold';
                 }
             }
 
             if (badgeBtn) {
                 if (isLowSessions) {
-                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border-2 text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-orange-100 text-orange-900 border-orange-500 hover:bg-orange-200 danger-pulse';
+                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border-2 text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-zinc-100 text-black border-zinc-900 hover:bg-zinc-200 danger-pulse';
                 } else {
-                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+                    badgeBtn.className = 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-zinc-50 text-black border-zinc-200 hover:bg-zinc-100';
                 }
             }
 
@@ -3667,7 +3677,7 @@ function initAuthAndPermissions() {
                 remDetailEl.innerText = remaining <= 0
                     ? `(⚠️ Đã hết gói ${total} buổi — Cần gia hạn!)`
                     : (isLowSessions ? `(⚠️ Sắp hết gói: chỉ còn ${remaining} buổi!)` : `(Còn lại ${remaining} buổi • Hạn: ${currentPtPackage.expiryDate})`);
-                remDetailEl.className = isLowSessions ? 'text-[11px] font-extrabold text-red-600' : 'text-[11px] font-bold text-emerald-700';
+                remDetailEl.className = isLowSessions ? 'text-[11px] font-extrabold text-zinc-900' : 'text-[11px] font-bold text-black';
             }
 
             // Đồng bộ các ô input trong bảng chỉnh sửa nhanh
@@ -3829,7 +3839,7 @@ function initAuthAndPermissions() {
                 rmSquat: document.getElementById('rmSquat')?.value || 120,
                 rmDeadlift: document.getElementById('rmDeadlift')?.value || 165,
                 weightLogs: currentWeightLogs,
-                workoutPlan: weeklyWorkoutPlan,
+                workoutPlan: JSON.parse(JSON.stringify(weeklyWorkoutPlan || {})),
                 workoutSessionHistory: typeof workoutSessionHistory !== 'undefined' ? workoutSessionHistory : [],
                 exercisePrRecords: typeof exercisePrRecords !== 'undefined' ? exercisePrRecords : {},
                 bodyMeasurementLogs: typeof bodyMeasurementLogs !== 'undefined' ? bodyMeasurementLogs : [],
@@ -3925,6 +3935,8 @@ function initAuthAndPermissions() {
                 weeklyWorkoutPlan = (typeof normalizeWorkoutPlanSchema === 'function')
                     ? normalizeWorkoutPlanSchema(clonedPlan)
                     : clonedPlan;
+            } else {
+                weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
             }
             workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             exercisePrRecords = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
@@ -4029,19 +4041,21 @@ function loadSelectedProfile() {
             if (!name) return;
             const p = getProfiles()[name];
             if (!p) return;
-            p.clientName = name;
-            applyStateToScreen(p);
-            localStorage.setItem('macro_active_profile_v11', name);
-            localStorage.setItem('macro_last_active_profile_v11', name);
-            onInjuryChange();
-            calculateAll();
-            // Đảm bảo mức tạ 1RM của hồ sơ được liên kết và cập nhật đầy đủ sang lịch tập
-            if (typeof autoFillWeightsFrom1RM === 'function') {
-                autoFillWeightsFrom1RM({ silent: true });
+            _isLoadingProfile = true;
+            try {
+                p.clientName = name;
+                applyStateToScreen(p);
+                localStorage.setItem('macro_active_profile_v11', name);
+                localStorage.setItem('macro_last_active_profile_v11', name);
+                onInjuryChange();
+                calculateAll();
+                if (typeof renderDaySelector === 'function') renderDaySelector();
+                if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+                if (typeof renderTodayTab === 'function') renderTodayTab();
+                if (typeof loadClientPhotosFromIdb === 'function') loadClientPhotosFromIdb(name);
+            } finally {
+                _isLoadingProfile = false;
             }
-            if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
-            if (typeof renderDaySelector === 'function') renderDaySelector();
-            if (typeof loadClientPhotosFromIdb === 'function') loadClientPhotosFromIdb(name);
         }
 
         function deleteProfile() {
@@ -4216,7 +4230,7 @@ function loadSelectedProfile() {
                 const sign = diff > 0 ? '+' : '';
                 if (totalBadge) {
                     totalBadge.innerText = `Tổng thay đổi: ${sign}${diff} kg (${firstW} ➔ ${lastW}kg)`;
-                    totalBadge.className = `text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${diff <= 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-orange-700 bg-orange-50 border-orange-200'}`;
+                    totalBadge.className = `text-[11px] font-extrabold px-2 py-0.5 rounded-md border ${diff <= 0 ? 'text-black bg-zinc-50 border-zinc-200' : 'text-black bg-zinc-50 border-zinc-200'}`;
                 }
 
                 const maSeries = computeMovingAverageSeries(currentWeightLogs.map(x => x.weight), 3);
@@ -4258,15 +4272,15 @@ function loadSelectedProfile() {
                     if (Math.abs(maDiff) <= 0.1 && !(typeof isFemaleLutealPhaseActive !== 'undefined' && isFemaleLutealPhaseActive)) {
                         if (adherenceScore >= 75) {
                             plateauActionHtml = `
-                                <div class="mt-2.5 pt-2 border-t border-indigo-200/80 flex flex-wrap items-center gap-2 no-print">
-                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-gradient-to-r from-orange-600 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
-                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
-                                    <span class="text-[11px] text-indigo-700 font-semibold">✓ Tuân thủ đạt ${adherenceScore}% (Đủ điều kiện hiệu chỉnh 1-Click)</span>
+                                <div class="mt-2.5 pt-2 border-t border-zinc-200 flex flex-wrap items-center gap-2 no-print">
+                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-zinc-900 dark:bg-zinc-800 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
+                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
+                                    <span class="text-[11px] text-black font-semibold">✓ Tuân thủ đạt ${adherenceScore}% (Đủ điều kiện hiệu chỉnh 1-Click)</span>
                                 </div>
                             `;
                         } else {
                             plateauActionHtml = `
-                                <div class="mt-2 pt-1.5 border-t border-indigo-200/60 text-[11px] text-amber-800 no-print">
+                                <div class="mt-2 pt-1.5 border-t border-zinc-200 text-[11px] text-black no-print">
                                     🔒 <strong>Chưa mở khóa hiệu chỉnh Calo tự động:</strong> Điểm tuân thủ hiện tại đạt <strong>${adherenceScore}% (&lt; 75%)</strong>. Hãy hoàn thành đủ các mục Check-in tuần (≥ 75%) trước khi cắt giảm thêm Calo!
                                 </div>
                             `;
@@ -4276,9 +4290,9 @@ function loadSelectedProfile() {
                     if (curAdj !== 0) {
                         const sign = curAdj > 0 ? '+' : '';
                         plateauActionHtml += `
-                            <div class="mt-2 bg-white/90 border border-indigo-300 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                                <span>🎯 <strong>Đang áp dụng 1-Click Diet Coach:</strong> <strong class="text-orange-600">${sign}${curAdj} kcal Tinh bột</strong> (${sign}${Math.round(curAdj / 4)}g Carb/ngày)</span>
-                                <button type="button" onclick="resetPlateauAdjustment()" class="text-slate-500 hover:text-red-600 font-bold underline no-print">↺ Đặt lại (0 kcal)</button>
+                            <div class="mt-2 bg-white/90 border border-zinc-300 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span>🎯 <strong>Đang áp dụng 1-Click Diet Coach:</strong> <strong class="text-zinc-900">${sign}${curAdj} kcal Tinh bột</strong> (${sign}${Math.round(curAdj / 4)}g Carb/ngày)</span>
+                                <button type="button" onclick="resetPlateauAdjustment()" class="text-slate-500 hover:text-zinc-900 font-bold underline no-print">↺ Đặt lại (0 kcal)</button>
                             </div>
                         `;
                     }
@@ -4297,7 +4311,7 @@ function loadSelectedProfile() {
                 const prevItem = origIdx > 0 ? currentWeightLogs[origIdx - 1] : null;
                 const stepDiff = prevItem ? +(item.weight - prevItem.weight).toFixed(1) : 0;
                 const diffTag = prevItem
-                    ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${stepDiff < 0 ? 'bg-emerald-100 text-emerald-700' : (stepDiff > 0 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600')}">${stepDiff > 0 ? '+' : ''}${stepDiff}kg</span>`
+                    ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${stepDiff < 0 ? 'bg-zinc-100 text-black' : (stepDiff > 0 ? 'bg-zinc-100 text-black' : 'bg-slate-200 text-slate-600')}">${stepDiff > 0 ? '+' : ''}${stepDiff}kg</span>`
                     : `<span class="text-[10px] text-slate-400">Mốc đầu</span>`;
 
                 const row = document.createElement('div');
@@ -4306,8 +4320,8 @@ function loadSelectedProfile() {
                     <span class="text-slate-600">📅 ${item.date}</span>
                     <div class="flex items-center gap-2">
                         ${diffTag}
-                        <strong class="text-orange-600 font-extrabold">${item.weight} kg</strong>
-                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-300 hover:text-red-500 font-bold text-[11px] pl-1 no-print" title="Xóa mốc này">✕</button>
+                        <strong class="text-zinc-900 font-extrabold">${item.weight} kg</strong>
+                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-300 hover:text-zinc-900 font-bold text-[11px] pl-1 no-print" title="Xóa mốc này">✕</button>
                     </div>
                 `;
                 listEl.appendChild(row);
@@ -4346,8 +4360,8 @@ function loadSelectedProfile() {
             const legendTextColor = isDark ? '#f8fafc' : '#0f172a';
             const axisTickColor = isDark ? '#cbd5e1' : '#475569';
             const gridLineColor = isDark ? 'rgba(51, 65, 85, 0.55)' : 'rgba(226, 232, 240, 0.85)';
-            const dailyBorderColor = isDark ? '#f97316' : '#ea580c';
-            const dailyBgFill = isDark ? 'rgba(249, 115, 22, 0.18)' : 'rgba(234, 88, 12, 0.12)';
+            const dailyBorderColor = isDark ? '#27272a' : '#18181b';
+            const dailyBgFill = isDark ? 'rgba(39, 39, 42, 0.18)' : 'rgba(24, 24, 27, 0.12)';
             const trendBorderColor = isDark ? '#38bdf8' : '#0ea5e9';
             const targetBorderColor = isDark ? '#34d399' : '#10b981';
 
@@ -4507,7 +4521,7 @@ function loadSelectedProfile() {
                 let badgeClass = 'bg-slate-100 text-slate-600';
                 if (diff !== 0) {
                     const isPositiveChange = m.invertGood ? (diff < 0) : (diff > 0);
-                    badgeClass = isPositiveChange ? 'bg-emerald-100 text-emerald-700 font-extrabold' : 'bg-amber-100 text-amber-800 font-bold';
+                    badgeClass = isPositiveChange ? 'bg-zinc-100 text-black font-extrabold' : 'bg-zinc-100 text-black font-bold';
                 }
                 return `
                     <div class="bg-slate-50 p-2 rounded-xl border border-slate-200 flex flex-col justify-between">
@@ -4537,12 +4551,12 @@ function loadSelectedProfile() {
                     <div class="flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
                         <span class="text-slate-500 font-medium">📅 ${item.date}</span>
                         <div class="flex items-center gap-2 text-[11px]">
-                            <span>Eo: <strong class="text-orange-600">${item.waist}</strong></span>
-                            <span>Mông: <strong class="text-pink-600">${item.hip}</strong></span>
+                            <span>Eo: <strong class="text-zinc-900">${item.waist}</strong></span>
+                            <span>Mông: <strong class="text-zinc-900">${item.hip}</strong></span>
                             <span>Ngực: <strong>${item.chest}</strong></span>
                             <span>Tay: <strong>${item.arm}</strong></span>
                             <span>Đùi: <strong>${item.thigh}</strong></span>
-                            <button type="button" onclick="removeSingleBodyMeasurement(${origIdx})" class="text-slate-300 hover:text-red-500 font-bold pl-1 no-print">✕</button>
+                            <button type="button" onclick="removeSingleBodyMeasurement(${origIdx})" class="text-slate-300 hover:text-zinc-900 font-bold pl-1 no-print">✕</button>
                         </div>
                     </div>
                 `;
@@ -4559,10 +4573,10 @@ function loadSelectedProfile() {
             const badge = document.getElementById('weeklyAdherenceScoreBadge');
             if (badge) {
                 let rank = 'Cần cố gắng';
-                let cls = 'bg-red-100 text-red-700 border-red-300';
-                if (score === 100) { rank = 'Xuất sắc 🔥'; cls = 'bg-emerald-100 text-emerald-800 border-emerald-300'; }
-                else if (score >= 75) { rank = 'Tốt 👍'; cls = 'bg-sky-100 text-sky-800 border-sky-300'; }
-                else if (score >= 50) { rank = 'Trung bình ⚠️'; cls = 'bg-amber-100 text-amber-800 border-amber-300'; }
+                let cls = 'bg-zinc-100 text-black border-zinc-300';
+                if (score === 100) { rank = 'Xuất sắc 🔥'; cls = 'bg-zinc-100 text-black border-zinc-300'; }
+                else if (score >= 75) { rank = 'Tốt 👍'; cls = 'bg-zinc-100 text-black border-zinc-300'; }
+                else if (score >= 50) { rank = 'Trung bình ⚠️'; cls = 'bg-zinc-100 text-black border-zinc-300'; }
                 badge.className = `${cls} border font-extrabold px-2.5 py-0.5 rounded-full text-[11px]`;
                 badge.innerText = `Điểm: ${score}% (${rank})`;
             }
@@ -4852,7 +4866,7 @@ function loadSelectedProfile() {
                     const sizeKb = beforeAfterPhotoData[side + 'SizeKB'] || estimateBase64SizeKB(dataUrl);
                     box.innerHTML = `
                         <img src="${dataUrl}" alt="${side}" class="w-full h-full object-cover">
-                        <span class="absolute bottom-1 right-1 bg-slate-900/80 text-emerald-300 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">⚡ ~${sizeKb} KB</span>
+                        <span class="absolute bottom-1 right-1 bg-slate-900/80 text-zinc-500 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">⚡ ~${sizeKb} KB</span>
                     `;
                     if (sizeEl) sizeEl.innerText = `Dung lượng sau nén: ~${sizeKb} KB (IndexedDB)`;
                 } else {
@@ -4889,7 +4903,7 @@ function loadSelectedProfile() {
             const beforeLbl = document.getElementById('beforePhotoLabel')?.value || 'Before';
             const afterLbl = document.getElementById('afterPhotoLabel')?.value || 'After';
 
-            ctx.fillStyle = '#f97316';
+            ctx.fillStyle = '#27272a';
             ctx.font = 'bold 22px "Plus Jakarta Sans", sans-serif';
             ctx.fillText(`🔥 HÀNH TRÌNH LỘT XÁC • ${name.toUpperCase()}`, 32, 42);
 
@@ -4942,7 +4956,7 @@ function loadSelectedProfile() {
 
             Promise.all([
                 drawSideImage(beforeAfterPhotoData.before, 32, 90, 405, 515, `BEFORE • ${beforeLbl}`, '#334155'),
-                drawSideImage(beforeAfterPhotoData.after, 463, 90, 405, 515, `AFTER • ${afterLbl}`, '#ea580c')
+                drawSideImage(beforeAfterPhotoData.after, 463, 90, 405, 515, `AFTER • ${afterLbl}`, '#18181b')
             ]).then(() => {
                 const link = document.createElement('a');
                 link.download = `Before_After_${name.replace(/\s+/g, '_')}.png`;
@@ -5157,6 +5171,7 @@ function loadSelectedProfile() {
         }
 
         function saveWorkingDraftToLocal() {
+            if (_isLoadingProfile) return;
             try {
                 const currentDraft = collectCurrentScreenState();
                 currentDraft.rmBench = document.getElementById('rmBench')?.value || 110;
@@ -5172,6 +5187,29 @@ function loadSelectedProfile() {
                     const slimDraft = { ...currentDraft };
                     delete slimDraft.beforeAfterPhotoData;
                     try { localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(slimDraft)); } catch (e2) {}
+                }
+
+                // Khóa chặt lịch tập vào đúng hồ sơ học viên đang chọn để chuyển học viên không bị mất hoặc nhảy lịch
+                const selectedProfName = (document.getElementById('profileList')?.value || '').trim();
+                const inputClientName = (document.getElementById('clientName')?.value || '').trim();
+                const activeProfName = selectedProfName || inputClientName;
+                if (activeProfName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
+                    const profiles = getProfiles();
+                    if (profiles[activeProfName]) {
+                        const isAdminUser = !currentUser || currentUser.role === 'admin' || currentUser.actualRole === 'admin';
+                        const isOwnMemberProfile = currentUser && currentUser.assignedProfile === activeProfName;
+                        if (isAdminUser || isOwnMemberProfile) {
+                            const clonedPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                            const prevPlanStr = JSON.stringify(profiles[activeProfName].workoutPlan || {});
+                            const nextPlanStr = JSON.stringify(clonedPlan);
+                            if (prevPlanStr !== nextPlanStr) {
+                                profiles[activeProfName].workoutPlan = clonedPlan;
+                                profiles[activeProfName].workoutUpdatedAt = Date.now();
+                                profiles[activeProfName].updatedAt = new Date().toISOString();
+                                saveProfilesSafe(profiles);
+                            }
+                        }
+                    }
                 }
 
                 const statusText = document.getElementById('autoSaveStatusText');
@@ -5322,22 +5360,22 @@ function loadSelectedProfile() {
                 const injCount = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.length : 0;
 
                 const row = document.createElement('div');
-                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 hover:bg-orange-50/50 border border-slate-200 transition';
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 hover:bg-zinc-50 border border-slate-200 transition';
                 row.innerHTML = `
                     <div>
                         <div class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                             <span>👤 ${pName}</span>
-                            ${injCount > 0 ? `<span class="bg-red-100 text-red-700 text-[10px] px-1.5 py-0.5 rounded font-bold">🩺 ${injCount} bệnh lý</span>` : ''}
+                            ${injCount > 0 ? `<span class="bg-zinc-100 text-black text-[10px] px-1.5 py-0.5 rounded font-bold">🩺 ${injCount} bệnh lý</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-500 mt-0.5">
                             Hiện tại: <strong>${p.weight || 72}kg</strong> ➔ Mục tiêu: <strong>${p.targetWeight || 68}kg</strong>${savedTime}
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-500 text-white font-bold rounded-lg transition">
+                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white font-bold rounded-lg transition">
                             📂 Nạp dữ liệu
                         </button>
-                        <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-bold rounded-lg transition">
+                        <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold rounded-lg transition">
                             🗑️ Xóa
                         </button>
                     </div>
@@ -5510,9 +5548,9 @@ function loadSelectedProfile() {
                 btn.innerText = icon;
                 if (isRestTimerSoundEnabled) {
                     btn.classList.remove('text-slate-400', 'opacity-70');
-                    btn.classList.add('text-amber-300');
+                    btn.classList.add('text-zinc-500');
                 } else {
-                    btn.classList.remove('text-amber-300');
+                    btn.classList.remove('text-zinc-500');
                     btn.classList.add('text-slate-400', 'opacity-70');
                 }
             });
@@ -5755,10 +5793,10 @@ function loadSelectedProfile() {
             const banner = document.getElementById('deloadWeekActiveBanner');
             if (btn) {
                 if (isDeloadWeek) {
-                    btn.className = 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-700 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-md';
+                    btn.className = 'px-3 py-1.5 bg-zinc-900 hover:bg-zinc-900 text-white border border-zinc-900 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-md';
                     btn.innerHTML = '<span>🌿 Tuần Giảm Tải (Deload): ĐANG BẬT</span>';
                 } else {
-                    btn.className = 'px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-sm';
+                    btn.className = 'px-3 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-sm';
                     btn.innerHTML = '<span>🌿 Tuần Giảm Tải (Deload): TẮT</span>';
                 }
             }
@@ -5826,9 +5864,9 @@ function loadSelectedProfile() {
                         best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
                         nextWeight: deloadW,
                         nextReps: rec.lastReps,
-                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-emerald-50 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 rounded-md font-semibold">
-                            <span class="bg-emerald-600 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
-                            <span>Giảm 15% tạ: <strong class="text-emerald-950 dark:text-white">${deloadW}kg × ${rec.lastReps}</strong> <span class="text-slate-500 dark:text-slate-400">(Chuẩn buổi trước: ${rec.lastWeight}kg)</span></span>
+                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 dark:bg-zinc-900 text-black dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 px-2 py-0.5 rounded-md font-semibold">
+                            <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
+                            <span>Giảm 15% tạ: <strong class="text-black dark:text-white">${deloadW}kg × ${rec.lastReps}</strong> <span class="text-slate-500 dark:text-slate-400">(Chuẩn buổi trước: ${rec.lastWeight}kg)</span></span>
                         </span>`
                     };
                 }
@@ -5842,10 +5880,10 @@ function loadSelectedProfile() {
                     best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
                     nextWeight: nextW,
                     nextReps: rec.lastReps,
-                    badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-indigo-50 dark:bg-indigo-950/80 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700 px-2 py-0.5 rounded-md font-semibold">
-                        <span>⏮️ Buổi trước: <strong class="text-indigo-950 dark:text-white">${rec.lastWeight}kg × ${rec.lastReps}</strong></span>
-                        <span class="text-indigo-400">•</span>
-                        <span class="text-emerald-700 dark:text-emerald-300 font-bold">🎯 Gợi ý tăng tải: <strong>${nextW}kg × ${rec.lastReps}</strong> hoặc <strong>${rec.lastWeight}kg × ${nextR}</strong></span>
+                    badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 dark:bg-zinc-900 text-black dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 px-2 py-0.5 rounded-md font-semibold">
+                        <span>⏮️ Buổi trước: <strong class="text-black dark:text-white">${rec.lastWeight}kg × ${rec.lastReps}</strong></span>
+                        <span class="text-zinc-500">•</span>
+                        <span class="text-black dark:text-zinc-100 font-bold">🎯 Gợi ý tăng tải: <strong>${nextW}kg × ${rec.lastReps}</strong> hoặc <strong>${rec.lastWeight}kg × ${nextR}</strong></span>
                     </span>`
                 };
             }
@@ -5861,8 +5899,8 @@ function loadSelectedProfile() {
                         lastReps: baseR,
                         nextWeight: deloadEstW,
                         nextReps: baseR,
-                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-emerald-50 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-md font-semibold">
-                            <span class="bg-emerald-600 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
+                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-semibold">
+                            <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
                             <span>Mức tạ gợi ý (-15%): <strong>~${deloadEstW}kg × ${ex.reps}</strong> <span class="text-slate-500">(Gốc: ~${estW}kg)</span></span>
                         </span>`
                     };
@@ -5885,7 +5923,7 @@ function loadSelectedProfile() {
                 nextWeight: '',
                 nextReps: baseR,
                 badgeHtml: isDeloadWeek
-                    ? `<span class="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-md font-bold">🌿 Deload RPE 6 (Giảm 40% số hiệp • Giảm 15% mức tạ)</span>`
+                    ? `<span class="inline-flex items-center gap-1 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-bold">🌿 Deload RPE 6 (Giảm 40% số hiệp • Giảm 15% mức tạ)</span>`
                     : ''
             };
         }
@@ -6191,9 +6229,9 @@ function loadSelectedProfile() {
                         const r = exercisePrRecords[k];
                         const shortName = (r.name || k).split('(')[0].trim();
                         const safeKey = String(k).replace(/'/g, "\\'");
-                        return `<span class="bg-white border border-amber-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
-                            <span><strong>${shortName}:</strong> Đỉnh <span class="text-orange-600 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
-                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
+                        return `<span class="bg-white border border-zinc-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
+                            <span><strong>${shortName}:</strong> Đỉnh <span class="text-zinc-900 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
+                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-zinc-900 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
                         </span>`;
                     }).join('');
                 } else {
@@ -6217,7 +6255,7 @@ function loadSelectedProfile() {
                             const m = s.exerciseMetrics[mk];
                             const shortEx = (m.name || mk).split('(')[0].trim();
                             const safeMk = String(mk).replace(/'/g, "\\'");
-                            return `<button type="button" onclick="openExerciseProgressionModal('${safeMk}')" class="px-2 py-0.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md text-[10px] font-bold transition flex items-center gap-1" title="📈 Xem biểu đồ tiến bộ: ${shortEx}">📈 ${shortEx}</button>`;
+                            return `<button type="button" onclick="openExerciseProgressionModal('${safeMk}')" class="px-2 py-0.5 bg-white hover:bg-zinc-50 text-black border border-zinc-200 rounded-md text-[10px] font-bold transition flex items-center gap-1" title="📈 Xem biểu đồ tiến bộ: ${shortEx}">📈 ${shortEx}</button>`;
                         }).join('') + `</div>`;
                     }
                 }
@@ -6225,18 +6263,18 @@ function loadSelectedProfile() {
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">${s.dayLabel}</span>
+                            <span class="bg-zinc-900 text-white text-[10px] font-bold px-2 py-0.5 rounded">${s.dayLabel}</span>
                             <strong class="text-slate-800 text-xs">${s.title}</strong>
                             <span class="text-[11px] text-slate-400">🕒 ${s.date}</span>
-                            ${s.newPrs > 0 ? `<span class="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${s.newPrs} PR mới</span>` : ''}
+                            ${s.newPrs > 0 ? `<span class="bg-zinc-100 text-black border border-zinc-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${s.newPrs} PR mới</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-600 mt-1">${s.summary || 'Đã hoàn thành buổi tập'}</div>
                         ${exButtonsHtml}
                     </div>
                     <div class="flex items-center gap-2 self-end sm:self-center">
-                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
-                        <span class="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
-                        <span class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
+                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-zinc-900 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
+                        <span class="text-[11px] bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
+                        <span class="text-xs bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
                     </div>
                 </div>
             `;
@@ -6315,12 +6353,12 @@ function loadSelectedProfile() {
             let remPerSide = (totalWeight - barWeight) / 2;
             if (remPerSide <= 0) return { perSide: 0, plates: [], remainder: 0 };
             const availablePlates = [
-                { w: 20, color: 'bg-blue-600 text-white border-blue-400', h: 'h-14' },
-                { w: 15, color: 'bg-amber-500 text-slate-900 border-amber-300', h: 'h-12' },
-                { w: 10, color: 'bg-emerald-600 text-white border-emerald-400', h: 'h-11' },
+                { w: 20, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-14' },
+                { w: 15, color: 'bg-zinc-900 text-slate-900 border-zinc-300', h: 'h-12' },
+                { w: 10, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-11' },
                 { w: 5, color: 'bg-slate-100 text-slate-900 border-slate-300', h: 'h-10' },
                 { w: 2.5, color: 'bg-slate-700 text-white border-slate-500', h: 'h-9' },
-                { w: 1.25, color: 'bg-orange-500 text-white border-orange-300', h: 'h-8' }
+                { w: 1.25, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-8' }
             ];
             const chosen = [];
             availablePlates.forEach(p => {
@@ -6365,7 +6403,7 @@ function loadSelectedProfile() {
                 `;
                 if (textEl) {
                     textEl.innerHTML = summaryParts.length > 0
-                        ? `👉 Lắp mỗi bên đòn: <strong class="text-orange-600 dark:text-amber-300">${summaryParts.join(' + ')}</strong> ${res.remainder > 0 ? `(Dư ${res.remainder}kg mỗi bên)` : ''}`
+                        ? `👉 Lắp mỗi bên đòn: <strong class="text-zinc-900 dark:text-zinc-100">${summaryParts.join(' + ')}</strong> ${res.remainder > 0 ? `(Dư ${res.remainder}kg mỗi bên)` : ''}`
                         : '';
                 }
             }
@@ -6384,13 +6422,13 @@ function loadSelectedProfile() {
                 const perSideStr = plateInfo.perSide > 0 ? `${plateInfo.perSide}kg/bên` : 'Đòn không';
                 const isWorking = idx === 3;
                 return `
-                    <div class="p-2.5 rounded-xl border ${isWorking ? 'bg-orange-50 dark:bg-orange-950/40 border-orange-400 dark:border-orange-500/60' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'} flex justify-between items-center gap-2">
+                    <div class="p-2.5 rounded-xl border ${isWorking ? 'bg-zinc-50 dark:bg-zinc-900 border-zinc-300 dark:border-zinc-600' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'} flex justify-between items-center gap-2">
                         <div>
-                            <div class="font-extrabold ${isWorking ? 'text-orange-700 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}">${st.label}</div>
+                            <div class="font-extrabold ${isWorking ? 'text-black dark:text-zinc-200' : 'text-slate-800 dark:text-slate-200'}">${st.label}</div>
                             <div class="text-[11px] text-slate-600 dark:text-slate-400">${st.note}</div>
                         </div>
                         <div class="text-right flex-shrink-0">
-                            <div class="text-sm font-extrabold ${isWorking ? 'text-orange-600 dark:text-orange-400' : 'text-amber-700 dark:text-amber-300'}">${roundedW} kg × ${st.reps}</div>
+                            <div class="text-sm font-extrabold ${isWorking ? 'text-zinc-900 dark:text-zinc-200' : 'text-black dark:text-zinc-100'}">${roundedW} kg × ${st.reps}</div>
                             <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">(${perSideStr})</div>
                         </div>
                     </div>
@@ -6432,18 +6470,18 @@ function loadSelectedProfile() {
                             </div>
                         </div>
                         <div class="flex-1 max-w-[240px] space-y-2.5 pl-4">
-                            <div class="text-[11px] font-bold text-orange-400 uppercase">Nhịp chuyển động khuyến nghị:</div>
+                            <div class="text-[11px] font-bold text-zinc-500 uppercase">Nhịp chuyển động khuyến nghị:</div>
                             <div class="space-y-1.5 text-[11px]">
                                 <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                                    <span class="text-sky-300">1. Hạ tạ (Eccentric):</span>
+                                    <span class="text-zinc-500">1. Hạ tạ (Eccentric):</span>
                                     <strong class="text-white">2 - 3 giây (Hít vào)</strong>
                                 </div>
                                 <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                                    <span class="text-amber-300">2. Giữ căng (Stretch/Peak):</span>
+                                    <span class="text-zinc-500">2. Giữ căng (Stretch/Peak):</span>
                                     <strong class="text-white">1 giây (Siết cơ)</strong>
                                 </div>
                                 <div class="flex justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-lg border border-slate-700">
-                                    <span class="text-emerald-300">3. Phát lực (Concentric):</span>
+                                    <span class="text-zinc-500">3. Phát lực (Concentric):</span>
                                     <strong class="text-white">1 giây (Thở ra)</strong>
                                 </div>
                             </div>
@@ -6515,13 +6553,13 @@ function loadSelectedProfile() {
                     let warningHtml = '';
                     if (isFlagged) {
                         warningHtml = warnings.map(w => w.severity === 'contraindicated'
-                            ? `<div class="mt-1 text-[11px] text-rose-800 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
-                            : `<div class="mt-1 text-[11px] text-amber-900 bg-amber-50/90 border border-amber-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            ? `<div class="mt-1 text-[11px] text-black bg-zinc-50 border border-zinc-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            : `<div class="mt-1 text-[11px] text-black bg-zinc-50 border border-zinc-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
                         ).join('');
                     }
 
                     const swapBtnHtml = (swapId && canEditWorkout)
-                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
                         : '';
 
                     const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
@@ -6529,18 +6567,18 @@ function loadSelectedProfile() {
                     const overloadHint = getExerciseOverloadHint(ex);
                     const techTag = ex.techniqueTag || '';
                     const deloadBadgeHtml = isDeloadWeek
-                        ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
+                        ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
                         : '';
 
                     const gymActionButtonsHtml = `
                         ${deloadBadgeHtml}
-                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-500 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
+                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
                         <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
                         <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
                         <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
                         ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Đổi nhanh sang bài khác cùng nhóm cơ">🔀 Đổi bài (Máy bận)</button>` : ''}
                         ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
-                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-orange-600 text-white border-orange-600 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
+                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
                         ${swapBtnHtml}
                     `;
 
@@ -6554,9 +6592,9 @@ function loadSelectedProfile() {
                                     const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, overloadHint) : (overloadHint.nextWeight || '');
                                     const autoProgReps = overloadHint.lastReps || (String(ex.reps || '10').split('-')[0]) || '10';
                                     return `
-                                    <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition ${sLog.done ? 'bg-emerald-100/90 border-emerald-400 text-emerald-900 font-bold shadow-sm' : (isDeloadWeek ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900' : 'bg-slate-50 border-slate-300 text-slate-700')}">
-                                        <input type="checkbox" ${sLog.done ? 'checked' : ''} onchange="toggleWorkoutSetDone(${idx}, ${sIdx}, this.checked)" class="w-3.5 h-3.5 accent-emerald-600 cursor-pointer" title="Tích hoàn thành Hiệp ${sIdx + 1}">
-                                        <span class="text-[10px] font-extrabold ${isDeloadWeek ? 'text-emerald-700' : 'text-orange-700'}">S${sIdx + 1}:</span>
+                                    <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition ${sLog.done ? 'bg-zinc-100 border-zinc-300 text-black font-bold shadow-sm' : (isDeloadWeek ? 'bg-zinc-50 border-zinc-300 text-black' : 'bg-slate-50 border-slate-300 text-slate-700')}">
+                                        <input type="checkbox" ${sLog.done ? 'checked' : ''} onchange="toggleWorkoutSetDone(${idx}, ${sIdx}, this.checked)" class="w-3.5 h-3.5 accent-zinc-900 cursor-pointer" title="Tích hoàn thành Hiệp ${sIdx + 1}">
+                                        <span class="text-[10px] font-extrabold ${isDeloadWeek ? 'text-black' : 'text-black'}">S${sIdx + 1}:</span>
                                         <input type="text" value="${dispWeight}" placeholder="${autoProgW ? autoProgW : 'kg'}" data-suggested-weight="${autoProgW || ''}" title="${autoProgW ? 'Gợi ý tăng tạ tự động tuần này: ' + autoProgW + 'kg' : 'Nhập số kg'}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'weight', this.value)" class="auto-prog-placeholder w-12 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none">
                                         <span class="text-[9px] text-slate-400">×</span>
                                         <input type="text" value="${sLog.reps || ''}" placeholder="${autoProgReps}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'reps', this.value)" class="auto-prog-placeholder w-10 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-semibold text-slate-700 outline-none">
@@ -6569,10 +6607,10 @@ function loadSelectedProfile() {
 
                     const tr = document.createElement('tr');
                     tr.className = isFlagged
-                        ? (hasContraindicated ? 'bg-rose-50/60 border-l-4 border-l-rose-600' : 'bg-amber-50/50 border-l-4 border-l-amber-500')
-                        : (isDeloadWeek ? 'bg-slate-50/80 border-l-4 border-l-slate-500' : (techTag.includes('Superset') ? 'bg-slate-50/60 border-l-4 border-l-slate-400' : (doneCount === numSets && numSets > 0 ? 'bg-emerald-50/40' : 'bg-white')));
+                        ? (hasContraindicated ? 'bg-zinc-50 border-l-4 border-l-rose-600' : 'bg-zinc-50 border-l-4 border-l-amber-500')
+                        : (isDeloadWeek ? 'bg-slate-50/80 border-l-4 border-l-slate-500' : (techTag.includes('Superset') ? 'bg-slate-50/60 border-l-4 border-l-slate-400' : (doneCount === numSets && numSets > 0 ? 'bg-zinc-50' : 'bg-white')));
                     tr.innerHTML = `
-                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-rose-600' : 'text-amber-700') : 'text-slate-500'}">
+                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-zinc-900' : 'text-black') : 'text-slate-500'}">
                             <div class="flex flex-col items-center gap-0.5">
                                 <span>#${idx + 1}</span>
                                 ${canEditWorkout ? `
@@ -6583,46 +6621,46 @@ function loadSelectedProfile() {
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top">
-                            <div class="font-bold ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-900') : 'text-slate-800'} flex flex-wrap items-center gap-1.5">
-                                ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase">⛔ Chống chỉ định</span>' : '<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                            <div class="font-bold ${isFlagged ? (hasContraindicated ? 'text-black' : 'text-black') : 'text-slate-800'} flex flex-wrap items-center gap-1.5">
+                                ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded">⚠️ Lưu ý điều chỉnh</span>') : ''}
                                 <span>${ex.name}</span>
                                 ${gymActionButtonsHtml}
                             </div>
                             ${warningHtml}
                             ${setChecklistHtml}
                         </td>
-                        <td class="py-2.5 px-2 align-top text-orange-700 font-medium">${ex.muscle}</td>
+                        <td class="py-2.5 px-2 align-top text-black font-medium">${ex.muscle}</td>
                         <td class="py-2.5 px-2 align-top text-center">
                             ${isDeloadWeek
                                 ? `<div class="flex flex-col items-center">
-                                    <span class="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-400 rounded font-extrabold text-xs">${numSets}</span>
+                                    <span class="px-2.5 py-0.5 bg-zinc-100 text-black border border-zinc-300 rounded font-extrabold text-xs">${numSets}</span>
                                     <span class="text-[10px] text-slate-400 line-through">Gốc: ${rawSets}</span>
                                    </div>`
-                                : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.sets}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-orange-600">`
+                                : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.sets}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-zinc-900">`
                             }
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
                             <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${ex.reps}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? 'border-red-500 text-red-700 font-bold' : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
-                            ${isDeloadWeek ? `<div class="text-[10px] text-emerald-700 font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
+                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? 'border-zinc-900 text-black font-bold' : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
+                            ${isDeloadWeek ? `<div class="text-[10px] text-black font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
                             <div>${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}</div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-center whitespace-nowrap">
                             <div class="flex flex-col items-center gap-1">
                                 <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo: 3-1-1-0" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-20 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none" title="Nhịp độ Tempo: Hạ - Dừng - Đẩy - Dừng (VD: 3-1-1-0)">
-                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR: 1-2" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-16 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-indigo-700 outline-none" title="Số lần dự trữ Reps In Reserve (VD: 1-2 RIR)">
+                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR: 1-2" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-16 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-black outline-none" title="Số lần dự trữ Reps In Reserve (VD: 1-2 RIR)">
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
                             <div class="flex flex-col items-center gap-1">
                                 <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-zinc-900 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-right no-print">
-                            ${canEditWorkout ? `<button type="button" onclick="removeWorkoutItem(${idx})" class="text-red-500 hover:text-red-700 font-bold px-2 py-1">✕</button>` : '<span class="text-slate-300">🔒</span>'}
+                            ${canEditWorkout ? `<button type="button" onclick="removeWorkoutItem(${idx})" class="text-zinc-900 hover:text-black font-bold px-2 py-1">✕</button>` : '<span class="text-slate-300">🔒</span>'}
                         </td>
                     `;
                     const prevLinked = idx > 0 && !!(plan.items[idx - 1]?.linkedWithNext || (plan.items[idx - 1]?.techniqueTag || '').includes('Superset'));
@@ -6635,47 +6673,47 @@ function loadSelectedProfile() {
 
                     const cardDiv = document.createElement('div');
                     cardDiv.className = isFlagged
-                        ? (hasContraindicated ? 'p-3.5 rounded-2xl bg-rose-50/70 border-2 border-rose-600 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-amber-50/60 border border-amber-500 space-y-2.5 shadow-sm')
-                        : (doneCount === numSets && numSets > 0 ? 'p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-300 space-y-2.5 shadow-sm' : (isDeloadWeek ? 'p-3.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm'));
+                        ? (hasContraindicated ? 'p-3.5 rounded-2xl bg-zinc-50 border-2 border-zinc-900 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-zinc-50 border border-zinc-900 space-y-2.5 shadow-sm')
+                        : (doneCount === numSets && numSets > 0 ? 'p-3.5 rounded-2xl bg-zinc-50 border border-zinc-300 space-y-2.5 shadow-sm' : (isDeloadWeek ? 'p-3.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm'));
                     cardDiv.innerHTML = `
                         <div class="flex justify-between items-start gap-2">
                             <div>
                                 <div class="flex items-center gap-1 flex-wrap">
                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">#${idx + 1}</span>
-                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-bold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️ Lưu ý điều chỉnh</span>') : ''}
-                                    ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
-                                    <span class="text-xs font-bold text-orange-700">${ex.muscle}</span>
+                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-bold">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                    ${isDeloadWeek ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
+                                    <span class="text-xs font-bold text-black">${ex.muscle}</span>
                                 </div>
-                                <h4 class="text-xs font-extrabold ${isFlagged ? 'text-red-700' : 'text-slate-800'} mt-1">${ex.name}</h4>
+                                <h4 class="text-xs font-extrabold ${isFlagged ? 'text-black' : 'text-slate-800'} mt-1">${ex.name}</h4>
                             </div>
                             <div class="flex items-center gap-1">
                                 ${canEditWorkout ? `
                                 <button type="button" onclick="moveWorkoutExercise(${idx}, -1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▲</button>
                                 <button type="button" onclick="moveWorkoutExercise(${idx}, 1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▼</button>
-                                <button type="button" onclick="removeWorkoutItem(${idx})" class="text-red-500 hover:text-red-700 font-bold text-xs p-1">✕</button>` : ''}
+                                <button type="button" onclick="removeWorkoutItem(${idx})" class="text-zinc-900 hover:text-black font-bold text-xs p-1">✕</button>` : ''}
                             </div>
                         </div>
                         ${warningHtml}
                         <div class="grid grid-cols-4 gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Sets × Reps</span>
-                                <strong class="${isDeloadWeek ? 'text-emerald-700' : 'text-orange-600'}">${numSets} × ${ex.reps}</strong>
+                                <strong class="${isDeloadWeek ? 'text-black' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
                                 ${isDeloadWeek ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets} sets</span>` : ''}
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Mức tạ / Note</span>
                                 <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[11px] font-semibold text-slate-700 outline-none">
-                                ${isDeloadWeek ? `<span class="text-[9px] text-emerald-700 font-extrabold block mt-0.5">🌿 Deload RPE 6 (-15% tạ)</span>` : ''}
+                                ${isDeloadWeek ? `<span class="text-[9px] text-black font-extrabold block mt-0.5">🌿 Deload RPE 6 (-15% tạ)</span>` : ''}
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">⏱️ Tempo &amp; RIR</span>
                                 <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none mb-1" title="Nhịp độ Tempo">
-                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-indigo-700 outline-none" title="Số lần dự trữ RIR">
+                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-black outline-none" title="Số lần dự trữ RIR">
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-zinc-900 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
@@ -6686,7 +6724,7 @@ function loadSelectedProfile() {
                     if (bracketClass) cardDiv.classList.add(bracketClass);
                     if (currLinked) {
                         const connector = document.createElement('div');
-                        connector.className = 'pl-3 py-1 flex items-center gap-2 text-[11px] font-extrabold text-orange-600';
+                        connector.className = 'pl-3 py-1 flex items-center gap-2 text-[11px] font-extrabold text-zinc-900';
                         connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET / GIANT-SET VỚI BÀI #${idx + 2} • Không nghỉ chuyển bài (Nghỉ chung ${parseInt(ex.rest) || 90}s sau chuỗi)</span>`;
                         cardDiv.appendChild(connector);
                     }
@@ -6772,32 +6810,32 @@ function loadSelectedProfile() {
             if (sets < 10) {
                 return {
                     statusText: 'Duy trì / Ít',
-                    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-                    barColor: 'bg-sky-500',
-                    textColor: 'text-sky-600'
+                    badgeClass: 'bg-zinc-50 text-black border-zinc-200',
+                    barColor: 'bg-zinc-900',
+                    textColor: 'text-zinc-900'
                 };
             }
             if (sets <= 16) {
                 return {
                     statusText: 'Tối ưu',
-                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300',
-                    barColor: 'bg-emerald-500',
-                    textColor: 'text-emerald-600'
+                    badgeClass: 'bg-zinc-50 text-black border-zinc-300',
+                    barColor: 'bg-zinc-900',
+                    textColor: 'text-zinc-900'
                 };
             }
             if (sets <= 22) {
                 return {
                     statusText: 'Cận MRV ⓘ',
-                    badgeClass: 'bg-amber-50 text-amber-800 border-amber-300 cursor-pointer hover:bg-amber-100',
-                    barColor: 'bg-amber-500',
-                    textColor: 'text-amber-600'
+                    badgeClass: 'bg-zinc-50 text-black border-zinc-300 cursor-pointer hover:bg-zinc-100',
+                    barColor: 'bg-zinc-900',
+                    textColor: 'text-zinc-900'
                 };
             }
             return {
                 statusText: '🚨 Quá tải MRV ⓘ',
-                badgeClass: 'bg-red-100 text-red-700 border-red-400 font-extrabold cursor-pointer hover:bg-red-200',
-                barColor: 'bg-red-600',
-                textColor: 'text-red-600 font-extrabold'
+                badgeClass: 'bg-zinc-100 text-black border-zinc-300 font-extrabold cursor-pointer hover:bg-zinc-200',
+                barColor: 'bg-zinc-900',
+                textColor: 'text-zinc-900 font-extrabold'
             };
         }
 
@@ -6858,7 +6896,7 @@ function loadSelectedProfile() {
             if (activeHeadlineParts.length === 0) {
                 headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> Chưa có bài tập nào được xếp lịch (0 Sets).`;
             } else {
-                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> ` + activeHeadlineParts.join(' <span class="text-orange-400 mx-1">•</span> ');
+                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> ` + activeHeadlineParts.join(' <span class="text-zinc-500 mx-1">•</span> ');
             }
 
             if (alertBox && alertDetails) {
@@ -6881,10 +6919,10 @@ function loadSelectedProfile() {
                 const isOver = sets > 22;
 
                 const card = document.createElement('div');
-                card.className = `p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5 ${isOver ? 'bg-red-50/90 border-red-500 shadow-sm' : 'bg-slate-50 border-slate-200'}`;
+                card.className = `p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5 ${isOver ? 'bg-zinc-50 border-zinc-900 shadow-sm' : 'bg-slate-50 border-slate-200'}`;
                 card.innerHTML = `
                     <div class="flex items-center justify-between gap-1">
-                        <span class="text-[11px] font-extrabold ${isOver ? 'text-red-700' : 'text-slate-700'} truncate">${g.icon} ${g.label}</span>
+                        <span class="text-[11px] font-extrabold ${isOver ? 'text-black' : 'text-slate-700'} truncate">${g.icon} ${g.label}</span>
                         <span class="text-xs font-black ${meta.textColor}">${sets}<span class="text-[10px] font-normal">s</span></span>
                     </div>
                     <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
@@ -6947,7 +6985,7 @@ function loadSelectedProfile() {
                 const btn = document.getElementById('btnTheme_' + k);
                 if (btn) {
                     btn.className = (k === themeKey)
-                        ? 'px-2.5 py-1 rounded-lg font-bold bg-orange-600 text-white text-[11px] transition'
+                        ? 'px-2.5 py-1 rounded-lg font-bold bg-zinc-900 text-white text-[11px] transition'
                         : 'px-2.5 py-1 rounded-lg font-bold bg-slate-700 text-slate-300 hover:bg-slate-600 text-[11px] transition';
                 }
             });
@@ -6956,7 +6994,7 @@ function loadSelectedProfile() {
             if (themeKey === 'dark_fire') {
                 card.style.background = 'linear-gradient(145deg, #0f172a 0%, #1e293b 55%, #431407 100%)';
                 card.style.color = '#ffffff';
-                card.style.border = '2px solid rgba(249, 115, 22, 0.45)';
+                card.style.border = '2px solid rgba(39, 39, 42, 0.45)';
                 metricsPanel.style.background = 'rgba(255, 255, 255, 0.06)';
                 workoutPanel.style.background = 'rgba(255, 255, 255, 0.06)';
                 studentName.style.color = '#ffffff';
@@ -6975,7 +7013,7 @@ function loadSelectedProfile() {
                 card.style.background = 'linear-gradient(145deg, #fff7ed 0%, #ffffff 55%, #ffedd5 100%)';
                 card.style.color = '#0f172a';
                 card.style.border = '2px solid #fb923c';
-                metricsPanel.style.background = 'rgba(234, 88, 12, 0.08)';
+                metricsPanel.style.background = 'rgba(24, 24, 27, 0.08)';
                 workoutPanel.style.background = 'rgba(15, 23, 42, 0.05)';
                 studentName.style.color = '#9a3412';
                 workoutTitle.style.color = '#0f172a';
@@ -7060,14 +7098,14 @@ function loadSelectedProfile() {
                     itemDiv.style.border = `1px solid ${rowBorder}`;
                     itemDiv.innerHTML = `
                         <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                            <span class="text-[10px] font-black px-1.5 py-0.5 rounded" style="background: ${isExCompleted ? '#10b981' : '#ea580c'}; color: #ffffff;">${isExCompleted ? '✓' : (idx + 1)}</span>
+                            <span class="text-[10px] font-black px-1.5 py-0.5 rounded" style="background: ${isExCompleted ? '#10b981' : '#18181b'}; color: #ffffff;">${isExCompleted ? '✓' : (idx + 1)}</span>
                             <div class="truncate">
                                 <div class="font-bold truncate" style="color: ${textColor};">${ex.name.split('(')[0].trim()}</div>
                                 <div class="text-[9px] truncate" style="color: ${isLight ? '#64748b' : '#94a3b8'};">${ex.muscle} • ${weightTag}</div>
                             </div>
                         </div>
                         <div class="text-right flex-shrink-0">
-                            <span class="font-extrabold text-[11px] px-2 py-0.5 rounded-lg" style="background: rgba(234, 88, 12, 0.2); color: #fb923c;">${ex.sets}×${ex.reps}</span>
+                            <span class="font-extrabold text-[11px] px-2 py-0.5 rounded-lg" style="background: rgba(24, 24, 27, 0.2); color: #fb923c;">${ex.sets}×${ex.reps}</span>
                         </div>
                     `;
                     exListEl.appendChild(itemDiv);
@@ -7190,7 +7228,7 @@ function loadSelectedProfile() {
                     wakeLockSentinel = await navigator.wakeLock.request('screen');
                     if (badge) {
                         badge.innerText = '🔆 Giữ sáng ON';
-                        badge.className = 'text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700/80 px-1.5 py-0.5 rounded-md font-bold';
+                        badge.className = 'text-[10px] bg-black text-zinc-500 border border-zinc-900 px-1.5 py-0.5 rounded-md font-bold';
                     }
                     wakeLockSentinel.addEventListener('release', () => {
                         if (badge) {
@@ -7401,7 +7439,7 @@ function loadSelectedProfile() {
                     const itemLogs = ensureExerciseSetLogs(item).slice(0, getDeloadEffectiveSets(item.sets));
                     const allDone = itemLogs.length > 0 && itemLogs.every(s => s.done);
                     const isCurrent = idx === currentFocusExIndex;
-                    return `<button type="button" onclick="selectFocusExercise(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition border ${isCurrent ? 'bg-orange-600 text-white border-orange-400 shadow-md scale-105' : (allDone ? 'bg-emerald-900/60 text-emerald-300 border-emerald-700' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white')}">
+                    return `<button type="button" onclick="selectFocusExercise(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition border ${isCurrent ? 'bg-zinc-900 text-white border-zinc-300 shadow-md scale-105' : (allDone ? 'bg-black text-zinc-500 border-zinc-900' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white')}">
                         ${allDone ? '✓ ' : ''}Bài ${idx + 1}
                     </button>`;
                 }).join('');
@@ -7409,18 +7447,18 @@ function loadSelectedProfile() {
 
             if (badgesRowEl) {
                 const techBadge = ex.techniqueTag
-                    ? `<span class="px-2 py-0.5 bg-indigo-600 text-white text-[10px] font-extrabold rounded-md">${ex.techniqueTag}</span>`
+                    ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md">${ex.techniqueTag}</span>`
                     : '';
                 const deloadBadge = isDeloadWeek
-                    ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
+                    ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
                     : '';
                 badgesRowEl.innerHTML = `
                     ${deloadBadge}
-                    <span class="px-2 py-0.5 bg-orange-500/20 text-orange-300 border border-orange-500/40 text-[10px] font-extrabold rounded-md">${effectiveSets} hiệp${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
+                    <span class="px-2 py-0.5 bg-zinc-900 text-zinc-500 border border-zinc-900 text-[10px] font-extrabold rounded-md">${effectiveSets} hiệp${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
                     <span class="px-2 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${ex.rest || 60}s</span>
-                    ${ex.note ? `<span class="px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
-                    ${ex.tempo ? `<span class="px-2 py-0.5 bg-cyan-900/40 text-cyan-300 border border-cyan-500/40 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
-                    ${ex.rir ? `<span class="px-2 py-0.5 bg-indigo-900/40 text-indigo-300 border border-indigo-500/40 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
+                    ${ex.note ? `<span class="px-2 py-0.5 bg-zinc-900 text-zinc-500 border border-zinc-900 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
+                    ${ex.tempo ? `<span class="px-2 py-0.5 bg-black text-zinc-500 border border-zinc-900 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
+                    ${ex.rir ? `<span class="px-2 py-0.5 bg-black text-zinc-500 border border-zinc-900 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
                     ${techBadge}
                 `;
             }
@@ -7440,13 +7478,13 @@ function loadSelectedProfile() {
             if (overloadEl) {
                 if (isDeloadWeek) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>🌿 <strong>Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-emerald-300 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-emerald-300 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS & khớp)` : ' (Giảm 40% số hiệp & 15% mức tạ để phục hồi CNS & khớp)'}</div>`;
+                    overloadEl.innerHTML = `<div>🌿 <strong>Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-zinc-500 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-zinc-500 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS & khớp)` : ' (Giảm 40% số hiệp & 15% mức tạ để phục hồi CNS & khớp)'}</div>`;
                 } else if (hint.hasHistory) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-200">Buổi trước:</strong> <span class="text-white font-bold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-amber-400">Mục tiêu Tăng tải:</strong> <span class="text-emerald-400 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-emerald-400 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
+                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-200">Buổi trước:</strong> <span class="text-white font-bold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-zinc-500">Mục tiêu Tăng tải:</strong> <span class="text-zinc-500 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-zinc-500 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
                 } else if (hint.lastWeight > 0) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-200">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-amber-300 font-extrabold">~${hint.lastWeight}kg × ${ex.reps}</span></div>`;
+                    overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-200">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-zinc-500 font-extrabold">~${hint.lastWeight}kg × ${ex.reps}</span></div>`;
                 } else {
                     overloadEl.innerHTML = `<div class="text-slate-200 font-medium">💡 Hãy nhập số kg và số lần thực tế cho từng hiệp bên dưới.</div>`;
                 }
@@ -7458,8 +7496,8 @@ function loadSelectedProfile() {
                 if (warnings.length > 0) {
                     const hasContra = warnings.some(w => w.severity === 'contraindicated');
                     warnBoxEl.className = hasContra
-                        ? 'bg-rose-950/80 border border-rose-500/80 text-rose-200 rounded-2xl p-3 text-xs font-semibold'
-                        : 'bg-amber-950/70 border border-amber-500/70 text-amber-200 rounded-2xl p-3 text-xs font-semibold';
+                        ? 'bg-black border border-zinc-900 text-zinc-200 rounded-2xl p-3 text-xs font-semibold'
+                        : 'bg-black border border-zinc-900 text-zinc-200 rounded-2xl p-3 text-xs font-semibold';
                     warnBoxEl.classList.remove('hidden');
                     warnBoxEl.innerHTML = warnings.map(w => `<div>${w.message}</div>`).join('');
                 } else {
@@ -7495,28 +7533,28 @@ function loadSelectedProfile() {
                              ontouchstart="onFocusSetCardTouchStart(event, ${sIdx})"
                              ontouchmove="onFocusSetCardTouchMove(event, ${sIdx})"
                              ontouchend="onFocusSetCardTouchEnd(event, ${sIdx})"
-                             class="focus-swipe-set-card p-3 sm:p-4 rounded-2xl border-2 transition-all ${isDone ? 'bg-emerald-950/50 border-emerald-500/80 shadow-lg shadow-emerald-950/30' : 'bg-slate-900 border-slate-800'}">
+                             class="focus-swipe-set-card p-3 sm:p-4 rounded-2xl border-2 transition-all ${isDone ? 'bg-black border-zinc-900 shadow-lg shadow-zinc-900/10' : 'bg-slate-900 border-slate-800'}">
                             <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5 border-b border-slate-800/80 pb-1">
                                 <span>👉 <em>Vuốt thẻ sang phải để đánh dấu Hoàn thành hiệp (Swipe-to-complete)</em></span>
-                                <span class="text-amber-400 font-bold">Gợi ý tuần này: ${autoProgW}kg</span>
+                                <span class="text-zinc-500 font-bold">Gợi ý tuần này: ${autoProgW}kg</span>
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="w-7 h-7 rounded-lg ${isDone ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'} font-black text-xs flex items-center justify-center">S${sIdx + 1}</span>
-                                    <span class="text-xs font-extrabold ${isDone ? 'text-emerald-300' : 'text-slate-300'}">HIỆP ${sIdx + 1} ${isDone ? '• ĐÃ XONG ✓' : ''}</span>
+                                    <span class="w-7 h-7 rounded-lg ${isDone ? 'bg-zinc-900 text-slate-950' : 'bg-slate-800 text-slate-300'} font-black text-xs flex items-center justify-center">S${sIdx + 1}</span>
+                                    <span class="text-xs font-extrabold ${isDone ? 'text-zinc-500' : 'text-slate-300'}">HIỆP ${sIdx + 1} ${isDone ? '• ĐÃ XONG ✓' : ''}</span>
                                     <span id="focusSetE1rmContainer_${sIdx}" class="inline-flex flex-wrap items-center gap-1.5">
-                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-500/20 text-amber-300 border-amber-400' : 'bg-slate-800 text-sky-300 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
-                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-zinc-900 text-zinc-500 border-zinc-300' : 'bg-slate-800 text-zinc-500 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
+                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
                                     </span>
                                 </div>
                                 <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-orange-300 border border-slate-700 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
+                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
                                         🎙️
                                     </button>
-                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
+                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
                                         📹
                                     </button>
-                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-orange-600 hover:bg-orange-500 text-white'}">
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-zinc-900 hover:bg-zinc-900 text-slate-950' : 'bg-zinc-900 hover:bg-zinc-900 text-white'}">
                                         ${isDone ? '✅ Đã xong hiệp (Bấm để hủy)' : '⬜ Hoàn thành Hiệp ' + (sIdx + 1)}
                                     </button>
                                 </div>
@@ -7524,21 +7562,21 @@ function loadSelectedProfile() {
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <!-- Chỉnh số KG tạ to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0">-2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-sm transition flex-shrink-0">-2.5</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-amber-400 focus:outline-none" />
+                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Mức tạ (KG)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0">+2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-sm transition flex-shrink-0">+2.5</button>
                                 </div>
                                 <!-- Chỉnh số REPS to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-white font-black text-base transition flex-shrink-0">-1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-base transition flex-shrink-0">-1</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-sky-400 focus:outline-none" />
+                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Số lần (REPS)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-indigo-600 text-white font-black text-base transition flex-shrink-0">+1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-zinc-900 text-white font-black text-base transition flex-shrink-0">+1</button>
                                 </div>
                             </div>
                         </div>
@@ -7552,10 +7590,10 @@ function loadSelectedProfile() {
                     new1RmBannerEl.classList.remove('hidden');
                     new1RmBannerEl.innerHTML = `
                         <div>
-                            <div class="font-extrabold text-amber-300 text-xs sm:text-sm">🔥 PHÁ KỶ LỤC 1RM MỚI (${big3Target.label.toUpperCase()})!</div>
-                            <div class="text-[11px] text-amber-100">e1RM thực tế (Epley): <strong class="text-white">${maxEstimated1RM} kg</strong> (Kỷ lục cũ: ${big3Target.current1RM} kg)</div>
+                            <div class="font-extrabold text-zinc-500 text-xs sm:text-sm">🔥 PHÁ KỶ LỤC 1RM MỚI (${big3Target.label.toUpperCase()})!</div>
+                            <div class="text-[11px] text-zinc-200">e1RM thực tế (Epley): <strong class="text-white">${maxEstimated1RM} kg</strong> (Kỷ lục cũ: ${big3Target.current1RM} kg)</div>
                         </div>
-                        <button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${maxEstimated1RM}, '${big3Target.label}')" class="px-3.5 py-2 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs rounded-xl shadow-md transition whitespace-nowrap">
+                        <button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${maxEstimated1RM}, '${big3Target.label}')" class="px-3.5 py-2 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-xs rounded-xl shadow-md transition whitespace-nowrap">
                             🏆 Cập nhật 1RM mới (${maxEstimated1RM} kg)
                         </button>
                     `;
@@ -7612,8 +7650,8 @@ function loadSelectedProfile() {
             const e1rmEl = document.getElementById(`focusSetE1rmContainer_${setIdx}`);
             if (e1rmEl) {
                 e1rmEl.innerHTML = `
-                    ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-500/20 text-amber-300 border-amber-400' : 'bg-slate-800 text-sky-300 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
-                    ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                    ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-zinc-900 text-zinc-500 border-zinc-300' : 'bg-slate-800 text-zinc-500 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
+                    ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
                 `;
             }
 
@@ -7752,7 +7790,7 @@ function loadSelectedProfile() {
                     <tr>
                         <td style="font-weight:700; color:#1e293b;">${m.icon} ${m.name}<br><span style="font-weight:500; font-size:9px; color:#64748b;">${m.time} (${m.tag})</span></td>
                         <td>${itemsStr}</td>
-                        <td style="text-align:center; font-weight:700; color:#ea580c;">~${mKcal} kcal</td>
+                        <td style="text-align:center; font-weight:700; color:#18181b;">~${mKcal} kcal</td>
                         <td style="text-align:center; font-size:9.5px;"><strong>P:</strong> ${mP}g • <strong>C:</strong> ${mC}g • <strong>F:</strong> ${mF}g</td>
                     </tr>
                 `;
@@ -7809,7 +7847,7 @@ function loadSelectedProfile() {
                 }).join('');
                 return `
                     <tr>
-                        <td style="font-weight:800; width:78px; color:#ea580c;">${d.label}</td>
+                        <td style="font-weight:800; width:78px; color:#18181b;">${d.label}</td>
                         <td style="font-weight:700; width:130px; color:#0f172a;">${plan.title || 'Buổi tập Gym'}</td>
                         <td>${exListHtml}</td>
                         <td style="width:195px;">${prescriptionHtml}</td>
@@ -7820,13 +7858,13 @@ function loadSelectedProfile() {
             container.innerHTML = `
                 <!-- TRANG 1 A4: THỰC ĐƠN DINH DƯỠNG & DANH SÁCH ĐI CHỢ 7 NGÀY -->
                 <div class="a4-print-page">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #ea580c; padding-bottom:8px; margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #18181b; padding-bottom:8px; margin-bottom:10px;">
                         <div>
                             <div style="font-size:16px; font-weight:900; color:#0f172a; letter-spacing:-0.02em;">PHIẾU KẾ HOẠCH DINH DƯỠNG &amp; ĐI CHỢ 7 NGÀY (TRANG 1/2)</div>
                             <div style="font-size:10.5px; color:#475569; font-weight:600;">Hệ thống Macro &amp; Workout Pro v11.0 • Thiết kế cá nhân hóa cho Học viên</div>
                         </div>
                         <div style="text-align:right; font-size:10px; color:#334155;">
-                            <div><strong>Học viên:</strong> <span style="color:#ea580c; font-weight:800; font-size:12px;">${studentName.toUpperCase()}</span></div>
+                            <div><strong>Học viên:</strong> <span style="color:#18181b; font-weight:800; font-size:12px;">${studentName.toUpperCase()}</span></div>
                             <div><strong>Ngày xuất phiếu:</strong> ${dateStr}</div>
                         </div>
                     </div>
@@ -7841,7 +7879,7 @@ function loadSelectedProfile() {
                             </div>
                             <div>
                                 <div style="color:#64748b; font-weight:700; font-size:9px; text-transform:uppercase;">Mục tiêu Hình thể</div>
-                                <div style="font-weight:800; color:#ea580c; margin-top:2px;">${goalText}</div>
+                                <div style="font-weight:800; color:#18181b; margin-top:2px;">${goalText}</div>
                                 <div style="font-size:9.5px; color:#475569;">Calories đích: <strong>${targetCal} kcal/ngày</strong></div>
                             </div>
                             <div>
@@ -8266,12 +8304,12 @@ function loadSelectedProfile() {
 
             listEl.innerHTML = filtered.map(item => {
                 const typeBadges = {
-                    save_profile: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold text-[10px]">💾 LƯU HỒ SƠ</span>',
-                    quick_save:   '<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-extrabold text-[10px]">⚡ LƯU NHANH</span>',
-                    rm_change:    '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-extrabold text-[10px]">🏋️ MỨC TẠ 1RM</span>',
-                    workout_tpl:  '<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-extrabold text-[10px]">📋 ĐỔI GIÁO TRÌNH</span>',
-                    intake_survey:'<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-extrabold text-[10px]">📝 KHẢO SÁT ĐẦU VÀO</span>',
-                    injury_change:'<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-extrabold text-[10px]">🩺 CHẤN THƯƠNG</span>'
+                    save_profile: '<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">💾 LƯU HỒ SƠ</span>',
+                    quick_save:   '<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">⚡ LƯU NHANH</span>',
+                    rm_change:    '<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">🏋️ MỨC TẠ 1RM</span>',
+                    workout_tpl:  '<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">📋 ĐỔI GIÁO TRÌNH</span>',
+                    intake_survey:'<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">📝 KHẢO SÁT ĐẦU VÀO</span>',
+                    injury_change:'<span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[10px]">🩺 CHẤN THƯƠNG</span>'
                 };
                 const badge = typeBadges[item.actionType] || '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">✏️ CHỈNH SỬA</span>';
 
@@ -8282,7 +8320,7 @@ function loadSelectedProfile() {
                     : '';
 
                 return `
-                    <div class="p-3.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:border-orange-300 transition space-y-1.5">
+                    <div class="p-3.5 bg-white border border-slate-200 rounded-xl shadow-sm hover:border-zinc-300 transition space-y-1.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 ${badge}
@@ -8518,7 +8556,7 @@ function loadSelectedProfile() {
                             const label = typeof rawLabel === 'function' ? rawLabel() : rawLabel;
                             return `
                             <button type="button" role="tab" id="subTabBtn_${it.key}" onclick="switchSubTab('${tab}', '${it.key}')"
-                                class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 border border-transparent hover:bg-orange-50 transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+                                class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 border border-transparent hover:bg-zinc-50 transition flex items-center justify-center gap-1.5 whitespace-nowrap">
                                 <span class="subtab-num text-[10px] font-extrabold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md">${it.num}</span>
                                 <span>${it.icon} ${label}</span>
                             </button>`;
@@ -8780,8 +8818,8 @@ function loadSelectedProfile() {
         }
         if (btn) {
             btn.className = isTravelWorkoutMode
-                ? 'px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white border border-amber-600 text-xs font-black rounded-lg transition flex items-center gap-1.5 shadow-sm ring-2 ring-amber-300'
-                : 'px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1.5 shadow-sm';
+                ? 'px-3 py-1.5 bg-zinc-900 dark:bg-zinc-800 text-white border border-zinc-900 text-xs font-black rounded-lg transition flex items-center gap-1.5 shadow-sm ring-2 ring-zinc-400'
+                : 'px-3 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 text-xs font-extrabold rounded-lg transition flex items-center gap-1.5 shadow-sm';
         }
         if (banner) {
             banner.classList.toggle('hidden', !isTravelWorkoutMode);
@@ -9185,7 +9223,7 @@ function loadSelectedProfile() {
 
         const allClosed = mealPct >= 100 && waterPct >= 100 && workoutPct >= 100;
         const isDark = document.documentElement.classList.contains('dark');
-        const trackMeal = isDark ? 'rgba(234, 88, 12, 0.22)' : '#ffedd5';
+        const trackMeal = isDark ? 'rgba(24, 24, 27, 0.22)' : '#ffedd5';
         const trackWater = isDark ? 'rgba(14, 165, 233, 0.22)' : '#e0f2fe';
         const trackWorkout = isDark ? 'rgba(16, 185, 129, 0.22)' : '#d1fae5';
 
@@ -9200,7 +9238,7 @@ function loadSelectedProfile() {
                             <circle cx="54" cy="54" r="33" fill="none" stroke="${trackWater}" stroke-width="8" />
                             <circle cx="54" cy="54" r="22" fill="none" stroke="${trackWorkout}" stroke-width="8" />
                             <!-- Progress Rings: Cam (Đạm/Calo) • Xanh dương (Nước) • Xanh lá (Hiệp tập) -->
-                            <circle cx="54" cy="54" r="44" fill="none" stroke="#ea580c" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c1}" stroke-dashoffset="${o1}" />
+                            <circle cx="54" cy="54" r="44" fill="none" stroke="#18181b" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c1}" stroke-dashoffset="${o1}" />
                             <circle cx="54" cy="54" r="33" fill="none" stroke="#0ea5e9" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c2}" stroke-dashoffset="${o2}" />
                             <circle cx="54" cy="54" r="22" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c3}" stroke-dashoffset="${o3}" />
                         </svg>
@@ -9212,27 +9250,27 @@ function loadSelectedProfile() {
 
                     <div class="space-y-1.5 flex-1">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${allClosed ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}">
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${allClosed ? 'bg-zinc-900 text-white' : 'bg-slate-100 text-slate-700'}">
                                 ${allClosed ? '🏆 Đã khép kín cả 3 vòng hôm nay!' : '🎯 Vòng Tròn Tiến Độ Ngày (Activity Rings)'}
                             </span>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs">
                             <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-orange-600">
+                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
                                     <span>🟠 Đạm &amp; Bữa ăn</span>
                                     <span>${mealPct}%</span>
                                 </div>
                                 <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.mealsDone}/${stats.mealsTotal} bữa (${stats.proG}g P)</div>
                             </div>
                             <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-sky-500">
+                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
                                     <span>🔵 Nước uống</span>
                                     <span>${waterPct}%</span>
                                 </div>
                                 <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.consumedLiters}/${stats.waterMin.toFixed(1)}L (${stats.waterCups}/${stats.totalCups} cốc)</div>
                             </div>
                             <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-emerald-600">
+                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
                                     <span>🟢 Hiệp tập</span>
                                     <span>${workoutPct}%</span>
                                 </div>
@@ -9401,7 +9439,7 @@ function loadSelectedProfile() {
             canvas.height = window.innerHeight || 600;
             canvas.classList.remove('hidden');
             const ctx = canvas.getContext('2d');
-            const colors = ['#ea580c', '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e'];
+            const colors = ['#18181b', '#10b981', '#0ea5e9', '#f59e0b', '#f43f5e'];
             const particles = Array.from({ length: 55 }, (_, i) => ({
                 x: (canvas.width * ((i * 17) % 100)) / 100,
                 y: -10 - (i % 40),
@@ -9472,7 +9510,7 @@ function loadSelectedProfile() {
                 if (!btn) return;
                 const isSel = (dailyBioReadiness[f] || 'good') === lv;
                 if (isSel) {
-                    const activeColor = lv === 'good' ? 'bg-emerald-600 text-white' : (lv === 'mid' ? 'bg-amber-500 text-white' : 'bg-rose-600 text-white');
+                    const activeColor = lv === 'good' ? 'bg-zinc-900 text-white' : (lv === 'mid' ? 'bg-zinc-900 text-white' : 'bg-zinc-900 text-white');
                     btn.className = `px-2 py-1 rounded-lg text-[10px] font-extrabold ${activeColor} transition shadow-2xs`;
                 } else {
                     btn.className = 'px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
@@ -9487,7 +9525,7 @@ function loadSelectedProfile() {
 
         if (isLowSleepOrEnergy) {
             if (badge) {
-                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300';
+                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-zinc-100 text-black border border-zinc-300';
                 badge.innerText = dailyBioReadiness.autoRegApplied
                     ? '🛡️ Đã bật Giảm tải 1 buổi (-1 Hiệp & RPE 7)'
                     : '⚠️ Cơ thể cần giảm tải nhẹ hôm nay (Khuyên RPE 7)';
@@ -9496,7 +9534,7 @@ function loadSelectedProfile() {
             if (btnHeader) btnHeader.classList.remove('hidden');
         } else {
             if (badge) {
-                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800';
+                badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-zinc-100 text-black';
                 badge.innerText = 'Sẵn sàng 100% • Tập chuẩn giáo án';
             }
             if (banner) banner.classList.add('hidden');
@@ -9631,7 +9669,7 @@ function loadSelectedProfile() {
         const count = parseInt(document.getElementById('familyMemberCountSelect')?.value) || 4;
         if (badge) {
             badge.className = isFamilyMealPrepMode
-                ? 'text-[10px] px-2 py-0.5 rounded-full bg-orange-600 text-white font-extrabold'
+                ? 'text-[10px] px-2 py-0.5 rounded-full bg-zinc-900 text-white font-extrabold'
                 : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-bold';
             badge.innerText = isFamilyMealPrepMode
                 ? `Đang bật: Nồi chung ${count} người`
@@ -9639,7 +9677,7 @@ function loadSelectedProfile() {
         }
         if (btn) {
             btn.className = isFamilyMealPrepMode
-                ? 'px-3 py-1.5 rounded-xl font-extrabold text-xs border border-orange-600 bg-orange-600 text-white transition shadow-2xs'
+                ? 'px-3 py-1.5 rounded-xl font-extrabold text-xs border border-zinc-900 bg-zinc-900 text-white transition shadow-2xs'
                 : 'px-3 py-1.5 rounded-xl font-extrabold text-xs border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition shadow-2xs';
             btn.innerText = isFamilyMealPrepMode ? '✓ Đang bật Nồi Gia Đình' : '🍱 Bật Nồi Gia Đình';
         }
@@ -9658,10 +9696,10 @@ function loadSelectedProfile() {
             <div class="p-2.5 rounded-xl bg-white border border-slate-300 text-[11px] text-slate-700 space-y-1 shadow-2xs">
                 <div class="font-extrabold text-slate-800 flex items-center justify-between">
                     <span>🍱 Nồi ăn chung gia đình (${famCount} người):</span>
-                    <span class="text-[10px] text-orange-600 font-bold">Không cần nấu riêng</span>
+                    <span class="text-[10px] text-zinc-900 font-bold">Không cần nấu riêng</span>
                 </div>
                 <div>• <strong>Cả nhà nấu chung:</strong> ~<strong>${familyPotRaw}g thịt/cá sống</strong> (luộc/hấp/rang nhạt trước khi rim mặn).</div>
-                <div class="text-emerald-800 bg-emerald-50/80 border border-emerald-200 px-2 py-1 rounded-lg font-semibold">
+                <div class="text-black bg-zinc-50 border border-zinc-200 px-2 py-1 rounded-lg font-semibold">
                     👉 <strong>Gắp ra bát riêng của bạn:</strong> <strong>${piecesCount} miếng vừa ăn (~${myMeatCooked}g chín / ${(myMeatCooked/100).toFixed(1)} lạng chín)</strong> + <strong>${riceBowls} lưng bát cơm</strong> + 1 đĩa rau luộc.
                 </div>
             </div>
@@ -10012,8 +10050,8 @@ function loadSelectedProfile() {
         gridBox.innerHTML = MUSCLE_GROUPS_48H_META.map(m => {
             const sc = scores[m.key];
             const badgeCls = sc.status === 'red'
-                ? 'bg-rose-50 border-rose-300 text-rose-800'
-                : (sc.status === 'yellow' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800');
+                ? 'bg-zinc-50 border-zinc-300 text-black'
+                : (sc.status === 'yellow' ? 'bg-zinc-50 border-zinc-300 text-black' : 'bg-zinc-50 border-zinc-200 text-black');
             const dotCls = sc.status === 'red' ? '🔴' : (sc.status === 'yellow' ? '🟡' : '🟢');
             return `
                 <div class="p-2 rounded-xl border ${badgeCls}">
@@ -10469,10 +10507,10 @@ function loadSelectedProfile() {
         }
 
         const catBadges = {
-            protein: '<span class="px-2 py-0.5 rounded bg-red-100 dark:bg-red-950/80 text-red-700 dark:text-red-300 text-[10px] font-extrabold">🥩 Đạm</span>',
-            carb: '<span class="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-extrabold">🍚 Tinh bột</span>',
-            veg: '<span class="px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-950/80 text-teal-700 dark:text-teal-300 text-[10px] font-extrabold">🥦 Rau củ</span>',
-            fat: '<span class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 text-[10px] font-extrabold">🥑 Chất béo</span>'
+            protein: '<span class="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-black dark:text-zinc-100 text-[10px] font-extrabold">🥩 Đạm</span>',
+            carb: '<span class="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-black dark:text-zinc-100 text-[10px] font-extrabold">🍚 Tinh bột</span>',
+            veg: '<span class="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-black dark:text-zinc-100 text-[10px] font-extrabold">🥦 Rau củ</span>',
+            fat: '<span class="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 text-black dark:text-zinc-100 text-[10px] font-extrabold">🥑 Chất béo</span>'
         };
 
         container.innerHTML = keys.map(k => {
@@ -10487,15 +10525,15 @@ function loadSelectedProfile() {
                             <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">• Hệ số Sống➔Chín: ×${item.cookedRatio}</span>
                         </div>
                         <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
-                            100g: <span class="text-red-600 dark:text-red-400 font-bold">${item.pro}g P</span> •
-                            <span class="text-emerald-600 dark:text-emerald-400 font-bold">${item.carb}g C</span> •
-                            <span class="text-amber-600 dark:text-amber-400 font-bold">${item.fat}g F</span> •
-                            <span class="text-orange-600 dark:text-orange-400 font-extrabold">${Number(item.defaultPrice || 0).toLocaleString()}đ/kg</span>
+                            100g: <span class="text-zinc-900 dark:text-zinc-200 font-bold">${item.pro}g P</span> •
+                            <span class="text-zinc-900 dark:text-zinc-200 font-bold">${item.carb}g C</span> •
+                            <span class="text-zinc-900 dark:text-zinc-200 font-bold">${item.fat}g F</span> •
+                            <span class="text-zinc-900 dark:text-zinc-200 font-extrabold">${Number(item.defaultPrice || 0).toLocaleString()}đ/kg</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
-                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/70 hover:bg-rose-600 hover:text-white text-rose-700 dark:text-rose-300 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
+                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-900 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
+                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-900 hover:text-white text-black dark:text-zinc-100 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
                     </div>
                 </div>
             `;
@@ -10768,8 +10806,8 @@ function loadSelectedProfile() {
         if (e1rmBadgeEl) {
             e1rmBadgeEl.innerText = `${e1rmSign}${e1rmGrowthPct}% vs buổi đầu`;
             e1rmBadgeEl.className = e1rmGrowthPct >= 0
-                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black dark:bg-zinc-900 dark:text-zinc-100'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black dark:bg-zinc-900 dark:text-zinc-100';
         }
         if (e1rmSubEl) e1rmSubEl.innerText = `Buổi đầu: ${firstPt.e1RM} kg ➔ Hiện tại: ${lastPt.e1RM} kg`;
 
@@ -10780,8 +10818,8 @@ function loadSelectedProfile() {
         if (tonBadgeEl) {
             tonBadgeEl.innerText = `${tonSign}${tonGrowthPct}% vs buổi đầu`;
             tonBadgeEl.className = tonGrowthPct >= 0
-                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black dark:bg-zinc-900 dark:text-zinc-100'
+                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black dark:bg-zinc-900 dark:text-zinc-100';
         }
         if (tonSubEl) tonSubEl.innerText = `Buổi đầu: ${firstPt.tonnageKg.toLocaleString()} kg ➔ Hiện tại: ${lastPt.tonnageKg.toLocaleString()} kg`;
 
@@ -10803,12 +10841,12 @@ function loadSelectedProfile() {
             tableWrapper.innerHTML = [...pts].reverse().map((p, idx) => `
                 <div class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <div class="flex items-center gap-2">
-                        <span class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 font-mono font-bold text-[10px]">${escapeHtmlVi(p.label)}</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-50 dark:bg-zinc-900 text-black dark:text-zinc-100 font-mono font-bold text-[10px]">${escapeHtmlVi(p.label)}</span>
                         <span class="font-bold text-slate-700 dark:text-slate-200">Best Set: ${p.bestWeight}kg × ${p.bestReps} reps (${p.setsCount} hiệp)</span>
                     </div>
                     <div class="flex items-center gap-3 text-[11px] font-extrabold">
-                        <span class="text-indigo-600 dark:text-indigo-400">e1RM: ${p.e1RM} kg</span>
-                        <span class="text-amber-600 dark:text-amber-400">Tonnage: ${p.tonnageKg.toLocaleString()} kg</span>
+                        <span class="text-zinc-900 dark:text-zinc-200">e1RM: ${p.e1RM} kg</span>
+                        <span class="text-zinc-900 dark:text-zinc-200">Tonnage: ${p.tonnageKg.toLocaleString()} kg</span>
                     </div>
                 </div>
             `).join('');
