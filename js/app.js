@@ -3920,7 +3920,12 @@ function initAuthAndPermissions() {
             if (p.rmSquat !== undefined && document.getElementById('rmSquat')) document.getElementById('rmSquat').value = p.rmSquat;
             if (p.rmDeadlift !== undefined && document.getElementById('rmDeadlift')) document.getElementById('rmDeadlift').value = p.rmDeadlift;
             currentWeightLogs = p.weightLogs || [];
-            if (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0) { weeklyWorkoutPlan = JSON.parse(JSON.stringify(p.workoutPlan)); }
+            if (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0) {
+                const clonedPlan = JSON.parse(JSON.stringify(p.workoutPlan));
+                weeklyWorkoutPlan = (typeof normalizeWorkoutPlanSchema === 'function')
+                    ? normalizeWorkoutPlanSchema(clonedPlan)
+                    : clonedPlan;
+            }
             workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             exercisePrRecords = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
             bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];

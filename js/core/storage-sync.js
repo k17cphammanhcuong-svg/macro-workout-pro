@@ -6,6 +6,36 @@
         const DEFAULT_FIXED_FIREBASE_URL = 'https://macro-workout-pro-default-rtdb.asia-southeast1.firebasedatabase.app/';
         let cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
 
+        function normalizeWorkoutPlanSchema(rawPlan) {
+            if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) return {};
+            const existingKeys = Object.keys(rawPlan);
+            if (existingKeys.length === 0) return {};
+            const dayKeys = (typeof DAYS_OF_WEEK !== 'undefined' && Array.isArray(DAYS_OF_WEEK))
+                ? DAYS_OF_WEEK.map(d => d.key)
+                : ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+            const allKeys = Array.from(new Set([...dayKeys, ...existingKeys]));
+            const normalized = {};
+            allKeys.forEach(k => {
+                const rawDay = rawPlan[k];
+                if (rawDay && typeof rawDay === 'object' && !Array.isArray(rawDay)) {
+                    let items = [];
+                    if (Array.isArray(rawDay.items)) {
+                        items = rawDay.items.filter(Boolean);
+                    } else if (rawDay.items && typeof rawDay.items === 'object') {
+                        items = Object.values(rawDay.items).filter(Boolean);
+                    }
+                    normalized[k] = {
+                        ...rawDay,
+                        title: rawDay.title || 'Nghỉ ngơi',
+                        items
+                    };
+                } else {
+                    normalized[k] = { title: 'Nghỉ ngơi', items: [] };
+                }
+            });
+            return normalized;
+        }
+
         function normalizeProfileSchema(rawProfile, fallbackName = '') {
             const p = (rawProfile && typeof rawProfile === 'object') ? { ...rawProfile } : {};
             const nowTs = Date.now();
@@ -14,12 +44,11 @@
             p.weightLogs = Array.isArray(p.weightLogs) ? p.weightLogs : [];
             p.bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
             p.workoutHistory = Array.isArray(p.workoutHistory) ? p.workoutHistory : [];
+            p.workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             p.selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
             p.disciplineStreakLog = Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : [];
 
-            p.workoutPlan = (p.workoutPlan && typeof p.workoutPlan === 'object' && !Array.isArray(p.workoutPlan))
-                ? p.workoutPlan
-                : {};
+            p.workoutPlan = normalizeWorkoutPlanSchema(p.workoutPlan);
 
             p.ptPackage = (typeof normalizePtPackage === 'function')
                 ? normalizePtPackage(p.ptPackage)
@@ -860,7 +889,7 @@
                     changedSecs.forEach(sec => {
                         const tsField = SECTION_TS_FIELD[sec];
                         sectionPatchPayload[tsField] = cleanLocalProf[tsField];
-                        PROFILE_SECTION_KEYS[sec].forEach(k => {
+                        (PROFILE_SECTION_KEYS[sec] || []).forEach(k => {
                             if (k !== 'beforeAfterPhotoData' && cleanLocalProf[k] !== undefined) {
                                 sectionPatchPayload[k] = cleanLocalProf[k];
                             }
@@ -1584,14 +1613,14 @@
                     const mergedProfiles = { ...cloudProfiles, ...localProfiles };
                     Object.keys(cloudProfiles).forEach(pName => {
                         if (localProfiles[pName]) {
-                            mergedProfiles[pName] = mergeProfileBySectionTimestamps(localProfiles[pName], cloudProfiles[pName]);
+                            mergedProfiles[pName] = normalizeProfileSchema(mergeProfileBySectionTimestamps(localProfiles[pName], cloudProfiles[pName]), pName);
                         } else {
-                            mergedProfiles[pName] = cloudProfiles[pName];
+                            mergedProfiles[pName] = normalizeProfileSchema(cloudProfiles[pName], pName);
                         }
                     });
                     Object.keys(localProfiles).forEach(pName => {
                         if (!cloudProfiles[pName]) {
-                            mergedProfiles[pName] = localProfiles[pName];
+                            mergedProfiles[pName] = normalizeProfileSchema(localProfiles[pName], pName);
                         }
                     });
 
@@ -1599,10 +1628,12 @@
                     updateProfileDropdown();
 
                     if (Array.isArray(cloudData.userAccounts)) {
+                        const safeLocalAccs = Array.isArray(userAccounts) ? userAccounts : [];
                         const existingMap = {};
-                        userAccounts.forEach(a => { existingMap[(a.username || '').toLowerCase()] = a; });
+                        safeLocalAccs.forEach(a => { if (a && a.username) existingMap[String(a.username).toLowerCase()] = a; });
                         cloudData.userAccounts.forEach(cA => {
-                            const key = (cA.username || '').toLowerCase();
+                            if (!cA || !cA.username) return;
+                            const key = String(cA.username).toLowerCase();
                             if (existingMap[key]) {
                                 existingMap[key] = { ...existingMap[key], ...cA, password: existingMap[key].password || cA.password || '' };
                             } else {
