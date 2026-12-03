@@ -8781,22 +8781,86 @@ function loadSelectedProfile() {
             ['Trung Tâm Quản Trị PT', 'PT Command Center']
         ];
 
+        let _normalizedViToEnMap = null;
+        let _isTranslatingDom = false;
+        const LEADING_EMOJI_RE = /^((?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]|⚠️|✓|✕|◀|▶|➕|➖|ⓘ|⚙)\s*)+/u;
+
+        function normalizeTransKey(s) {
+            return String(s || '')
+                .replace(/&amp;/g, '&')
+                .replace(/&le;/g, '≤')
+                .replace(/&ge;/g, '≥')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function getNormalizedViToEnMap() {
+            if (_normalizedViToEnMap) return _normalizedViToEnMap;
+            _normalizedViToEnMap = new Map();
+            if (typeof FULL_APP_TRANSLATIONS === 'object' && FULL_APP_TRANSLATIONS) {
+                Object.keys(FULL_APP_TRANSLATIONS).forEach(k => {
+                    const nk = normalizeTransKey(k);
+                    const nv = normalizeTransKey(FULL_APP_TRANSLATIONS[k]);
+                    if (nk) _normalizedViToEnMap.set(nk, nv);
+                    const strippedK = nk.replace(LEADING_EMOJI_RE, '').trim();
+                    const strippedV = nv.replace(LEADING_EMOJI_RE, '').trim();
+                    if (strippedK && !_normalizedViToEnMap.has(strippedK)) {
+                        _normalizedViToEnMap.set(strippedK, strippedV || nv);
+                    }
+                });
+            }
+            return _normalizedViToEnMap;
+        }
+
         function translateSingleText(str) {
             if (!str || typeof str !== 'string') return str;
-            const trimmed = str.trim();
-            if (!trimmed) return str;
-            if (FULL_APP_TRANSLATIONS[trimmed]) {
-                return str.replace(trimmed, FULL_APP_TRANSLATIONS[trimmed]);
+            const collapsed = normalizeTransKey(str);
+            if (!collapsed) return str;
+
+            const leadingWs = (str.match(/^\s*/) || [''])[0];
+            const trailingWs = (str.match(/\s*$/) || [''])[0];
+            const normMap = getNormalizedViToEnMap();
+
+            // 1. Khớp trực tiếp sau khi chuẩn hóa khoảng trắng / xuống dòng
+            if (normMap.has(collapsed)) {
+                return leadingWs + normMap.get(collapsed) + trailingWs;
             }
-            let out = trimmed;
-            // Dynamic greeting sentences
+
+            // 2. Khớp sau khi tách emoji đầu câu (giữ nguyên emoji gốc)
+            const emojiMatch = collapsed.match(LEADING_EMOJI_RE);
+            if (emojiMatch) {
+                const prefix = emojiMatch[0];
+                const body = collapsed.slice(prefix.length).trim();
+                if (body && normMap.has(body)) {
+                    return leadingWs + prefix + normMap.get(body) + trailingWs;
+                }
+            }
+
+            let out = collapsed;
+
+            // 3. Các mẫu câu động (lời chào, chuỗi ngày, VAS, phiên bản, bữa ăn, ngày tập)
             out = out.replace(/^Chào\s+(.+?)!\s*Sáng\s*&\s*Trưa nay bạn cần nạp năng lượng gì\?$/i, 'Hi $1! What fuel do you need this morning & noon?');
             out = out.replace(/^Chào\s+(.+?)!\s*Chiều\s*&\s*Tối nay tập gì và ăn thế nào\?$/i, 'Hi $1! Ready for your evening workout & meal?');
             out = out.replace(/^Chào\s+(.+?)!/i, 'Hi $1!');
             out = out.replace(/^Chuỗi\s+(\d+)\s*ngày$/i, '$1-Day Streak');
             out = out.replace(/🔥\s*Chuỗi\s+(\d+)\s*ngày/gi, '🔥 $1-Day Streak');
+            out = out.replace(/^Chuẩn cá nhân hóa\s+(v[\d.]+)$/i, 'Personalized $1');
+            out = out.replace(/^⚠️\s*(\d+)\s*chấn thương\s*·\s*VAS cao nhất\s*(\d+\/10)$/i, '⚠️ $1 injuries · Max VAS $2');
+            out = out.replace(/^Giới hạn RPE\s*([\d.\s-]+)\s*\(([^)]+)\)$/i, 'Cap RPE $1 ($2)');
+            out = out.replace(/^📉\s*Giảm\s*(\d+)\s*điểm VAS\s*\(([^)]+)\)$/i, '📉 Down $1 VAS pts ($2)');
+            out = out.replace(/^📈\s*Tăng\s*\+?(\d+)\s*điểm VAS\s*\(([^)]+)\)$/i, '📈 Up +$1 VAS pts ($2)');
+            out = out.replace(/^➖\s*Ổn định VAS\s*([\d/]+)\s*\((\d+)\s*lần ghi\)$/i, '➖ Stable VAS $1 ($2 logs)');
+            out = out.replace(/^VAS gần nhất:\s*([\d/]+)$/i, 'Latest VAS: $1');
+            out = out.replace(/^↳\s*Hỗ trợ:\s*/i, '↳ Supports: ');
+            out = out.replace(/^🔄\s*Gợi ý đổi sang:\s*/i, '🔄 Safe Swap: ');
+            out = out.replace(/^Tổng tuần:\s*(\d+)\s*Sets$/i, 'Weekly Total: $1 Sets');
+            out = out.replace(/^Bài tập\s*(\d+)\s*\/\s*(\d+)$/i, 'Exercise $1 / $2');
+            out = out.replace(/^Hoàn thành:\s*(\d+\/\d+)\s*hiệp\s*\((\d+%)\)$/i, 'Completed: $1 sets ($2)');
+            out = out.replace(/^🎯\s*Nhóm cơ:\s*/i, '🎯 Target Muscles: ');
+            out = out.replace(/\bNgực giữa\b/g, 'Mid Chest').replace(/\bNgực trên\b/g, 'Upper Chest').replace(/\bVai trước\b/g, 'Front Delts').replace(/\bVai giữa\b/g, 'Side Delts').replace(/\bVai sau\b/g, 'Rear Delts').replace(/\bTay sau\b/g, 'Triceps').replace(/\bTay trước\b/g, 'Biceps').replace(/\bLưng giữa\b/g, 'Mid Back').replace(/\bCơ xô\b/g, 'Lats').replace(/\bĐùi trước\b/g, 'Quads').replace(/\bĐùi sau\b/g, 'Hamstrings').replace(/\bMông\b/g, 'Glutes').replace(/\bCơ bụng\b/g, 'Abs');
+            out = out.replace(/^Đã lưu tạm lúc\s+(.+)$/i, 'Draft saved at $1');
 
-            // Exact & substring phrase replacements
+            // 4. Thay thế cụm từ phụ (dài trước, ngắn sau)
             for (let i = 0; i < DYNAMIC_VI_TO_EN_PHRASES.length; i++) {
                 const [vi, en] = DYNAMIC_VI_TO_EN_PHRASES[i];
                 if (out.includes(vi)) {
@@ -8804,7 +8868,7 @@ function loadSelectedProfile() {
                 }
             }
 
-            // Dynamic meal, unit, and schedule tokens
+            // 5. Thay thế các đơn vị / bữa ăn / thứ trong tuần
             out = out.replace(/\bBữa\s*(\d+)\s*•\s*Sáng\b/gi, 'Meal $1 • Breakfast');
             out = out.replace(/\bBữa\s*(\d+)\s*•\s*Trưa\b/gi, 'Meal $1 • Lunch');
             out = out.replace(/\bBữa\s*(\d+)\s*•\s*Chiều\b/gi, 'Meal $1 • Afternoon');
@@ -8817,16 +8881,25 @@ function loadSelectedProfile() {
             out = out.replace(/(\d+\/\d+)\s*bữa/gi, '$1 meals');
             out = out.replace(/(\d+\/\d+)\s*cốc/gi, '$1 cups');
             out = out.replace(/(\d+\/\d+)\s*hiệp/gi, '$1 sets');
-            out = out.replace(/^(\d+)\s*buổi$/i, '$1 sessions');
-            out = out.replace(/^(\d+)\s*bài$/i, '$1 drills');
-            out = out.replace(/^(\d+)\s*học viên$/i, '$1 clients');
-            out = out.replace(/^(\d+)\s*bài tập$/i, '$1 exercises');
-            out = out.replace(/^(\d+)\s*bản ghi$/i, '$1 records');
-            out = out.replace(/^(\d+)\s*món$/i, '$1 foods');
-            out = out.replace(/^(\d+)\s*Báo động$/i, '$1 Alerts');
-            out = out.replace(/^(\d+)\s*Báo động đỏ$/i, '$1 Red Alerts');
-            out = out.replace(/^(\d+)\s*đang tập đều$/i, '$1 training actively');
-            out = out.replace(/^(\d+)\s*đã đóng đủ$/i, '$1 fully paid');
+            out = out.replace(/(\d+|--)(\/\d+|\/--)\s*buổi/gi, '$1$2 sessions');
+            out = out.replace(/\b(\d+)\s*buổi\b/gi, '$1 sessions');
+            out = out.replace(/\b(\d+)\s*bài\b/gi, '$1 drills');
+            out = out.replace(/\b(\d+)\s*ngày\b/gi, '$1 days');
+            out = out.replace(/\b(\d+)\s*học viên\b/gi, '$1 clients');
+            out = out.replace(/\b(\d+)\s*bài tập\b/gi, '$1 exercises');
+            out = out.replace(/\b(\d+)\s*bản ghi\b/gi, '$1 records');
+            out = out.replace(/\b(\d+)\s*món\b/gi, '$1 foods');
+            out = out.replace(/\b(\d+)\s*Báo động đỏ\b/gi, '$1 Red Alerts');
+            out = out.replace(/\b(\d+)\s*Báo động\b/gi, '$1 Alerts');
+            out = out.replace(/\b(\d+)\s*đang tập đều\b/gi, '$1 training actively');
+            out = out.replace(/\b(\d+)\s*đã đóng đủ\b/gi, '$1 fully paid');
+            out = out.replace(/\bĐau cao VAS\b/gi, 'High Pain VAS');
+            out = out.replace(/\bCấm tải nặng\b/gi, 'No Heavy Loads');
+            out = out.replace(/\bKiểm soát Tempo\b/gi, 'Controlled Tempo');
+            out = out.replace(/\bPhục hồi tăng tiến\b/gi, 'Progressive Rehab');
+            out = out.replace(/\bCấp tính\b/gi, 'Acute');
+            out = out.replace(/\bBán cấp\b/gi, 'Subacute');
+            out = out.replace(/\bPhục hồi\b/gi, 'Recovery');
             out = out.replace(/\bThứ 2\b/gi, 'Mon');
             out = out.replace(/\bThứ 3\b/gi, 'Tue');
             out = out.replace(/\bThứ 4\b/gi, 'Wed');
@@ -8834,8 +8907,9 @@ function loadSelectedProfile() {
             out = out.replace(/\bThứ 6\b/gi, 'Fri');
             out = out.replace(/\bThứ 7\b/gi, 'Sat');
             out = out.replace(/\bChủ Nhật\b/gi, 'Sun');
-            if (out !== trimmed) {
-                return str.replace(trimmed, out);
+
+            if (out !== collapsed) {
+                return leadingWs + out + trailingWs;
             }
             return str;
         }
@@ -8843,85 +8917,127 @@ function loadSelectedProfile() {
         function translateAppDomTree(root, lang) {
             if (!root) return;
             const isEn = (lang === 'en');
-
-            const walker = document.createTreeWalker(
-                root,
-                NodeFilter.SHOW_TEXT,
-                {
-                    acceptNode(node) {
-                        const parent = node.parentElement;
-                        if (!parent) return NodeFilter.FILTER_REJECT;
-                        const tag = parent.tagName;
-                        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'CODE') {
-                            return NodeFilter.FILTER_REJECT;
+            const prevFlag = _isTranslatingDom;
+            _isTranslatingDom = true;
+            try {
+                const walker = document.createTreeWalker(
+                    root,
+                    NodeFilter.SHOW_TEXT,
+                    {
+                        acceptNode(node) {
+                            const parent = node.parentElement;
+                            if (!parent) return NodeFilter.FILTER_REJECT;
+                            const tag = parent.tagName;
+                            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'CODE' || tag === 'OPTION') {
+                                return NodeFilter.FILTER_REJECT;
+                            }
+                            const val = node.nodeValue || '';
+                            if (!val.trim()) return NodeFilter.FILTER_REJECT;
+                            return NodeFilter.FILTER_ACCEPT;
                         }
-                        const val = node.nodeValue || '';
-                        if (!val.trim()) return NodeFilter.FILTER_REJECT;
-                        return NodeFilter.FILTER_ACCEPT;
                     }
-                }
-            );
+                );
 
-            let node;
-            while ((node = walker.nextNode())) {
-                if (isEn) {
-                    if (node._origVi === undefined) {
-                        node._origVi = node.nodeValue;
-                    }
-                    const trans = translateSingleText(node.nodeValue);
-                    if (trans !== node.nodeValue) {
-                        node.nodeValue = trans;
-                    }
-                } else {
-                    if (node._origVi !== undefined) {
-                        node.nodeValue = node._origVi;
+                let node;
+                while ((node = walker.nextNode())) {
+                    if (isEn) {
+                        if (node._origVi === undefined) {
+                            node._origVi = node.nodeValue;
+                        }
+                        const trans = translateSingleText(node._origVi);
+                        if (trans !== node.nodeValue) {
+                            node.nodeValue = trans;
+                        }
+                    } else {
+                        if (node._origVi !== undefined && node.nodeValue !== node._origVi) {
+                            node.nodeValue = node._origVi;
+                        }
                     }
                 }
+
+                const els = root.querySelectorAll('input[placeholder], textarea[placeholder], [title], option');
+                els.forEach(el => {
+                    if (el.tagName === 'OPTION') {
+                        if (isEn) {
+                            if (el._origVi === undefined) el._origVi = el.textContent;
+                            const trOpt = translateSingleText(el._origVi);
+                            if (trOpt !== el.textContent) el.textContent = trOpt;
+                        } else {
+                            if (el._origVi !== undefined && el.textContent !== el._origVi) {
+                                el.textContent = el._origVi;
+                            }
+                        }
+                    }
+                    if (el.placeholder) {
+                        if (isEn) {
+                            if (el._origPh === undefined) el._origPh = el.placeholder;
+                            const trPh = translateSingleText(el._origPh);
+                            if (trPh !== el.placeholder) el.placeholder = trPh;
+                        } else {
+                            if (el._origPh !== undefined && el.placeholder !== el._origPh) {
+                                el.placeholder = el._origPh;
+                            }
+                        }
+                    }
+                    if (el.title) {
+                        if (isEn) {
+                            if (el._origTitle === undefined) el._origTitle = el.title;
+                            const trTitle = translateSingleText(el._origTitle);
+                            if (trTitle !== el.title) el.title = trTitle;
+                        } else {
+                            if (el._origTitle !== undefined && el.title !== el._origTitle) {
+                                el.title = el._origTitle;
+                            }
+                        }
+                    }
+                });
+            } finally {
+                _isTranslatingDom = prevFlag;
             }
-
-            const els = root.querySelectorAll('input[placeholder], textarea[placeholder], [title], option');
-            els.forEach(el => {
-                if (el.tagName === 'OPTION') {
-                    if (isEn) {
-                        if (el._origVi === undefined) el._origVi = el.innerText;
-                        el.innerText = translateSingleText(el.innerText);
-                    } else {
-                        if (el._origVi !== undefined) el.innerText = el._origVi;
-                    }
-                }
-                if (el.placeholder) {
-                    if (isEn) {
-                        if (el._origPh === undefined) el._origPh = el.placeholder;
-                        el.placeholder = translateSingleText(el.placeholder);
-                    } else {
-                        if (el._origPh !== undefined) el.placeholder = el._origPh;
-                    }
-                }
-                if (el.title) {
-                    if (isEn) {
-                        if (el._origTitle === undefined) el._origTitle = el.title;
-                        el.title = translateSingleText(el.title);
-                    } else {
-                        if (el._origTitle !== undefined) el.title = el._origTitle;
-                    }
-                }
-            });
         }
 
         let _langMutationObserver = null;
         function initLanguageObserver() {
             if (_langMutationObserver || typeof MutationObserver === 'undefined') return;
             _langMutationObserver = new MutationObserver((mutations) => {
-                if (window.currentAppLang !== 'en') return;
+                if (_isTranslatingDom || window.currentAppLang !== 'en') return;
                 for (const m of mutations) {
-                    for (const n of m.addedNodes) {
-                        if (n.nodeType === Node.ELEMENT_NODE) {
-                            translateAppDomTree(n, 'en');
+                    if (m.type === 'characterData' && m.target && m.target.nodeType === Node.TEXT_NODE) {
+                        const parent = m.target.parentElement;
+                        if (parent && !['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'OPTION'].includes(parent.tagName)) {
+                            const curVal = m.target.nodeValue || '';
+                            const tr = translateSingleText(curVal);
+                            if (tr !== curVal) {
+                                _isTranslatingDom = true;
+                                try {
+                                    m.target._origVi = curVal;
+                                    m.target.nodeValue = tr;
+                                } finally {
+                                    _isTranslatingDom = false;
+                                }
+                            }
+                        }
+                    } else if (m.type === 'childList') {
+                        for (const n of m.addedNodes) {
+                            if (n.nodeType === Node.ELEMENT_NODE) {
+                                translateAppDomTree(n, 'en');
+                            } else if (n.nodeType === Node.TEXT_NODE && n.parentElement) {
+                                const tr = translateSingleText(n.nodeValue || '');
+                                if (tr !== n.nodeValue) {
+                                    _isTranslatingDom = true;
+                                    try {
+                                        n._origVi = n.nodeValue;
+                                        n.nodeValue = tr;
+                                    } finally {
+                                        _isTranslatingDom = false;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             });
-            _langMutationObserver.observe(document.body, { childList: true, subtree: true });
+            _langMutationObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
         }
 
         // =========================================================================
@@ -9053,15 +9169,25 @@ function loadSelectedProfile() {
             // 2. Vẽ lại toàn bộ các khối động để khôi phục 100% tiếng Việt chuẩn (nếu chọn VI) hoặc làm mới trước khi dịch (nếu chọn EN)
             renderSubTabBars();
             refreshAllSubTabs();
+            try { if (typeof updateProfileDropdown === 'function') updateProfileDropdown(); } catch (e) {}
             try { if (typeof renderPtPackageHeaderUI === 'function') renderPtPackageHeaderUI(); } catch (e) {}
             try { if (typeof calculateAll === 'function') calculateAll(); } catch (e) {}
             try { if (typeof renderDaySelector === 'function') renderDaySelector(); } catch (e) {}
             try { if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout(); } catch (e) {}
+            try { if (typeof renderExerciseLibrary === 'function') renderExerciseLibrary(); } catch (e) {}
+            try { if (typeof renderWeeklyVolumeDashboard === 'function') renderWeeklyVolumeDashboard(); } catch (e) {}
             try { if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard(); } catch (e) {}
             try { if (typeof renderInjuryCheckboxes === 'function') renderInjuryCheckboxes(); } catch (e) {}
+            try { if (typeof renderInjuryAffectedPreview === 'function') renderInjuryAffectedPreview(); } catch (e) {}
             try { if (typeof renderInjuryPrehabProtocol === 'function') renderInjuryPrehabProtocol(); } catch (e) {}
             try { if (typeof renderPainHistoryLogsUI === 'function') renderPainHistoryLogsUI(); } catch (e) {}
+            try { if (typeof renderWeightHistoryList === 'function') renderWeightHistoryList(); } catch (e) {}
+            try { if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI(); } catch (e) {}
+            try { if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI(); } catch (e) {}
+            try { if (typeof renderPermissionsSettingsUI === 'function') renderPermissionsSettingsUI(); } catch (e) {}
+            try { if (typeof renderAuditLogsUI === 'function') renderAuditLogsUI(); } catch (e) {}
             try { if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI(); } catch (e) {}
+            try { if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard(); } catch (e) {}
 
             // 3. Nếu đang chọn tiếng Anh, dịch toàn bộ cây DOM sau khi đã vẽ xong
             if (targetLang === 'en') {
