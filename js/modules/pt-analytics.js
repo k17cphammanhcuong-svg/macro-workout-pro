@@ -218,9 +218,16 @@
         return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    function setPtRosterFilterChip(filterVal) {
+        const sel = document.getElementById('rosterFilterSelect');
+        if (sel) sel.value = filterVal || 'all';
+        renderPtRosterTableUI();
+    }
+
     function renderPtRosterTableUI() {
         const tbody = document.getElementById('ptRosterTableBody');
         const totalBadge = document.getElementById('ptRosterTotalBadge');
+        const chipsBar = document.getElementById('ptRosterFilterChips');
         if (!tbody) return;
 
         const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
@@ -230,8 +237,9 @@
         const searchKeyword = (document.getElementById('rosterSearchInput')?.value || '').toLowerCase().trim();
         const filterStatus = document.getElementById('rosterFilterSelect')?.value || 'all';
 
-        const rows = [];
-        names.forEach(name => {
+        const counts = { all: names.length, low_sessions: 0, inactive: 0, injured: 0, fat_loss: 0, unpaid: 0 };
+
+        const enriched = names.map(name => {
             const p = profiles[name] || {};
             const pkg = p.ptPackage || { totalSessions: 24, usedSessions: 0, paymentStatus: 'paid', attendanceLog: [] };
             const total = parseInt(pkg.totalSessions) || 24;
@@ -239,65 +247,106 @@
             const remaining = total - used;
             const att = Array.isArray(pkg.attendanceLog) ? pkg.attendanceLog : [];
 
-            // Last workout date
             let lastDateStr = att.length > 0 ? att[att.length - 1] : null;
             if (!lastDateStr && Array.isArray(p.workoutSessionHistory) && p.workoutSessionHistory.length > 0) {
                 lastDateStr = p.workoutSessionHistory[0].date;
             }
             const daysElapsed = getDaysSinceWorkoutDate(lastDateStr);
 
+            const injuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.filter(Boolean) : [];
+            const isInjured = injuries.length > 0;
+            const wCur = parseFloat(p.weight) || 0;
+            const wTarget = parseFloat(p.targetWeight) || 0;
+            const isFatLoss = p.goal === 'cut' || p.goal === 'fat_loss' || (wCur > 0 && wTarget > 0 && wTarget < wCur);
+            const isLowSessions = remaining <= 3;
+            const isInactive = daysElapsed > 3;
+            const isUnpaid = pkg.paymentStatus !== 'paid';
+
+            if (isLowSessions) counts.low_sessions++;
+            if (isInactive) counts.inactive++;
+            if (isInjured) counts.injured++;
+            if (isFatLoss) counts.fat_loss++;
+            if (isUnpaid) counts.unpaid++;
+
+            return { name, p, pkg, total, used, remaining, daysElapsed, injuries, isInjured, isFatLoss, isLowSessions, isInactive, isUnpaid };
+        });
+
+        // Render 1-tap Smart Filter Chips (C5)
+        if (chipsBar) {
+            const chipDefs = [
+                { key: 'all', icon: '📋', label: 'Tất cả', count: counts.all },
+                { key: 'low_sessions', icon: '⚠️', label: 'Sắp hết gói', count: counts.low_sessions },
+                { key: 'inactive', icon: '🔴', label: 'Bỏ tập >3 ngày', count: counts.inactive },
+                { key: 'injured', icon: '🩹', label: 'Đang chấn thương', count: counts.injured },
+                { key: 'fat_loss', icon: '🔥', label: 'Đang giảm mỡ', count: counts.fat_loss },
+                { key: 'unpaid', icon: '💳', label: 'Chưa đóng đủ', count: counts.unpaid }
+            ];
+            chipsBar.innerHTML = chipDefs.map(c => `
+                <button type="button" onclick="setPtRosterFilterChip('${c.key}')" class="pt-filter-chip ${filterStatus === c.key ? 'pt-filter-chip-active' : ''}">
+                    <span>${c.icon} ${c.label}</span>
+                    <span class="pt-filter-chip-count">${c.count}</span>
+                </button>
+            `).join('');
+        }
+
+        const rows = [];
+        enriched.forEach(item => {
+            const { name, p, pkg, total, used, remaining, daysElapsed, injuries, isInjured, isFatLoss, isLowSessions, isInactive, isUnpaid } = item;
+
             // Adherence
             const adh = p.weeklyAdherenceFlags || { macro: true, workout: true, water: true, sleep: true };
             const adhScore = Math.round(([adh.macro, adh.workout, adh.water, adh.sleep].filter(Boolean).length / 4) * 100);
 
             // Filter match
-            const matchesSearch = !searchKeyword || name.toLowerCase().includes(searchKeyword);
+            const matchesSearch = !searchKeyword || name.toLowerCase().includes(searchKeyword) || (p.coachReviewNote || '').toLowerCase().includes(searchKeyword);
             let matchesFilter = true;
             if (filterStatus === 'urgent') {
-                matchesFilter = remaining <= 3 || daysElapsed > 4;
+                matchesFilter = isLowSessions || isInactive;
             } else if (filterStatus === 'low_sessions') {
-                matchesFilter = remaining <= 3;
+                matchesFilter = isLowSessions;
             } else if (filterStatus === 'inactive') {
-                matchesFilter = daysElapsed > 4;
+                matchesFilter = isInactive;
+            } else if (filterStatus === 'injured') {
+                matchesFilter = isInjured;
+            } else if (filterStatus === 'fat_loss') {
+                matchesFilter = isFatLoss;
             } else if (filterStatus === 'unpaid') {
-                matchesFilter = pkg.paymentStatus !== 'paid';
+                matchesFilter = isUnpaid;
             }
 
             if (!matchesSearch || !matchesFilter) return;
 
-            // Badges
-            const isLowSessions = remaining <= 3;
             const sessionBadge = isLowSessions
-                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-zinc-100 text-black border border-zinc-300 animate-pulse">⚠️ Còn ${remaining}/${total} buổi</span>`
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-black bg-orange-50 text-orange-700 border border-orange-200">⚠️ Còn ${remaining}/${total} buổi</span>`
                 : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">${used}/${total} buổi</span>`;
 
             let lastWorkoutBadge;
             if (daysElapsed === 0) {
-                lastWorkoutBadge = `<span class="text-black font-extrabold">🟢 Hôm nay</span>`;
+                lastWorkoutBadge = `<span class="text-emerald-700 font-extrabold">🟢 Hôm nay</span>`;
             } else if (daysElapsed === 1) {
-                lastWorkoutBadge = `<span class="text-black font-bold">🟢 Hôm qua</span>`;
-            } else if (daysElapsed <= 4) {
+                lastWorkoutBadge = `<span class="text-emerald-700 font-bold">🟢 Hôm qua</span>`;
+            } else if (daysElapsed <= 3) {
                 lastWorkoutBadge = `<span class="text-slate-700 font-medium">${daysElapsed} ngày trước</span>`;
             } else {
-                lastWorkoutBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black border border-zinc-300">🔴 >4 ngày (${daysElapsed} ngày)</span>`;
+                lastWorkoutBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-800 border border-rose-200">🔴 >3 ngày (${daysElapsed}d)</span>`;
             }
 
             let adhBadge;
             if (adhScore >= 75) {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% ⭐</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${adhScore}% ⭐</span>`;
             } else if (adhScore >= 50) {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% ⚠️</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">${adhScore}% ⚠️</span>`;
             } else {
-                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-zinc-50 text-black border border-zinc-200">${adhScore}% 🔴</span>`;
+                adhBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">${adhScore}% 🔴</span>`;
             }
 
             let payBadge;
             if (pkg.paymentStatus === 'paid') {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-black">🟢 Đã đóng</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">🟢 Đã đóng</span>`;
             } else if (pkg.paymentStatus === 'installment') {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-black">🟡 Trả góp</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">🟡 Trả góp</span>`;
             } else {
-                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black">🔴 Chưa đóng</span>`;
+                payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-800 border border-rose-200">🔴 Chưa đóng</span>`;
             }
 
             const coachNoteSnippet = p.coachReviewNote ? escapeHtmlVi(p.coachReviewNote).slice(0, 45) + (p.coachReviewNote.length > 45 ? '...' : '') : '<span class="text-slate-400 italic">(Chưa có lời dặn)</span>';
@@ -305,14 +354,18 @@
             const genderText = p.gender === 'female' ? 'Nữ' : 'Nam';
             const ageText = p.age ? `${p.age}t` : '';
             const weightText = p.weight ? `${p.weight}kg` : '';
+            const statusTags = [
+                isInjured ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[9px] font-extrabold">🩹 ${injuries.length} chấn thương</span>` : '',
+                isFatLoss ? `<span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[9px] font-extrabold">🔥 Giảm mỡ</span>` : ''
+            ].filter(Boolean).join(' ');
 
             rows.push(`
-                <tr class="hover:bg-zinc-50 transition">
+                <tr class="hover:bg-slate-50 transition">
                     <td class="p-3">
-                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-zinc-900 flex items-center gap-1" onclick="quickJumpToClientAgenda('${escapeHtmlVi(name)}')">
+                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-orange-600 flex items-center gap-1" onclick="quickJumpToClientAgenda('${escapeHtmlVi(name)}')">
                             <span>👤</span> ${escapeHtmlVi(name)}
                         </div>
-                        <div class="text-[10px] text-slate-400 mt-0.5">${genderText} • ${ageText} • ${weightText}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-1">${genderText} • ${ageText} • ${weightText} ${statusTags}</div>
                     </td>
                     <td class="p-3 text-center whitespace-nowrap">${sessionBadge}</td>
                     <td class="p-3 text-center whitespace-nowrap">${lastWorkoutBadge}</td>
@@ -325,10 +378,10 @@
                     </td>
                     <td class="p-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-600 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
+                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
                                 🏋️ Lịch tập
                             </button>
-                            <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-black rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
+                            <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
                                 💬 Lời dặn
                             </button>
                         </div>
@@ -463,10 +516,9 @@
             if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
 
             const totalProfiles = Object.keys(typeof getProfiles === 'function' ? getProfiles() : {}).length;
-            const isEn = window.currentAppLang === 'en';
             const msg = cloudPulled
-                ? (isEn ? `✅ Synced ${totalProfiles} real profiles from Cloud & refreshed 7 PT Hub panels!` : `✅ Đã đồng bộ Cloud & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`)
-                : (isEn ? `✅ Refreshed 7 PT Hub panels from local database (${totalProfiles} real profiles)!` : `✅ Đã đồng bộ & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`);
+                ? `✅ Đã đồng bộ Cloud & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`
+                : `✅ Đã đồng bộ & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`;
             if (typeof showToastNotification === 'function') showToastNotification(msg, '🔄');
         } catch (err) {
             console.error(err);
@@ -474,7 +526,7 @@
         } finally {
             if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = origHtml || `🔄 <span data-i18n="btn_sync_refresh">${window.currentAppLang === 'en' ? 'Sync & Refresh' : 'Đồng bộ & Làm mới'}</span>`;
+                btn.innerHTML = origHtml || '🔄 <span data-i18n="btn_sync_refresh">Đồng bộ & Làm mới</span>';
             }
         }
     }

@@ -823,15 +823,15 @@ function initAuthAndPermissions() {
                                 <span class="font-extrabold text-black">💧 Nước đã uống hôm nay: <strong class="text-black">${consumedLiters} / ${waterMin.toFixed(1)} Lít</strong> (${waterCupsConsumed}/${totalCups} cốc)</span>
                                 <span class="text-[10px] font-bold text-black">${waterPct}%</span>
                             </div>
-                            <div class="w-full bg-zinc-200 h-2 rounded-full overflow-hidden">
-                                <div class="bg-zinc-900 dark:bg-zinc-800 h-full transition-all duration-300" style="width: ${waterPct}%"></div>
+                            <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                                <div class="bg-orange-600 h-full transition-all duration-300" style="width: ${waterPct}%"></div>
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
+                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
                                 <span>🥤 +1 Cốc (250ml)</span>
                             </button>
-                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
+                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
                                 🍜 Lỡ ăn ngoài
                             </button>
                         </div>
@@ -840,13 +840,13 @@ function initAuthAndPermissions() {
             `;
 
             const workoutBoxHtml = `
-                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-zinc-900 shadow-lg ring-2 ring-zinc-400' : 'border-slate-200'} space-y-3">
+                <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-orange-300 shadow-md' : 'border-slate-200'} space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div>
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
-                                <span class="text-xs font-extrabold text-black">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
-                                ${isDeloadWeek ? '<span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
+                                <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
+                                <span class="text-xs font-extrabold text-slate-900">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
+                                ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 Gồm <strong>${exItems.length} bài tập</strong> (${doneSetsToday}/${totalSetsToday} hiệp hoàn thành) • Chạm vào <strong>ⓘ RPE</strong> để hiểu cảm giác chọn mức tạ chuẩn.
@@ -854,7 +854,7 @@ function initAuthAndPermissions() {
                         </div>
 
                         <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
-                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-orange-600 dark:bg-orange-600 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 hover:bg-orange-700">
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-2xl shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
                             <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
                         </button>
                     </div>
@@ -863,7 +863,7 @@ function initAuthAndPermissions() {
                     <div class="flex flex-wrap gap-1.5 pt-1">
                         ${exItems.slice(0, 5).map((ex, i) => `
                             <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-[11px]">
-                                <span class="font-extrabold text-zinc-900">#${i + 1}</span>
+                                <span class="font-extrabold text-orange-600">#${i + 1}</span>
                                 <span class="font-bold text-slate-800 truncate max-w-[170px]">${ex.name.split('(')[0].trim()}</span>
                                 <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${ex.reps}</span>
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
@@ -876,20 +876,20 @@ function initAuthAndPermissions() {
 
             const coachNote = (document.getElementById('coachReviewNoteInput')?.value || '').trim();
             const coachPinnedBoxHtml = coachNote ? `
-                <div class="p-3 bg-zinc-900 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-600 rounded-xl shadow-2xs relative overflow-hidden">
+                <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl shadow-2xs relative overflow-hidden">
                     <div class="flex items-center justify-between mb-1">
                         <div class="flex items-center gap-1.5">
                             <span class="text-sm">📌</span>
-                            <span class="text-[11px] font-black uppercase tracking-wider text-black dark:text-zinc-100">Lời dặn mới từ Coach</span>
+                            <span class="text-[11px] font-black uppercase tracking-wider text-amber-900">Lời dặn mới từ Coach</span>
                         </div>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 bg-zinc-900 text-black rounded-full">QUAN TRỌNG</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 bg-orange-600 text-white rounded-full">QUAN TRỌNG</span>
                     </div>
-                    <div class="text-xs text-slate-800 dark:text-slate-100 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-zinc-900">
+                    <div class="text-xs text-slate-800 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-orange-500">
                         ${coachNote.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}
                     </div>
                 </div>
             ` : `
-                <div class="p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] text-slate-500 dark:text-slate-400">
+                <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-500">
                     📌 Chưa có lời dặn mới từ Coach hôm nay. Hãy duy trì đủ nước, đủ đạm và hoàn thành buổi tập!
                 </div>
             `;
@@ -903,12 +903,12 @@ function initAuthAndPermissions() {
                             <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">⚖️ Check-in nhanh</span>
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">Ghi nhanh cân nặng hôm nay &amp; Lời dặn Coach</h3>
                         </div>
-                        <button type="button" onclick="switchMainTab('cost')" class="text-[11px] font-bold text-zinc-900 hover:underline">Xem biểu đồ &amp; ảnh ➔</button>
+                        <button type="button" onclick="switchMainTab('cost')" class="text-[11px] font-bold text-orange-600 hover:underline">Xem biểu đồ &amp; ảnh ➔</button>
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs">
                         <div class="flex items-center gap-1.5">
                             <span class="font-bold text-slate-600">Cân hôm nay:</span>
-                            <input type="number" id="todayQuickWeightInput" step="0.1" value="${latestW.toFixed(1)}" class="w-20 bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-zinc-900 outline-none">
+                            <input type="number" id="todayQuickWeightInput" step="0.1" value="${latestW.toFixed(1)}" class="w-20 bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-900 outline-none">
                             <span class="font-bold text-slate-500">kg</span>
                         </div>
                         <div class="flex items-center gap-1 flex-wrap">
@@ -916,7 +916,7 @@ function initAuthAndPermissions() {
                             <button type="button" onclick="quickAdjustTodayWeight(-0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.5</button>
-                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
+                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
                         </div>
                     </div>
                     ${coachPinnedBoxHtml}
@@ -953,15 +953,148 @@ function initAuthAndPermissions() {
                 })
                 : '';
 
+            const readinessHtml = (typeof buildDailyReadinessCardHtml === 'function') ? buildDailyReadinessCardHtml() : '';
+
             const isMemberLean = currentUser && currentUser.role === 'member';
             if (isMemberLean) {
-                // 3 thẻ hành động 1 chạm nổi bật nhất cho Học viên: (1) Tập ngay Focus Mode -> (2) Tích bữa ăn & nước -> (3) Cân nặng & Lời dặn Coach
-                container.innerHTML = activityRingsHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
+                // 3 thẻ hành động 1 chạm nổi bật nhất cho Học viên: Vòng tiến độ + Readiness -> Tập ngay -> Bữa ăn & nước -> Cân nặng & Coach
+                container.innerHTML = activityRingsHtml + readinessHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
             } else if (slot === 'evening') {
-                container.innerHTML = activityRingsHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
+                container.innerHTML = activityRingsHtml + readinessHtml + workoutBoxHtml + enhancedMealBoxHtml + quickWeightCoachBoxHtml;
             } else {
-                container.innerHTML = activityRingsHtml + enhancedMealBoxHtml + workoutBoxHtml + quickWeightCoachBoxHtml;
+                container.innerHTML = activityRingsHtml + readinessHtml + enhancedMealBoxHtml + workoutBoxHtml + quickWeightCoachBoxHtml;
             }
+        }
+
+        // =========================================================================
+        // C2 (v12.9.0): CHẤM ĐIỂM SẴN SÀNG ĐẦU NGÀY (DAILY READINESS CHECK-IN)
+        // =========================================================================
+        window._dailyReadinessExpanded = false;
+
+        function getDailyReadinessStorageKey() {
+            const name = document.getElementById('clientName')?.value.trim() || 'default';
+            const today = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+            return `macro_readiness_${today}_${name}`;
+        }
+
+        function getTodayDailyReadiness() {
+            try {
+                const raw = localStorage.getItem(getDailyReadinessStorageKey());
+                if (!raw) return { sleep: 0, energy: 0, soreness: 0 };
+                const parsed = JSON.parse(raw);
+                return {
+                    sleep: parseInt(parsed.sleep) || 0,
+                    energy: parseInt(parsed.energy) || 0,
+                    soreness: parseInt(parsed.soreness) || 0
+                };
+            } catch (e) {
+                return { sleep: 0, energy: 0, soreness: 0 };
+            }
+        }
+
+        function computeDailyReadinessAdvice(r) {
+            if (!r || !r.sleep || !r.energy || !r.soreness) return null;
+            const total = r.sleep + r.energy + r.soreness; // 3..15
+            const pct = Math.round(((total - 3) / 12) * 100);
+            if (pct >= 78) {
+                return {
+                    pct,
+                    badge: '🔥 Sẵn sàng đẩy PR',
+                    tone: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                    pill: 'bg-emerald-600 text-white',
+                    advice: 'Thể trạng sung mãn! Hôm nay lý tưởng để tăng tạ (+2.5kg) hoặc đẩy thêm 1–2 reps ở các bài chính.'
+                };
+            }
+            if (pct >= 50) {
+                return {
+                    pct,
+                    badge: '✅ Giữ mức tạ chuẩn',
+                    tone: 'bg-orange-50/70 border-orange-200 text-slate-800',
+                    pill: 'bg-orange-600 text-white',
+                    advice: 'Thể trạng ổn định. Bám sát giáo án chuẩn ở RPE 7.5–8.5, tập trung kiểm soát form.'
+                };
+            }
+            return {
+                pct,
+                badge: '🌿 Deload nhẹ hôm nay',
+                tone: 'bg-amber-50 border-amber-300 text-amber-900',
+                pill: 'bg-amber-500 text-white',
+                advice: 'Cơ thể đang mệt hoặc thiếu ngủ. Khuyến nghị giảm 10–15% mức tạ hoặc bớt 1 hiệp mỗi bài + ưu tiên ngủ sớm & uống đủ nước.'
+            };
+        }
+
+        function setDailyReadinessMetric(field, val) {
+            if (!['sleep', 'energy', 'soreness'].includes(field)) return;
+            const cur = getTodayDailyReadiness();
+            cur[field] = Math.max(1, Math.min(5, parseInt(val) || 3));
+            try { localStorage.setItem(getDailyReadinessStorageKey(), JSON.stringify(cur)); } catch (e) {}
+            const advice = computeDailyReadinessAdvice(cur);
+            if (advice) {
+                window._dailyReadinessExpanded = false;
+                showToastNotification(`🔋 Readiness hôm nay: ${advice.pct}% — ${advice.badge}`, '🔋');
+            }
+            renderMemberTodayActionCard();
+        }
+
+        function toggleDailyReadinessEdit() {
+            window._dailyReadinessExpanded = !window._dailyReadinessExpanded;
+            renderMemberTodayActionCard();
+        }
+
+        function buildDailyReadinessCardHtml() {
+            const r = getTodayDailyReadiness();
+            const advice = computeDailyReadinessAdvice(r);
+
+            if (advice && !window._dailyReadinessExpanded) {
+                return `
+                    <div id="dailyReadinessCard" class="rounded-2xl p-3.5 border ${advice.tone} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${advice.pill}">🔋 Readiness: ${advice.pct}% • ${advice.badge}</span>
+                                <span class="text-[11px] font-bold text-slate-600">😴 Ngủ ${r.sleep}/5 • ⚡ Năng lượng ${r.energy}/5 • 💪 Cơ bắp ${r.soreness}/5</span>
+                            </div>
+                            <div class="text-[11px] font-semibold leading-snug">${advice.advice}</div>
+                        </div>
+                        <button type="button" onclick="toggleDailyReadinessEdit()" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-[11px] font-bold flex-shrink-0 transition">
+                            ✏️ Chấm lại
+                        </button>
+                    </div>
+                `;
+            }
+
+            const rows = [
+                { key: 'sleep', label: '😴 Giấc ngủ đêm qua', hint: '1 Mất ngủ ➔ 5 Ngủ sâu' },
+                { key: 'energy', label: '⚡ Mức năng lượng', hint: '1 Rất mệt ➔ 5 Sung sức' },
+                { key: 'soreness', label: '💪 Độ tươi cơ bắp', hint: '1 Nhức nhiều ➔ 5 Rất khỏe' }
+            ];
+
+            return `
+                <div id="dailyReadinessCard" class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">🔋 Daily Readiness</span>
+                            <h3 class="font-extrabold text-slate-800">Chấm điểm Sẵn sàng hôm nay (10 giây)</h3>
+                        </div>
+                        ${advice ? `<button type="button" onclick="toggleDailyReadinessEdit()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">Thu gọn ▴</button>` : `<span class="text-[10px] text-slate-400 font-semibold">Gợi ý đẩy PR hay Deload</span>`}
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        ${rows.map(row => `
+                            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-extrabold text-slate-800 text-[11px]">${row.label}</span>
+                                    <span class="text-[10px] font-bold text-orange-600">${r[row.key] ? r[row.key] + '/5' : 'Chưa chọn'}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-1">
+                                    ${[1, 2, 3, 4, 5].map(n => `
+                                        <button type="button" onclick="setDailyReadinessMetric('${row.key}', ${n})" class="readiness-chip flex-1 ${r[row.key] === n ? 'readiness-chip-active' : ''}">${n}</button>
+                                    `).join('')}
+                                </div>
+                                <div class="text-[9px] text-slate-400 font-medium">${row.hint}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
         }
 
         function quickAdjustTodayWeight(delta) {
@@ -2387,18 +2520,54 @@ function initAuthAndPermissions() {
         }
 
         function removeWorkoutItem(idx) {
-            weeklyWorkoutPlan[currentSelectedDay].items.splice(idx, 1);
+            const dayKey = currentSelectedDay;
+            const list = weeklyWorkoutPlan[dayKey]?.items;
+            if (!Array.isArray(list) || idx < 0 || idx >= list.length) return;
+            const removedItem = JSON.parse(JSON.stringify(list[idx]));
+            list.splice(idx, 1);
             renderCurrentDayWorkout();
             renderDaySelector();
+            renderWeeklyVolumeDashboard();
             saveWorkingDraftToLocal();
+            showToastNotification(`Đã xóa "${removedItem.name || 'bài tập'}"`, '🗑️', {
+                duration: 5500,
+                undoLabel: '↩️ Hoàn tác',
+                onUndo: () => {
+                    if (!weeklyWorkoutPlan[dayKey]) weeklyWorkoutPlan[dayKey] = { title: 'Buổi tập', items: [] };
+                    if (!Array.isArray(weeklyWorkoutPlan[dayKey].items)) weeklyWorkoutPlan[dayKey].items = [];
+                    const insertAt = Math.min(idx, weeklyWorkoutPlan[dayKey].items.length);
+                    weeklyWorkoutPlan[dayKey].items.splice(insertAt, 0, removedItem);
+                    renderCurrentDayWorkout();
+                    renderDaySelector();
+                    renderWeeklyVolumeDashboard();
+                    saveWorkingDraftToLocal();
+                    showToastNotification(`Đã khôi phục "${removedItem.name || 'bài tập'}"!`, '✅');
+                }
+            });
         }
 
         function clearCurrentDayWorkout() {
-            weeklyWorkoutPlan[currentSelectedDay] = { title: 'Nghỉ ngơi (Rest Day)', items: [] };
+            const dayKey = currentSelectedDay;
+            const prevDaySnapshot = weeklyWorkoutPlan[dayKey]
+                ? JSON.parse(JSON.stringify(weeklyWorkoutPlan[dayKey]))
+                : null;
+            weeklyWorkoutPlan[dayKey] = { title: 'Nghỉ ngơi (Rest Day)', items: [] };
             renderCurrentDayWorkout();
             renderDaySelector();
+            renderWeeklyVolumeDashboard();
             saveWorkingDraftToLocal();
-            showToastNotification('Đã xóa lịch tập của ngày đang chọn!', '🧹');
+            showToastNotification('Đã xóa lịch tập của ngày đang chọn!', '🧹', prevDaySnapshot && prevDaySnapshot.items?.length > 0 ? {
+                duration: 5500,
+                undoLabel: '↩️ Hoàn tác',
+                onUndo: () => {
+                    weeklyWorkoutPlan[dayKey] = prevDaySnapshot;
+                    renderCurrentDayWorkout();
+                    renderDaySelector();
+                    renderWeeklyVolumeDashboard();
+                    saveWorkingDraftToLocal();
+                    showToastNotification('Đã khôi phục lại lịch tập ngày vừa xóa!', '✅');
+                }
+            } : null);
         }
 
         function addExerciseFromLibrary(exId) {
@@ -3712,12 +3881,19 @@ function initAuthAndPermissions() {
             const zaloLines = [];
             const structuredMeals = [];
             const checkedMeals = (typeof getTodayCheckedMeals === 'function') ? getTodayCheckedMeals() : [];
+            const mealSwaps = (typeof getMealQuickSwaps === 'function') ? getMealQuickSwaps() : {};
+
+            const SWAP_PROTEIN_KEYS = ['chicken_breast', 'beef_lean', 'pork_lean', 'tilapia', 'salmon', 'shrimp', 'duck_breast', 'squid', 'tuna_can', 'tofu'];
+            const SWAP_CARB_KEYS = ['white_rice', 'brown_rice', 'sweet_potato', 'noodles', 'pho_banh', 'oats', 'banana', 'whole_bread', 'corn', 'potato'];
 
             mealConfigs.forEach((mc, idx) => {
                 const mPro = Math.round(ctx.proGrams * mc.pShare);
                 const mCarb = Math.round(ctx.carbGrams * mc.cShare);
                 const mFat = Math.round(ctx.fatGrams * mc.fShare);
                 const mCal = (mPro * 4) + (mCarb * 4) + (mFat * 9);
+                const curSwap = mealSwaps[idx] || {};
+                let mealDefaultProteinKey = null;
+                let mealDefaultCarbKey = null;
 
                 const items = [];
                 const householdFormulaParts = [];
@@ -3735,22 +3911,33 @@ function initAuthAndPermissions() {
                     items.push(`🥤 <strong>${ctx.wheyScoops} muỗng Whey Protein</strong>`);
                 }
 
-                // Phân bổ thịt/cá vào các bữa
+                // Phân bổ thịt/cá vào các bữa (hỗ trợ C4 Đổi món 1 chạm giữ nguyên Đạm)
                 if (totalMeatRaw > 0) {
-                    const mealMeatRaw = Math.round((totalMeatRaw * mc.pShare) / 5) * 5;
-                    if (mealMeatRaw > 0) {
+                    const baseMeatRaw = Math.round((totalMeatRaw * mc.pShare) / 5) * 5;
+                    if (baseMeatRaw > 0) {
                         const useMeat1 = (idx % 2 === 0 && ctx.meat1Grams > 0) || !(ctx.meat2Grams > 0);
-                        const primaryMeatKey = useMeat1 ? ctx.meat1Key : ctx.meat2Key;
-                        const primaryMeatObj = useMeat1 ? ctx.meat1Obj : ctx.meat2Obj;
+                        const origMeatKey = useMeat1 ? ctx.meat1Key : ctx.meat2Key;
+                        const origMeatObj = useMeat1 ? ctx.meat1Obj : ctx.meat2Obj;
+                        mealDefaultProteinKey = origMeatKey;
+
+                        const swappedKey = (curSwap.proteinKey && FOOD_DB[curSwap.proteinKey] && FOOD_DB[curSwap.proteinKey].pro > 0) ? curSwap.proteinKey : origMeatKey;
+                        const isSwappedP = swappedKey !== origMeatKey;
+                        const primaryMeatKey = swappedKey;
+                        const primaryMeatObj = FOOD_DB[swappedKey] || origMeatObj;
+                        const targetProFromMeat = (baseMeatRaw * (origMeatObj.pro || 21)) / 100;
+                        const mealMeatRaw = isSwappedP
+                            ? Math.max(20, Math.round(((targetProFromMeat / (primaryMeatObj.pro || 20)) * 100) / 5) * 5)
+                            : baseMeatRaw;
                         const cookedG = Math.round(mealMeatRaw * (primaryMeatObj.cookedRatio || 0.74));
+                        const swapBadgeP = isSwappedP ? ` <span class="text-[10px] font-extrabold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">🔁 Đã đổi</span>` : '';
 
                         const hhShort = formatHouseholdPortion(primaryMeatKey, cookedG);
                         householdFormulaParts.push(hhShort);
 
                         if (isHouseholdPortionMode) {
-                            items.push(formatHouseholdPortion(primaryMeatKey, cookedG, { detailedHtml: true }));
+                            items.push(formatHouseholdPortion(primaryMeatKey, cookedG, { detailedHtml: true }) + swapBadgeP);
                         } else {
-                            items.push(`🥩 <strong>${mealMeatRaw}g sống</strong> (~${cookedG}g chín) ${primaryMeatObj.name}`);
+                            items.push(`🥩 <strong>${mealMeatRaw}g sống</strong> (~${cookedG}g chín) ${primaryMeatObj.name}${swapBadgeP}`);
                         }
                     }
                 }
@@ -3763,20 +3950,27 @@ function initAuthAndPermissions() {
                     }
                 }
 
-                // Phân bổ Tinh bột
+                // Phân bổ Tinh bột (hỗ trợ C4 Đổi món 1 chạm giữ nguyên Carb)
                 if (totalCarbG > 0) {
                     const useCarb2 = (idx === 0 || isWorkoutMeal) && ctx.carb2Grams > 0;
-                    const chosenCarbKey = useCarb2 ? ctx.carb2Key : (ctx.carb1Grams > 0 ? ctx.carb1Key : ctx.carb2Key);
-                    const chosenCarbObj = useCarb2 ? ctx.carb2Obj : (ctx.carb1Grams > 0 ? ctx.carb1Obj : ctx.carb2Obj);
+                    const origCarbKey = useCarb2 ? ctx.carb2Key : (ctx.carb1Grams > 0 ? ctx.carb1Key : ctx.carb2Key);
+                    const origCarbObj = useCarb2 ? ctx.carb2Obj : (ctx.carb1Grams > 0 ? ctx.carb1Obj : ctx.carb2Obj);
+                    mealDefaultCarbKey = origCarbKey;
+
+                    const swappedCarbKey = (curSwap.carbKey && FOOD_DB[curSwap.carbKey] && FOOD_DB[curSwap.carbKey].carb > 0) ? curSwap.carbKey : origCarbKey;
+                    const isSwappedC = swappedCarbKey !== origCarbKey;
+                    const chosenCarbKey = swappedCarbKey;
+                    const chosenCarbObj = FOOD_DB[swappedCarbKey] || origCarbObj;
                     const mealCarbFoodG = Math.round(((mCarb * 0.9) / (chosenCarbObj.carb || 25)) * 100 / 5) * 5;
+                    const swapBadgeC = isSwappedC ? ` <span class="text-[10px] font-extrabold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">🔁 Đã đổi</span>` : '';
                     if (mealCarbFoodG > 0) {
                         const hhShort = formatHouseholdPortion(chosenCarbKey, mealCarbFoodG);
                         householdFormulaParts.push(hhShort);
 
                         if (isHouseholdPortionMode) {
-                            items.push(formatHouseholdPortion(chosenCarbKey, mealCarbFoodG, { detailedHtml: true }));
+                            items.push(formatHouseholdPortion(chosenCarbKey, mealCarbFoodG, { detailedHtml: true }) + swapBadgeC);
                         } else {
-                            items.push(`🍚 <strong>${mealCarbFoodG}g ${chosenCarbObj.name}</strong>`);
+                            items.push(`🍚 <strong>${mealCarbFoodG}g ${chosenCarbObj.name}</strong>${swapBadgeC}`);
                         }
                     }
                 }
@@ -3834,15 +4028,45 @@ function initAuthAndPermissions() {
                     items.push(`💡 <em>Nhờ các bữa Sáng &amp; Trưa đã cắt giảm Carb/Fat và nạp Đạm tinh khiết, bạn có thể tự tin tham gia tiệc tối mà không lo vượt Calo ngày!</em>`);
                 }
 
+                const hasActiveSwap = !!(curSwap.proteinKey || curSwap.carbKey);
+                const isSwapOpen = window._openMealSwapIdx === idx;
+                const activePKey = curSwap.proteinKey || mealDefaultProteinKey || 'chicken_breast';
+                const activeCKey = curSwap.carbKey || mealDefaultCarbKey || 'white_rice';
+
+                const quickSwapPanelHtml = isSwapOpen ? `
+                    <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-2.5 space-y-2 text-[11px] no-print">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-orange-800">🔁 Đổi món tương đương Macro (tự tính lại gram)</span>
+                            ${hasActiveSwap ? `<button type="button" onclick="resetMealQuickSwap(${idx})" class="text-[10px] font-extrabold text-slate-600 hover:text-slate-900 underline">↩️ Về món gốc</button>` : ''}
+                        </div>
+                        ${mealDefaultProteinKey ? `
+                        <div class="space-y-1">
+                            <label class="block text-[10px] font-bold text-slate-600">🥩 Đổi nguồn Đạm (giữ nguyên Protein):</label>
+                            <select onchange="setMealQuickSwap(${idx}, 'proteinKey', this.value)" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800 outline-none">
+                                ${SWAP_PROTEIN_KEYS.filter(k => FOOD_DB[k]).map(k => `<option value="${k}" ${activePKey === k ? 'selected' : ''}>${FOOD_DB[k].name} (${FOOD_DB[k].pro}g P / 100g)</option>`).join('')}
+                            </select>
+                        </div>
+                        ` : ''}
+                        ${mealDefaultCarbKey ? `
+                        <div class="space-y-1">
+                            <label class="block text-[10px] font-bold text-slate-600">🍚 Đổi nguồn Tinh bột (giữ nguyên Carb):</label>
+                            <select onchange="setMealQuickSwap(${idx}, 'carbKey', this.value)" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-800 outline-none">
+                                ${SWAP_CARB_KEYS.filter(k => FOOD_DB[k]).map(k => `<option value="${k}" ${activeCKey === k ? 'selected' : ''}>${FOOD_DB[k].name} (${FOOD_DB[k].carb}g C / 100g)</option>`).join('')}
+                            </select>
+                        </div>
+                        ` : ''}
+                    </div>
+                ` : '';
+
                 cardsHtml.push(`
-                    <div class="rounded-2xl p-3.5 space-y-2.5 transition ${isMealDone ? 'bg-zinc-50 border-2 border-zinc-300 shadow-sm' : (isHouseholdPortionMode ? 'bg-slate-50 border border-zinc-300 ring-1 ring-zinc-400' : 'bg-slate-50 border border-slate-200 hover:border-zinc-300')}">
+                    <div class="rounded-2xl p-3.5 space-y-2.5 transition ${isMealDone ? 'bg-orange-50/70 border-2 border-orange-300 shadow-sm' : (isHouseholdPortionMode ? 'bg-slate-50 border border-zinc-300 ring-1 ring-zinc-400' : 'bg-slate-50 border border-slate-200 hover:border-slate-300')}">
                         <div class="flex items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
                             <div>
                                 <div class="font-extrabold text-slate-800 text-xs">${mc.title}</div>
-                                <span class="text-[10px] text-black font-semibold">${mc.tag}</span>
+                                <span class="text-[10px] text-slate-600 font-semibold">${mc.tag}</span>
                             </div>
                             <div class="text-right">
-                                <span class="bg-zinc-100 text-black font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
+                                <span class="bg-white border border-slate-200 text-slate-900 font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
                                 <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${mPro}g P • ${mCarb}g C • ${mFat}g F</div>
                             </div>
                         </div>
@@ -3857,11 +4081,18 @@ function initAuthAndPermissions() {
                             ${items.map(it => `<li>${it}</li>`).join('')}
                         </ul>
 
-                        <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN (MEAL CHECK-OFF) -->
-                        <div class="pt-2 border-t border-slate-200/70 no-print">
-                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-orange-600 text-white hover:bg-orange-600' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
-                                <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH KHI ĂN XONG BỮA NÀY'}</span>
+                        ${quickSwapPanelHtml}
+
+                        <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN & ĐỔI MÓN 1 CHẠM (C4 v12.9.0) -->
+                        <div class="pt-2 border-t border-slate-200/70 flex items-center gap-1.5 no-print">
+                            <button type="button" onclick="toggleMealChecked(${idx})" class="flex-1 py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-orange-600 hover:bg-orange-700 text-white' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
+                                <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH ĂN XONG'}</span>
                             </button>
+                            ${(mealDefaultProteinKey || mealDefaultCarbKey) ? `
+                            <button type="button" onclick="toggleMealSwapPanel(${idx})" class="px-2.5 py-1.5 rounded-xl font-extrabold text-xs transition border ${hasActiveSwap || isSwapOpen ? 'bg-orange-50 text-orange-700 border-orange-300' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}" title="Đổi món ăn tương đương Đạm/Tinh bột chỉ bằng 1 chạm">
+                                🔁 Đổi món
+                            </button>
+                            ` : ''}
                         </div>
                     </div>
                 `);
@@ -3872,6 +4103,52 @@ function initAuthAndPermissions() {
             window.latestStructuredMeals = structuredMeals;
             if (typeof renderMealCheckoffProgressUI === 'function') renderMealCheckoffProgressUI();
             if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
+        }
+
+        // =========================================================================
+        // C4 (v12.9.0): ĐỔI MÓN ĂN NHANH 1 CHẠM THEO MACRO TƯƠNG ĐƯƠNG
+        // =========================================================================
+        window._openMealSwapIdx = null;
+
+        function getMealQuickSwapStorageKey() {
+            const name = document.getElementById('clientName')?.value.trim() || 'default';
+            return `macro_meal_swaps_v129_${name}`;
+        }
+
+        function getMealQuickSwaps() {
+            try {
+                return JSON.parse(localStorage.getItem(getMealQuickSwapStorageKey()) || '{}') || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveMealQuickSwaps(obj) {
+            try { localStorage.setItem(getMealQuickSwapStorageKey(), JSON.stringify(obj || {})); } catch (e) {}
+        }
+
+        function toggleMealSwapPanel(mealIdx) {
+            window._openMealSwapIdx = (window._openMealSwapIdx === mealIdx) ? null : mealIdx;
+            if (typeof calculateAll === 'function') calculateAll();
+        }
+
+        function setMealQuickSwap(mealIdx, field, foodKey) {
+            if (!['proteinKey', 'carbKey'].includes(field) || !FOOD_DB[foodKey]) return;
+            const swaps = getMealQuickSwaps();
+            if (!swaps[mealIdx]) swaps[mealIdx] = {};
+            swaps[mealIdx][field] = foodKey;
+            saveMealQuickSwaps(swaps);
+            if (typeof calculateAll === 'function') calculateAll();
+            showToastNotification(`🔁 Đã đổi sang ${FOOD_DB[foodKey].name} (tự cân chỉnh gram chuẩn Macro)!`, '🍽️');
+        }
+
+        function resetMealQuickSwap(mealIdx) {
+            const swaps = getMealQuickSwaps();
+            delete swaps[mealIdx];
+            saveMealQuickSwaps(swaps);
+            window._openMealSwapIdx = null;
+            if (typeof calculateAll === 'function') calculateAll();
+            showToastNotification('↩️ Đã khôi phục món ăn gốc của bữa này!', '✅');
         }
 
         function copyMealPlanToZalo() {
@@ -5234,6 +5511,23 @@ function loadSelectedProfile() {
             showToastNotification('🗑️ Đã xóa cặp ảnh Before/After khỏi bộ nhớ máy (IndexedDB)!', '🗑️');
         }
 
+        window._beforeAfterViewMode = 'slider';
+
+        function updateBeforeAfterSliderPos(pctVal) {
+            const pct = Math.max(0, Math.min(100, parseInt(pctVal) || 50));
+            const beforeLayer = document.getElementById('baSliderBeforeLayer');
+            const divider = document.getElementById('baSliderDivider');
+            const pctLabel = document.getElementById('baSliderPctLabel');
+            if (beforeLayer) beforeLayer.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+            if (divider) divider.style.left = `${pct}%`;
+            if (pctLabel) pctLabel.innerText = `${pct}%`;
+        }
+
+        function setBeforeAfterViewMode(mode) {
+            window._beforeAfterViewMode = (mode === 'grid') ? 'grid' : 'slider';
+            renderBeforeAfterPhotoPreviews();
+        }
+
         function renderBeforeAfterPhotoPreviews() {
             ['before', 'after'].forEach(side => {
                 const box = document.getElementById(side + 'PhotoPreviewBox');
@@ -5244,7 +5538,7 @@ function loadSelectedProfile() {
                     const sizeKb = beforeAfterPhotoData[side + 'SizeKB'] || estimateBase64SizeKB(dataUrl);
                     box.innerHTML = `
                         <img src="${dataUrl}" alt="${side}" class="w-full h-full object-cover">
-                        <span class="absolute bottom-1 right-1 bg-slate-900/80 text-zinc-500 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">⚡ ~${sizeKb} KB</span>
+                        <span class="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow">⚡ ~${sizeKb} KB</span>
                     `;
                     if (sizeEl) sizeEl.innerText = `Dung lượng sau nén: ~${sizeKb} KB (IndexedDB)`;
                 } else {
@@ -5257,6 +5551,42 @@ function loadSelectedProfile() {
                     if (sizeEl) sizeEl.innerText = 'Chưa có ảnh';
                 }
             });
+
+            // G3 (v12.9.0): Đồng bộ thanh kéo trượt Split Slider khi có đủ 2 ảnh Before & After
+            const hasBoth = !!(beforeAfterPhotoData.before && beforeAfterPhotoData.after);
+            const toggleBar = document.getElementById('beforeAfterModeToggleBar');
+            const sliderWrap = document.getElementById('beforeAfterSplitSliderWrap');
+            const gridWrap = document.getElementById('beforeAfterSideBySideGrid');
+            const btnSlider = document.getElementById('btnBaModeSlider');
+            const btnGrid = document.getElementById('btnBaModeGrid');
+
+            if (toggleBar) toggleBar.classList.toggle('hidden', !hasBoth);
+            const useSlider = hasBoth && window._beforeAfterViewMode !== 'grid';
+
+            if (sliderWrap) sliderWrap.classList.toggle('hidden', !useSlider);
+            if (gridWrap) gridWrap.classList.toggle('hidden', useSlider);
+
+            if (btnSlider && btnGrid) {
+                btnSlider.className = useSlider
+                    ? 'px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-orange-600 text-white transition'
+                    : 'px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition';
+                btnGrid.className = !useSlider
+                    ? 'px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-orange-600 text-white transition'
+                    : 'px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition';
+            }
+
+            if (useSlider) {
+                const bImg = document.getElementById('baSliderBeforeImg');
+                const aImg = document.getElementById('baSliderAfterImg');
+                const bTag = document.getElementById('baSliderBeforeTag');
+                const aTag = document.getElementById('baSliderAfterTag');
+                const rangeEl = document.getElementById('baSliderRangeInput');
+                if (bImg) bImg.src = beforeAfterPhotoData.before;
+                if (aImg) aImg.src = beforeAfterPhotoData.after;
+                if (bTag) bTag.innerText = 'BEFORE • ' + (document.getElementById('beforePhotoLabel')?.value || 'Đầu kỳ');
+                if (aTag) aTag.innerText = 'AFTER • ' + (document.getElementById('afterPhotoLabel')?.value || 'Hiện tại');
+                updateBeforeAfterSliderPos(rangeEl ? rangeEl.value : 50);
+            }
         }
 
         async function exportBeforeAfterCollagePNG() {
@@ -5505,11 +5835,26 @@ function loadSelectedProfile() {
         let pendingConfirmAction = null;
         let pendingConfirmTarget = null;
 
-        function showToastNotification(msg, icon = '✅') {
+        let _hasUnsavedProfileChanges = false;
+
+        function setUnsavedChangesFlag(isDirty) {
+            _hasUnsavedProfileChanges = !!isDirty;
+            const dot = document.getElementById('unsavedChangesDot');
+            const saveBtn = document.getElementById('btnSaveProfile');
+            if (dot) dot.classList.toggle('hidden', !_hasUnsavedProfileChanges);
+            if (saveBtn) {
+                saveBtn.title = _hasUnsavedProfileChanges
+                    ? 'Có thay đổi chưa lưu lên Cloud — Bấm để Lưu ngay!'
+                    : 'Lưu hồ sơ & đồng bộ Cloud';
+            }
+        }
+
+        function showToastNotification(msg, icon = '✅', opts = null) {
             const toast = document.getElementById('appToastNotification');
             if (!toast) return;
             const iconEl = document.getElementById('appToastIcon');
             const msgEl = document.getElementById('appToastMessage');
+            const undoBtn = document.getElementById('appToastUndoBtn');
             if (iconEl) iconEl.innerText = icon;
             if (msgEl) msgEl.innerText = msg;
 
@@ -5522,11 +5867,34 @@ function loadSelectedProfile() {
                 toast.classList.add('toast-info');
             }
 
+            if (undoBtn) {
+                if (opts && typeof opts.onUndo === 'function') {
+                    undoBtn.innerText = opts.undoLabel || '↩️ Hoàn tác';
+                    undoBtn.classList.remove('hidden');
+                    undoBtn.onclick = () => {
+                        clearTimeout(window._toastTimer);
+                        toast.classList.add('hidden');
+                        undoBtn.classList.add('hidden');
+                        const cb = opts.onUndo;
+                        undoBtn.onclick = null;
+                        try { cb(); } catch (e) { console.error('Undo action failed:', e); }
+                    };
+                } else {
+                    undoBtn.classList.add('hidden');
+                    undoBtn.onclick = null;
+                }
+            }
+
+            const duration = (opts && Number(opts.duration)) ? Number(opts.duration) : 3200;
             toast.classList.remove('hidden');
             clearTimeout(window._toastTimer);
             window._toastTimer = setTimeout(() => {
                 toast.classList.add('hidden');
-            }, 3200);
+                if (undoBtn) {
+                    undoBtn.classList.add('hidden');
+                    undoBtn.onclick = null;
+                }
+            }, duration);
         }
 
         function saveWorkingDraftToLocal() {
@@ -5574,6 +5942,9 @@ function loadSelectedProfile() {
 
                 const statusText = document.getElementById('autoSaveStatusText');
                 if (statusText) statusText.innerText = `Đã lưu tạm lúc ${currentDraft.lastSavedAt}`;
+                if (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin') {
+                    setUnsavedChangesFlag(true);
+                }
                 updateSavedProfilesBadges();
             } catch (e) {}
         }
@@ -5599,6 +5970,7 @@ function loadSelectedProfile() {
                 calculateAll();
                 renderDaySelector();
                 renderCurrentDayWorkout();
+                setUnsavedChangesFlag(false);
             } catch (e) {}
         }
 
@@ -5632,6 +6004,7 @@ function loadSelectedProfile() {
             profiles[name] = state;
             saveProfilesSafe(profiles);
             saveWorkingDraftToLocal();
+            setUnsavedChangesFlag(false);
             recordStudentAuditLog('save_profile', `Lưu cập nhật hồ sơ "${name}"`, { changes });
 
             // 2. Lưu tên hồ sơ vừa lưu vào localStorage.setItem('macro_active_profile_v11', clientName)
@@ -5752,6 +6125,7 @@ function loadSelectedProfile() {
             document.getElementById('profileList').value = pName;
             loadSelectedProfile();
             saveWorkingDraftToLocal();
+            setUnsavedChangesFlag(false);
             closeDataManagerModal();
             showToastNotification(`Đã nạp dữ liệu hồ sơ "${pName}"!`, '📂');
         }
@@ -6059,10 +6433,11 @@ function loadSelectedProfile() {
                 }
                 updateRestTimerUI();
 
-                // Đếm ngược âm thanh nhẹ ở 3 giây cuối (3 - 2 - 1)
+                // Đếm ngược âm thanh + rung nhẹ ở 3 giây cuối (3 - 2 - 1)
                 if (restTimerRemainingSeconds >= 1 && restTimerRemainingSeconds <= 3 && lastPlayedCountdownTickSecond !== restTimerRemainingSeconds) {
                     lastPlayedCountdownTickSecond = restTimerRemainingSeconds;
                     playRestTimerCountdownTick(restTimerRemainingSeconds);
+                    try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(35); } catch (e) {}
                 }
 
                 if (restTimerRemainingSeconds <= 0) {
@@ -6070,6 +6445,7 @@ function loadSelectedProfile() {
                     restTimerInterval = null;
                     lastPlayedCountdownTickSecond = null;
                     playRestTimerAlarmSound();
+                    try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([180, 90, 180, 90, 260]); } catch (e) {}
                     showToastNotification('⏰ HẾT GIỜ NGHỈ! Chuẩn bị vào hiệp tiếp theo!', '🔔');
                     const disp = document.getElementById('restTimerCountdownDisplay');
                     const focusDisp = document.getElementById('focusInlineTimerDisplay');
@@ -6200,12 +6576,16 @@ function loadSelectedProfile() {
                 ex.setLogs.push({
                     done: false,
                     weight: fallbackW > 0 ? String(fallbackW) : '',
-                    reps: defaultReps
+                    reps: defaultReps,
+                    setType: 'S'
                 });
             }
             if (ex.setLogs.length > numSets) {
                 ex.setLogs = ex.setLogs.slice(0, numSets);
             }
+            ex.setLogs.forEach(s => {
+                if (s && !['S', 'W', 'D', 'F'].includes(s.setType)) s.setType = 'S';
+            });
             return ex.setLogs;
         }
 
@@ -6639,6 +7019,152 @@ function loadSelectedProfile() {
                 </div>
             `;
             }).join('');
+            if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
+        }
+
+        // =========================================================================
+        // C3 (v12.9.0): BẢN ĐỒ NHIỆT CHUYÊN CẦN 12 TUẦN (WORKOUT HEATMAP 84 NGÀY)
+        // =========================================================================
+        function parseWorkoutDateToISO(rawStr) {
+            if (!rawStr) return null;
+            const s = String(rawStr).trim();
+            const isoMatch = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (isoMatch) {
+                return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+            }
+            const vnMatch = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (vnMatch) {
+                return `${vnMatch[3]}-${vnMatch[2].padStart(2, '0')}-${vnMatch[1].padStart(2, '0')}`;
+            }
+            return null;
+        }
+
+        function formatISOToVnShort(iso) {
+            const parts = String(iso || '').split('-');
+            if (parts.length !== 3) return iso;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        function selectWorkoutHeatmapDay(iso, title, tonnage, count) {
+            const bar = document.getElementById('workoutHeatmapDetailBar');
+            if (!bar) return;
+            const dStr = formatISOToVnShort(iso);
+            if (!count) {
+                bar.innerHTML = `📅 <strong>${dStr}</strong>: Ngày nghỉ phục hồi (Chưa ghi nhận buổi tập).`;
+            } else {
+                const tonText = tonnage > 0 ? ` • Tổng tạ: <strong class="text-orange-600">${Math.round(tonnage).toLocaleString('vi-VN')} kg</strong>` : '';
+                bar.innerHTML = `🔥 <strong>${dStr}</strong> • <strong>${title || 'Hoàn thành buổi tập'}</strong>${tonText}`;
+            }
+        }
+
+        function renderWorkoutHeatmap12W() {
+            const grid = document.getElementById('workoutHeatmap12WGrid');
+            const statsEl = document.getElementById('workoutHeatmapSummaryStats');
+            if (!grid) return;
+
+            // Gom dữ liệu từ workoutSessionHistory + attendanceLog của hồ sơ hiện tại
+            const dayMap = {};
+            const hist = Array.isArray(workoutSessionHistory) ? workoutSessionHistory : [];
+            hist.forEach(s => {
+                const iso = parseWorkoutDateToISO(s && s.date);
+                if (!iso) return;
+                if (!dayMap[iso]) dayMap[iso] = { count: 0, tonnage: 0, titles: [] };
+                dayMap[iso].count += 1;
+                dayMap[iso].tonnage += parseInt(s.tonnageKg) || 0;
+                if (s.title && !dayMap[iso].titles.includes(s.title)) dayMap[iso].titles.push(s.title);
+            });
+
+            const pkg = (typeof currentPtPackage !== 'undefined' && currentPtPackage) ? currentPtPackage : {};
+            const att = Array.isArray(pkg.attendanceLog) ? pkg.attendanceLog : [];
+            att.forEach(d => {
+                const iso = parseWorkoutDateToISO(d);
+                if (!iso) return;
+                if (!dayMap[iso]) dayMap[iso] = { count: 1, tonnage: 0, titles: ['Điểm danh buổi tập'] };
+            });
+
+            // Xác định 84 ngày (12 tuần) căn theo Thứ 2 -> Chủ Nhật kết thúc ở tuần hiện tại
+            const today = new Date();
+            const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+            const jsDay = today.getDay(); // 0=CN, 1=T2..6=T7
+            const daysFromMon = (jsDay + 6) % 7;
+            const endSunday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + (6 - daysFromMon));
+            const startMonday = new Date(endSunday.getFullYear(), endSunday.getMonth(), endSunday.getDate() - 83);
+
+            const cells = [];
+            let activeDaysIn12W = 0;
+            let maxTonnage = 0;
+            Object.values(dayMap).forEach(v => { if (v.tonnage > maxTonnage) maxTonnage = v.tonnage; });
+
+            let currentStreak = 0;
+            let bestStreak = 0;
+            let runningStreak = 0;
+
+            for (let i = 0; i < 84; i++) {
+                const d = new Date(startMonday.getFullYear(), startMonday.getMonth(), startMonday.getDate() + i);
+                const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const isFuture = iso > todayISO;
+                const rec = dayMap[iso];
+                const hasWorkout = !isFuture && !!rec;
+
+                if (hasWorkout) {
+                    activeDaysIn12W += 1;
+                    runningStreak += 1;
+                    if (runningStreak > bestStreak) bestStreak = runningStreak;
+                } else if (!isFuture) {
+                    runningStreak = 0;
+                }
+                if (iso === todayISO) currentStreak = runningStreak;
+
+                let lvl = 0;
+                if (hasWorkout) {
+                    if (rec.tonnage <= 0) {
+                        lvl = 2;
+                    } else if (maxTonnage > 0) {
+                        const ratio = rec.tonnage / maxTonnage;
+                        lvl = ratio >= 0.75 ? 4 : (ratio >= 0.45 ? 3 : (ratio >= 0.2 ? 2 : 1));
+                    } else {
+                        lvl = 2;
+                    }
+                }
+
+                const titleSafe = (rec && rec.titles.length ? rec.titles.join(' + ') : '').replace(/'/g, '').replace(/"/g, '');
+                const tonVal = rec ? rec.tonnage : 0;
+                const countVal = rec ? rec.count : 0;
+                const tooltip = isFuture
+                    ? `${formatISOToVnShort(iso)}`
+                    : (hasWorkout
+                        ? `${formatISOToVnShort(iso)} • ${titleSafe || 'Buổi tập'}${tonVal > 0 ? ' • ' + tonVal.toLocaleString('vi-VN') + ' kg' : ''}`
+                        : `${formatISOToVnShort(iso)} • Ngày nghỉ`);
+
+                cells.push(`
+                    <button type="button"
+                        onclick="selectWorkoutHeatmapDay('${iso}', '${titleSafe}', ${tonVal}, ${countVal})"
+                        title="${tooltip}"
+                        class="heatmap-cell hm-lvl-${lvl} ${iso === todayISO ? 'heatmap-cell-today' : ''} ${isFuture ? 'opacity-35' : ''}"
+                        aria-label="${tooltip}">
+                    </button>
+                `);
+            }
+
+            grid.innerHTML = cells.join('');
+
+            if (statsEl) {
+                const avgPerWeek = (activeDaysIn12W / 12).toFixed(1);
+                statsEl.innerHTML = `
+                    <div class="bg-orange-50/70 border border-orange-200/80 rounded-xl p-2.5 text-center">
+                        <div class="text-[10px] font-bold text-orange-800 uppercase">Tổng buổi (12T)</div>
+                        <div class="text-lg font-black text-orange-600 mt-0.5">${activeDaysIn12W} <span class="text-[11px] font-bold text-slate-500">buổi</span></div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center">
+                        <div class="text-[10px] font-bold text-slate-600 uppercase">Tần suất TB</div>
+                        <div class="text-lg font-black text-slate-900 mt-0.5">${avgPerWeek} <span class="text-[11px] font-bold text-slate-500">buổi/tuần</span></div>
+                    </div>
+                    <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 text-center">
+                        <div class="text-[10px] font-bold text-emerald-800 uppercase">Chuỗi tốt nhất</div>
+                        <div class="text-lg font-black text-emerald-700 mt-0.5">${bestStreak} <span class="text-[11px] font-bold text-slate-500">ngày liên tiếp</span></div>
+                    </div>
+                `;
+            }
         }
 
         function clearWorkoutSessionHistory() {
@@ -7210,7 +7736,11 @@ function loadSelectedProfile() {
                 if (dayPlan && Array.isArray(dayPlan.items)) {
                     dayPlan.items.forEach(ex => {
                         const rawS = Math.max(0, parseInt(ex.sets) || 0);
-                        const s = getDeloadEffectiveSets(rawS);
+                        const effS = getDeloadEffectiveSets(rawS);
+                        const warmupCount = Array.isArray(ex.setLogs)
+                            ? ex.setLogs.slice(0, effS).filter(log => log && log.setType === 'W').length
+                            : 0;
+                        const s = Math.max(0, effS - warmupCount);
                         totalAllSets += s;
                         const groups = classifyExerciseToMuscleGroups(ex);
                         groups.forEach(gKey => {
@@ -7578,24 +8108,47 @@ function loadSelectedProfile() {
         // =========================================================================
         let currentFocusExIndex = 0;
         let wakeLockSentinel = null;
+        let focusWakeLockUserDisabled = false;
         let focusSessionStartTime = 0;
         let focusSessionElapsedInterval = null;
 
-        async function requestGymWakeLock() {
+        const FOCUS_SET_TYPE_META = {
+            S: { code: 'S', label: 'Hiệp chính', short: 'S', tip: 'Hiệp chính (Working Set) — Tính vào Volume tuần' },
+            W: { code: 'W', label: 'Khởi động', short: 'W', tip: 'Hiệp khởi động (Warm-up) — KHÔNG tính vào Volume tuần' },
+            D: { code: 'D', label: 'Drop-set', short: 'D', tip: 'Hiệp hạ tạ liên tiếp (Drop-set)' },
+            F: { code: 'F', label: 'Thất bại', short: 'F', tip: 'Tập tới ngưỡng thất bại (Failure / RPE 10)' }
+        };
+        const FOCUS_SET_TYPE_ORDER = ['S', 'W', 'D', 'F'];
+
+        function updateWakeLockBadgeUI(isOn) {
             const badge = document.getElementById('focusWakeLockBadge');
+            if (!badge) return;
+            if (isOn) {
+                badge.innerText = '🔆 Giữ sáng: BẬT';
+                badge.className = 'text-[10px] bg-orange-50 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-md font-bold hover:bg-orange-100 transition';
+            } else {
+                badge.innerText = '🌙 Giữ sáng: TẮT';
+                badge.className = 'text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md font-bold hover:bg-slate-200 transition';
+            }
+        }
+
+        async function requestGymWakeLock() {
+            if (focusWakeLockUserDisabled) {
+                updateWakeLockBadgeUI(false);
+                return;
+            }
             if ('wakeLock' in navigator) {
                 try {
                     wakeLockSentinel = await navigator.wakeLock.request('screen');
-                    if (badge) {
-                        badge.innerText = '🔆 Giữ sáng ON';
-                        badge.className = 'text-[10px] bg-black text-zinc-500 border border-zinc-900 px-1.5 py-0.5 rounded-md font-bold';
-                    }
+                    updateWakeLockBadgeUI(true);
                     wakeLockSentinel.addEventListener('release', () => {
-                        if (badge) {
-                            badge.innerText = '🔆 Tự động sáng';
-                        }
+                        updateWakeLockBadgeUI(false);
                     });
-                } catch (e) {}
+                } catch (e) {
+                    updateWakeLockBadgeUI(false);
+                }
+            } else {
+                updateWakeLockBadgeUI(false);
             }
         }
 
@@ -7606,6 +8159,42 @@ function loadSelectedProfile() {
                 } catch (e) {}
                 wakeLockSentinel = null;
             }
+            updateWakeLockBadgeUI(false);
+        }
+
+        async function toggleGymWakeLockManual() {
+            if (wakeLockSentinel) {
+                focusWakeLockUserDisabled = true;
+                await releaseGymWakeLock();
+                showToastNotification('Đã tắt chế độ giữ sáng màn hình.', '🌙');
+            } else {
+                focusWakeLockUserDisabled = false;
+                if (!('wakeLock' in navigator)) {
+                    showToastNotification('Trình duyệt hiện tại không hỗ trợ API giữ sáng màn hình.', 'ℹ️');
+                    return;
+                }
+                await requestGymWakeLock();
+                if (wakeLockSentinel) {
+                    showToastNotification('🔆 Đã bật Giữ sáng màn hình trong lúc tập!', '✅');
+                }
+            }
+        }
+
+        function cycleFocusSetType(setIdx) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[currentFocusExIndex]) return;
+            const ex = plan.items[currentFocusExIndex];
+            const logs = ensureExerciseSetLogs(ex);
+            if (!logs[setIdx]) return;
+            const cur = FOCUS_SET_TYPE_ORDER.includes(logs[setIdx].setType) ? logs[setIdx].setType : 'S';
+            const nextType = FOCUS_SET_TYPE_ORDER[(FOCUS_SET_TYPE_ORDER.indexOf(cur) + 1) % FOCUS_SET_TYPE_ORDER.length];
+            logs[setIdx].setType = nextType;
+            const meta = FOCUS_SET_TYPE_META[nextType];
+            renderGymFocusModeUI();
+            if (typeof renderWeeklyVolumeDashboard === 'function') renderWeeklyVolumeDashboard();
+            updateDayTotalVolumeBadgeOnly();
+            saveWorkingDraftToLocal();
+            showToastNotification(`Hiệp ${setIdx + 1} ➔ [${meta.code}] ${meta.label}`, '🏷️');
         }
 
         document.addEventListener('visibilitychange', () => {
@@ -7684,14 +8273,12 @@ function loadSelectedProfile() {
 
             currentFocusExIndex = Math.max(0, Math.min(startExIdx, activePlan.items.length - 1));
             document.getElementById('gymRestTimerWidget')?.classList.add('hidden');
-            // Tự động chuyển sang Obsidian Dark Mode (#090d16) khi vào phòng tập để chống lóa đèn trần
-            if (!document.documentElement.classList.contains('dark')) {
-                document.documentElement.classList.add('dark');
-                if (typeof applyDarkModeUI === 'function') applyDarkModeUI(true);
-            }
+            // v12.8.0: Giữ nguyên Light Mode đồng nhất toàn hệ thống (không ép bật dark mode)
+            document.documentElement.classList.remove('dark');
             const overlay = document.getElementById('gymFocusModeOverlay');
             if (overlay) overlay.classList.remove('hidden');
 
+            focusWakeLockUserDisabled = false;
             requestGymWakeLock();
 
             if (!focusSessionStartTime) focusSessionStartTime = Date.now();
@@ -7754,22 +8341,28 @@ function loadSelectedProfile() {
             const allLogs = ensureExerciseSetLogs(ex);
             const logs = allLogs.slice(0, effectiveSets);
 
-            let totalSetsAll = 0;
-            let doneSetsAll = 0;
+            let totalWorkingSetsAll = 0;
+            let doneWorkingSetsAll = 0;
+            let totalWarmupSetsAll = 0;
             let totalDayVolumeKg = 0;
             plan.items.forEach(item => {
                 const effItemSets = getDeloadEffectiveSets(item.sets);
                 const l = ensureExerciseSetLogs(item).slice(0, effItemSets);
-                totalSetsAll += l.length;
-                doneSetsAll += l.filter(s => s.done).length;
                 l.forEach(s => {
-                    const w = parseFloat(s.weight) || 0;
-                    const r = parseFloat(s.reps) || 0;
-                    if (w > 0 && r > 0) totalDayVolumeKg += w * r;
+                    const isWarmup = s && s.setType === 'W';
+                    if (isWarmup) {
+                        totalWarmupSetsAll += 1;
+                    } else {
+                        totalWorkingSetsAll += 1;
+                        if (s && s.done) doneWorkingSetsAll += 1;
+                        const w = parseFloat(s?.weight) || 0;
+                        const r = parseFloat(s?.reps) || 0;
+                        if (w > 0 && r > 0) totalDayVolumeKg += w * r;
+                    }
                 });
             });
 
-            const pctDone = totalSetsAll > 0 ? Math.round((doneSetsAll / totalSetsAll) * 100) : 0;
+            const pctDone = totalWorkingSetsAll > 0 ? Math.round((doneWorkingSetsAll / totalWorkingSetsAll) * 100) : 0;
 
             const dayTitleEl = document.getElementById('focusDayTitleText') || document.getElementById('focusModeDayBadge');
             const totalVolEl = document.getElementById('focusTotalVolumeText');
@@ -7791,34 +8384,39 @@ function loadSelectedProfile() {
             if (dayTitleEl) dayTitleEl.innerText = `${dayObj ? dayObj.label : ''} • ${plan.title || 'Buổi tập'}${isDeloadWeek ? ' (🌿 Deload)' : ''}`;
             if (totalVolEl) totalVolEl.innerText = `${Math.round(totalDayVolumeKg).toLocaleString('vi-VN')} kg`;
             if (counterEl) counterEl.innerText = `Bài tập ${currentFocusExIndex + 1} / ${plan.items.length}`;
-            if (progTextEl) progTextEl.innerText = `Hoàn thành: ${doneSetsAll}/${totalSetsAll} hiệp (${pctDone}%)`;
+            if (progTextEl) {
+                progTextEl.innerText = `Hiệp chính: ${doneWorkingSetsAll}/${totalWorkingSetsAll} (${pctDone}%)${totalWarmupSetsAll > 0 ? ` • +${totalWarmupSetsAll}W` : ''}`;
+            }
             if (progBarEl) progBarEl.style.width = `${pctDone}%`;
 
             if (pillsEl) {
                 pillsEl.innerHTML = plan.items.map((item, idx) => {
                     const itemLogs = ensureExerciseSetLogs(item).slice(0, getDeloadEffectiveSets(item.sets));
-                    const allDone = itemLogs.length > 0 && itemLogs.every(s => s.done);
+                    const workingLogs = itemLogs.filter(s => s.setType !== 'W');
+                    const allDone = workingLogs.length > 0 && workingLogs.every(s => s.done);
                     const isCurrent = idx === currentFocusExIndex;
-                    return `<button type="button" onclick="selectFocusExercise(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition border ${isCurrent ? 'bg-zinc-900 text-white border-zinc-300 shadow-md scale-105' : (allDone ? 'bg-black text-zinc-500 border-zinc-900' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white')}">
+                    return `<button type="button" onclick="selectFocusExercise(${idx})" class="px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition border ${isCurrent ? 'bg-orange-600 text-white border-orange-600 shadow-sm' : (allDone ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200')}">
                         ${allDone ? '✓ ' : ''}Bài ${idx + 1}
                     </button>`;
                 }).join('');
             }
 
             if (badgesRowEl) {
+                const exWarmups = logs.filter(s => s.setType === 'W').length;
+                const exWorkings = logs.length - exWarmups;
                 const techBadge = ex.techniqueTag
                     ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md">${ex.techniqueTag}</span>`
                     : '';
                 const deloadBadge = isDeloadWeek
-                    ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
+                    ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
                     : '';
                 badgesRowEl.innerHTML = `
                     ${deloadBadge}
-                    <span class="px-2 py-0.5 bg-zinc-900 text-zinc-500 border border-zinc-900 text-[10px] font-extrabold rounded-md">${effectiveSets} hiệp${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
-                    <span class="px-2 py-0.5 bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${ex.rest || 60}s</span>
-                    ${ex.note ? `<span class="px-2 py-0.5 bg-zinc-900 text-zinc-500 border border-zinc-900 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
-                    ${ex.tempo ? `<span class="px-2 py-0.5 bg-black text-zinc-500 border border-zinc-900 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
-                    ${ex.rir ? `<span class="px-2 py-0.5 bg-black text-zinc-500 border border-zinc-900 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
+                    <span class="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold rounded-md">${exWorkings} hiệp chính${exWarmups > 0 ? ` + ${exWarmups}W` : ''}${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
+                    <span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${ex.rest || 60}s</span>
+                    ${ex.note ? `<span class="px-2 py-0.5 bg-slate-50 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
+                    ${ex.tempo ? `<span class="px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
+                    ${ex.rir ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
                     ${techBadge}
                 `;
             }
@@ -7838,26 +8436,26 @@ function loadSelectedProfile() {
             if (overloadEl) {
                 if (isDeloadWeek) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>🌿 <strong>Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-zinc-500 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-zinc-500 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS & khớp)` : ' (Giảm 40% số hiệp & 15% mức tạ để phục hồi CNS & khớp)'}</div>`;
+                    overloadEl.innerHTML = `<div>🌿 <strong class="text-emerald-700">Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-slate-900 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-orange-600 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS &amp; khớp)` : ' (Giảm 40% số hiệp &amp; 15% mức tạ để phục hồi CNS &amp; khớp)'}</div>`;
                 } else if (hint.hasHistory) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-200">Buổi trước:</strong> <span class="text-white font-bold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-zinc-500">Mục tiêu Tăng tải:</strong> <span class="text-zinc-500 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-zinc-500 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
+                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Mục tiêu Tăng tải:</strong> <span class="text-orange-700 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-orange-700 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
                 } else if (hint.lastWeight > 0) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-200">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-zinc-500 font-extrabold">~${hint.lastWeight}kg × ${ex.reps}</span></div>`;
+                    overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-700">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-orange-600 font-extrabold">~${hint.lastWeight}kg × ${ex.reps}</span></div>`;
                 } else {
-                    overloadEl.innerHTML = `<div class="text-slate-200 font-medium">💡 Hãy nhập số kg và số lần thực tế cho từng hiệp bên dưới.</div>`;
+                    overloadEl.innerHTML = `<div class="text-slate-600 font-medium">💡 Hãy nhập số kg và số lần thực tế cho từng hiệp bên dưới.</div>`;
                 }
             }
 
-            // Cảnh báo chấn thương nếu có (Phân tầng Vàng Hổ Phách lưu ý điều chỉnh vs Đỏ San Hô chống chỉ định)
+            // Cảnh báo chấn thương nếu có (Light Mode rõ nét: Đỏ cho chống chỉ định, Hổ phách cho lưu ý)
             if (warnBoxEl && typeof getExerciseWarnings === 'function') {
                 const warnings = getExerciseWarnings(ex.id || ex.name);
                 if (warnings.length > 0) {
                     const hasContra = warnings.some(w => w.severity === 'contraindicated');
                     warnBoxEl.className = hasContra
-                        ? 'bg-black border border-zinc-900 text-zinc-200 rounded-2xl p-3 text-xs font-semibold'
-                        : 'bg-black border border-zinc-900 text-zinc-200 rounded-2xl p-3 text-xs font-semibold';
+                        ? 'bg-rose-50 border border-rose-300 text-rose-800 rounded-2xl p-3 text-xs font-semibold'
+                        : 'bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 text-xs font-semibold';
                     warnBoxEl.classList.remove('hidden');
                     warnBoxEl.innerHTML = warnings.map(w => `<div>${w.message}</div>`).join('');
                 } else {
@@ -7883,60 +8481,69 @@ function loadSelectedProfile() {
                     const rVal = sLog.reps !== '' ? sLog.reps : (hint.lastReps || 10);
                     const calcW = wVal !== '' ? wVal : (autoProgW || hint.lastWeight || 20);
                     const isDone = !!sLog.done;
-                    const setE1RM = calculateEpley1RM(calcW, rVal);
+                    const setType = FOCUS_SET_TYPE_META[sLog.setType] ? sLog.setType : 'S';
+                    const typeMeta = FOCUS_SET_TYPE_META[setType];
+                    const isWarmup = setType === 'W';
+                    const setE1RM = isWarmup ? 0 : calculateEpley1RM(calcW, rVal);
                     if (setE1RM > maxEstimated1RM) maxEstimated1RM = setE1RM;
 
-                    const isSetNewRecord = big3Target && setE1RM > big3Target.current1RM;
+                    const isSetNewRecord = !isWarmup && big3Target && setE1RM > big3Target.current1RM;
+                    const cardToneClass = isDone
+                        ? 'focus-set-card-done shadow-sm'
+                        : (isWarmup ? 'focus-set-card-warmup' : 'bg-white border-slate-200');
 
                     return `
                         <div id="focusSwipeSetCard_${sIdx}" data-set-idx="${sIdx}"
                              ontouchstart="onFocusSetCardTouchStart(event, ${sIdx})"
                              ontouchmove="onFocusSetCardTouchMove(event, ${sIdx})"
                              ontouchend="onFocusSetCardTouchEnd(event, ${sIdx})"
-                             class="focus-swipe-set-card p-3 sm:p-4 rounded-2xl border-2 transition-all ${isDone ? 'bg-black border-zinc-900 shadow-lg shadow-zinc-900/10' : 'bg-slate-900 border-slate-800'}">
-                            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5 border-b border-slate-800/80 pb-1">
-                                <span>👉 <em>Vuốt thẻ sang phải để đánh dấu Hoàn thành hiệp (Swipe-to-complete)</em></span>
-                                <span class="text-zinc-500 font-bold">Gợi ý tuần này: ${autoProgW}kg</span>
+                             class="focus-swipe-set-card p-3.5 sm:p-4 rounded-2xl border-2 transition-all ${cardToneClass}">
+                            <div class="flex items-center justify-between text-[10px] text-slate-500 mb-2 border-b border-slate-100 pb-1.5">
+                                <span>👉 <em>Vuốt sang phải hoặc bấm nút để tích xong hiệp</em></span>
+                                <span class="text-orange-600 font-extrabold">Gợi ý: ${autoProgW}kg</span>
                             </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <span class="w-7 h-7 rounded-lg ${isDone ? 'bg-zinc-900 text-slate-950' : 'bg-slate-800 text-slate-300'} font-black text-xs flex items-center justify-center">S${sIdx + 1}</span>
-                                    <span class="text-xs font-extrabold ${isDone ? 'text-zinc-500' : 'text-slate-300'}">HIỆP ${sIdx + 1} ${isDone ? '• ĐÃ XONG ✓' : ''}</span>
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <button type="button" onclick="cycleFocusSetType(${sIdx})" translate="no" class="notranslate set-type-pill set-type-${setType}" title="${typeMeta.tip} — Chạm để đổi loại hiệp (S ➔ W ➔ D ➔ F)">
+                                        <span>${typeMeta.short}${sIdx + 1}</span>
+                                        <span class="text-[10px] opacity-80">• ${typeMeta.label}</span>
+                                    </button>
+                                    <span class="text-xs font-extrabold ${isDone ? 'text-orange-700' : 'text-slate-700'}">${isDone ? '✓ ĐÃ XONG' : ''}</span>
                                     <span id="focusSetE1rmContainer_${sIdx}" class="inline-flex flex-wrap items-center gap-1.5">
-                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-zinc-900 text-zinc-500 border-zinc-300' : 'bg-slate-800 text-zinc-500 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
-                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200'}">⚡ e1RM: ${setE1RM} kg</span>` : (isWarmup ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-700">Không tính vào Volume tuần</span>` : '')}
+                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] rounded-lg shadow-xs transition active:scale-95">🏆 Lưu 1RM mới (${setE1RM}kg)</button>` : ''}
                                     </span>
                                 </div>
                                 <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
+                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
                                         🎙️
                                     </button>
-                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
+                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
                                         📹
                                     </button>
-                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-orange-600 hover:bg-orange-600 text-slate-950' : 'bg-orange-600 hover:bg-orange-600 text-white'}">
-                                        ${isDone ? '✅ Đã xong hiệp (Bấm để hủy)' : '⬜ Hoàn thành Hiệp ' + (sIdx + 1)}
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-xs ${isDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-orange-600 hover:bg-orange-700 text-white'}">
+                                        ${isDone ? '✅ Đã xong (Bấm hủy)' : '✓ Xong Hiệp ' + (sIdx + 1)}
                                     </button>
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <!-- Chỉnh số KG tạ to rõ -->
-                                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-orange-700">-2.5</button>
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-sm transition flex-shrink-0">-2.5</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
-                                        <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Mức tạ (KG)</div>
+                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="notranslate auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-slate-900 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Mức tạ (KG)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-orange-700">+2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-sm transition flex-shrink-0">+2.5</button>
                                 </div>
                                 <!-- Chỉnh số REPS to rõ -->
-                                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-base transition flex-shrink-0 hover:bg-orange-700">-1</button>
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">-1</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
-                                        <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Số lần (REPS)</div>
+                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="notranslate w-full bg-transparent text-center font-black text-xl sm:text-2xl text-slate-900 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Số lần (REPS)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-base transition flex-shrink-0 hover:bg-orange-700">+1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">+1</button>
                                 </div>
                             </div>
                         </div>
@@ -7950,10 +8557,10 @@ function loadSelectedProfile() {
                     new1RmBannerEl.classList.remove('hidden');
                     new1RmBannerEl.innerHTML = `
                         <div>
-                            <div class="font-extrabold text-zinc-500 text-xs sm:text-sm">🔥 PHÁ KỶ LỤC 1RM MỚI (${big3Target.label.toUpperCase()})!</div>
-                            <div class="text-[11px] text-zinc-200">e1RM thực tế (Epley): <strong class="text-white">${maxEstimated1RM} kg</strong> (Kỷ lục cũ: ${big3Target.current1RM} kg)</div>
+                            <div class="font-extrabold text-amber-900 text-xs sm:text-sm">🔥 PHÁ KỶ LỤC 1RM MỚI (${big3Target.label.toUpperCase()})!</div>
+                            <div class="text-[11px] text-amber-800">e1RM thực tế (Epley): <strong class="text-slate-900">${maxEstimated1RM} kg</strong> (Kỷ lục cũ: ${big3Target.current1RM} kg)</div>
                         </div>
-                        <button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${maxEstimated1RM}, '${big3Target.label}')" class="px-3.5 py-2 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-xs rounded-xl shadow-md transition whitespace-nowrap">
+                        <button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${maxEstimated1RM}, '${big3Target.label}')" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-black text-xs rounded-xl shadow-xs transition whitespace-nowrap">
                             🏆 Cập nhật 1RM mới (${maxEstimated1RM} kg)
                         </button>
                     `;
@@ -8000,18 +8607,19 @@ function loadSelectedProfile() {
             logs[setIdx][field] = rawVal;
 
             // Cập nhật tức thì chỉ số e1RM (Epley) của hiệp đang gõ mà không làm mất con trỏ bàn phím
+            const isWarmup = logs[setIdx].setType === 'W';
             const hint = getExerciseOverloadHint(ex);
             const big3Target = resolveBig3RmTargetForExercise(ex);
             const wVal = logs[setIdx].weight !== '' ? logs[setIdx].weight : (hint.lastWeight || 20);
             const rVal = logs[setIdx].reps !== '' ? logs[setIdx].reps : (hint.lastReps || 10);
-            const setE1RM = calculateEpley1RM(wVal, rVal);
-            const isSetNewRecord = big3Target && setE1RM > big3Target.current1RM;
+            const setE1RM = isWarmup ? 0 : calculateEpley1RM(wVal, rVal);
+            const isSetNewRecord = !isWarmup && big3Target && setE1RM > big3Target.current1RM;
 
             const e1rmEl = document.getElementById(`focusSetE1rmContainer_${setIdx}`);
             if (e1rmEl) {
                 e1rmEl.innerHTML = `
-                    ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-zinc-900 text-zinc-500 border-zinc-300' : 'bg-slate-800 text-zinc-500 border-slate-700'}">⚡ e1RM: ${setE1RM} kg</span>` : ''}
-                    ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-zinc-900 dark:bg-zinc-800 text-slate-950 font-black text-[11px] rounded-lg shadow-md transition active:scale-95">🏆 Cập nhật 1RM mới (${setE1RM}kg)</button>` : ''}
+                    ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200'}">⚡ e1RM: ${setE1RM} kg</span>` : (isWarmup ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-700">Không tính vào Volume tuần</span>` : '')}
+                    ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] rounded-lg shadow-xs transition active:scale-95">🏆 Lưu 1RM mới (${setE1RM}kg)</button>` : ''}
                 `;
             }
 
@@ -8360,6 +8968,7 @@ function loadSelectedProfile() {
         // =========================================================================
         window.onload = async function() {
             if (typeof syncAppVersionBadges === 'function') syncAppVersionBadges();
+            if (typeof markNoTranslateGymTerms === 'function') markNoTranslateGymTerms(document);
             initDarkModeStartup();
             const logDateEl = document.getElementById('logDate');
             if (logDateEl) logDateEl.valueAsDate = new Date();
@@ -8386,6 +8995,9 @@ function loadSelectedProfile() {
             renderWeeklyVolumeDashboard();
             renderExerciseLibrary();
             if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
+            if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
+            if (typeof markNoTranslateGymTerms === 'function') markNoTranslateGymTerms(document);
+            if (typeof setUnsavedChangesFlag === 'function') setUnsavedChangesFlag(false);
             document.getElementById('loginUsername')?.focus();
             initPwaOfflineSupport();
         };
@@ -8683,362 +9295,107 @@ function loadSelectedProfile() {
         // FULL APPLICATION TRANSLATION DICTIONARY & DEEP BILINGUAL ENGINE
         // =========================================================================
 
-        const DYNAMIC_VI_TO_EN_PHRASES = [
-            ['Hồ sơ ▾', 'Profile ▾'],
-            ['Hồ sơ', 'Profile'],
-            ['Quay lại Admin', 'Back to Admin'],
-            ['Lịch Tập Theo Buổi', 'Workout Schedule'],
-            ['Lịch Tập', 'Workout'],
-            ['Chấn Thương & Phục Hồi', 'Injury & Rehab'],
-            ['Chấn Thương', 'Injury'],
-            ['Quản Trị PT', 'PT Hub'],
-            ['Cài Đặt & Cloud', 'Settings & Cloud'],
-            ['Cài Đặt', 'Settings'],
-            ['Thiết lập giáo án ▾', 'Plan Setup ▾'],
-            ['Đổi giáo án (FST-7, PPL...), Công tác, Deload, Chu kỳ & Bio-Feedback', 'Switch program (FST-7, PPL...), Travel, Deload, Split & Bio-Feedback'],
-            ['Mở bảng chỉ số kỹ thuật', 'Open Technical Metrics'],
-            ['Đóng bảng chỉ số kỹ thuật', 'Hide Technical Metrics'],
-            ['VÒNG TRÒN TIẾN ĐỘ NGÀY (ACTIVITY RINGS)', 'DAILY ACTIVITY RINGS'],
-            ['VÒNG TRÒN TIẾN ĐỘ NGÀY', 'DAILY ACTIVITY RINGS'],
-            ['HÔM NAY', 'TODAY'],
-            ['Hôm nay tôi cần làm gì?', 'What should I focus on today?'],
-            ['Đạm & Bữa ăn', 'Protein & Meals'],
-            ['Nước uống', 'Hydration'],
-            ['Hiệp tập', 'Workout Sets'],
-            ['ƯU TIÊN #1 SÁNG/TRƯA', 'PRIORITY #1 MORNING/NOON'],
-            ['ƯU TIÊN #1 CHIỀU/TỐI', 'PRIORITY #1 EVENING'],
-            ['ƯU TIÊN #2', 'PRIORITY #2'],
-            ['Thực đơn bữa sắp tới & Lượng nước cần uống', 'Upcoming Meal Plan & Hydration'],
-            ['Gram ⇄ Ước lượng Bàn tay', 'Grams ⇄ Hand Portions'],
-            ['Bắt đầu buổi tập', 'Start Workout'],
-            ['Sẵn sàng vào buổi tập hôm nay?', 'Ready for today’s workout?'],
-            ['Buổi Sáng / Trưa', 'Morning / Noon'],
-            ['Buổi Chiều / Tối', 'Afternoon / Evening'],
-            ['Buổi Sáng', 'Morning'],
-            ['Buổi Trưa', 'Noon'],
-            ['Buổi Chiều', 'Afternoon'],
-            ['Buổi Tối', 'Evening'],
-            ['Mục tiêu ngày:', 'Daily Target:'],
-            ['Gói Coaching:', 'Coaching Package:'],
-            ['Đã TT', 'Paid'],
-            ['Chưa kết nối', 'Not connected'],
-            ['Đã đồng bộ', 'Synced'],
-            ['Copy báo cáo Zalo', 'Copy Zalo Summary'],
-            ['Đối chiếu Cloud & Máy', 'Reconcile Cloud & Local'],
-            ['Kho dữ liệu', 'Data Vault'],
-            ['Chế độ Đang tập (Gym)', 'Gym Focus Mode'],
-            ['Thẻ Check-in', 'Check-in Card'],
-            ['Xem góc nhìn: Học viên', 'Preview: Member View'],
-            ['Xem góc nhìn: Admin', 'Switch to: Admin View'],
-            ['Ngôn ngữ / Language', 'Language / Ngôn ngữ'],
-            ['Xuất file Excel (.csv)', 'Export Excel (.csv)'],
-            ['In Phiếu Học viên (PDF)', 'Print Client Handout (PDF)'],
-            ['Sao lưu JSON', 'Backup JSON'],
-            ['Khôi phục JSON', 'Restore JSON'],
-            ['Đăng xuất', 'Sign Out'],
-            ['Thịt thăn/mông lợn nạc', 'Lean Pork Loin/Ham'],
-            ['Ức gà phi-lê', 'Chicken Breast Fillet'],
-            ['Má đùi gà lọc xương', 'Boneless Chicken Thigh'],
-            ['Thịt bắp/thăn bò', 'Lean Beef Sirloin/Shank'],
-            ['Cá rô phi / Cá basa phi-lê', 'Tilapia / Basa Fillet'],
-            ['Cá hồi phi-lê', 'Salmon Fillet'],
-            ['Tôm bóc nõn tươi', 'Fresh Peeled Shrimp'],
-            ['Ức vịt lọc da', 'Skinless Duck Breast'],
-            ['Mực tươi / Bạch tuộc', 'Fresh Squid / Octopus'],
-            ['Cá ngừ ngâm nước', 'Canned Tuna in Water'],
-            ['Trứng gà nguyên quả', 'Whole Eggs'],
-            ['Lòng trắng trứng', 'Egg Whites'],
-            ['Đậu phụ trắng', 'White Tofu'],
-            ['Sữa chua Hy Lạp', 'Greek Yogurt'],
-            ['Cơm trắng nấu chín', 'Cooked White Rice'],
-            ['Cơm gạo lứt nấu chín', 'Cooked Brown Rice'],
-            ['Khoai lang hấp/luộc', 'Steamed Sweet Potato'],
-            ['Yến mạch cán dẹt', 'Rolled Oats'],
-            ['Bánh mì đen nguyên cám', 'Whole Wheat Bread'],
-            ['Bún / Phở tươi', 'Fresh Rice Noodles'],
-            ['Dưa chuột / Cà chua', 'Cucumber / Tomato'],
-            ['Bông cải xanh (Súp lơ)', 'Broccoli'],
-            ['Rau cải ngọt / Cải thìa', 'Bok Choy / Greens'],
-            ['Fat tốt (Dầu oliu / Hạt)', 'Healthy Fats (Olive Oil / Nuts)'],
-            ['Dầu oliu / Hạt', 'Olive Oil / Nuts'],
-            ['Nghỉ ngơi phục hồi', 'Recovery Rest Day'],
-            ['Nghỉ ngơi', 'Rest Day'],
-            ['Tiến độ:', 'Progress:'],
-            ['Mẫu nhanh:', 'Quick Templates:'],
-            ['Xóa ngày', 'Clear Day'],
-            ['Phân bổ chu kỳ:', 'Split Mode:'],
-            ['Lịch Thứ 2 – CN (7 ngày)', 'Mon–Sun Weekly (7 Days)'],
-            ['Lịch Xoay Vòng', 'Rolling Split'],
-            ['+ Thêm Buổi', '+ Add Day'],
-            ['- Bớt Buổi', '- Remove Day'],
-            ['Sàng Lọc Chấn Thương Lâm Sàng, VAS & Phục Hồi', 'Clinical Injury Screening, VAS & Rehab'],
-            ['Áp dụng RPE an toàn', 'Apply Safe RPE'],
-            ['Đổi 1 chạm bài nguy hiểm', '1-Click Safe Swap'],
-            ['Phác đồ Prehab / Khởi động Phục hồi (5–10 phút trước buổi tập)', 'Prehab / Recovery Warm-up Protocol (5–10 min)'],
-            ['Bài tập cần lưu ý & Gợi ý thay thế theo hồ sơ hiện tại:', 'Flagged Exercises & Safe Alternatives:'],
-            ['Nhật ký Theo dõi Điểm Đau VAS theo Tuần', 'Weekly VAS Pain Trend Log'],
-            ['Ghi nhận', 'Log Entry'],
-            ['Trung Tâm Quản Trị PT', 'PT Command Center']
-        ];
+        // =========================================================================
+        // GOOGLE TRANSLATE ONLINE ENGINE + BẢO VỆ THUẬT NGỮ GYM (v12.7.0)
+        // Giữ 100% mã nguồn Tiếng Việt gốc sạch, mượn Google Translate online khi cần đổi ngôn ngữ
+        // =========================================================================
+        let _gtScriptPromise = null;
+        let _gtReady = false;
+        let _gtPendingLang = null;
 
-        let _normalizedViToEnMap = null;
-        let _isTranslatingDom = false;
-        const LEADING_EMOJI_RE = /^((?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]|⚠️|✓|✕|◀|▶|➕|➖|ⓘ|⚙)\s*)+/u;
-
-        function normalizeTransKey(s) {
-            return String(s || '')
-                .replace(/&amp;/g, '&')
-                .replace(/&le;/g, '≤')
-                .replace(/&ge;/g, '≥')
-                .replace(/\s+/g, ' ')
-                .trim();
-        }
-
-        function getNormalizedViToEnMap() {
-            if (_normalizedViToEnMap) return _normalizedViToEnMap;
-            _normalizedViToEnMap = new Map();
-            if (typeof FULL_APP_TRANSLATIONS === 'object' && FULL_APP_TRANSLATIONS) {
-                Object.keys(FULL_APP_TRANSLATIONS).forEach(k => {
-                    const nk = normalizeTransKey(k);
-                    const nv = normalizeTransKey(FULL_APP_TRANSLATIONS[k]);
-                    if (nk) _normalizedViToEnMap.set(nk, nv);
-                    const strippedK = nk.replace(LEADING_EMOJI_RE, '').trim();
-                    const strippedV = nv.replace(LEADING_EMOJI_RE, '').trim();
-                    if (strippedK && !_normalizedViToEnMap.has(strippedK)) {
-                        _normalizedViToEnMap.set(strippedK, strippedV || nv);
-                    }
-                });
-            }
-            return _normalizedViToEnMap;
-        }
-
-        function translateSingleText(str) {
-            if (!str || typeof str !== 'string') return str;
-            const collapsed = normalizeTransKey(str);
-            if (!collapsed) return str;
-
-            const leadingWs = (str.match(/^\s*/) || [''])[0];
-            const trailingWs = (str.match(/\s*$/) || [''])[0];
-            const normMap = getNormalizedViToEnMap();
-
-            // 1. Khớp trực tiếp sau khi chuẩn hóa khoảng trắng / xuống dòng
-            if (normMap.has(collapsed)) {
-                return leadingWs + normMap.get(collapsed) + trailingWs;
-            }
-
-            // 2. Khớp sau khi tách emoji đầu câu (giữ nguyên emoji gốc)
-            const emojiMatch = collapsed.match(LEADING_EMOJI_RE);
-            if (emojiMatch) {
-                const prefix = emojiMatch[0];
-                const body = collapsed.slice(prefix.length).trim();
-                if (body && normMap.has(body)) {
-                    return leadingWs + prefix + normMap.get(body) + trailingWs;
-                }
-            }
-
-            let out = collapsed;
-
-            // 3. Các mẫu câu động (lời chào, chuỗi ngày, VAS, phiên bản, bữa ăn, ngày tập)
-            out = out.replace(/^Chào\s+(.+?)!\s*Sáng\s*&\s*Trưa nay bạn cần nạp năng lượng gì\?$/i, 'Hi $1! What fuel do you need this morning & noon?');
-            out = out.replace(/^Chào\s+(.+?)!\s*Chiều\s*&\s*Tối nay tập gì và ăn thế nào\?$/i, 'Hi $1! Ready for your evening workout & meal?');
-            out = out.replace(/^Chào\s+(.+?)!/i, 'Hi $1!');
-            out = out.replace(/^Chuỗi\s+(\d+)\s*ngày$/i, '$1-Day Streak');
-            out = out.replace(/🔥\s*Chuỗi\s+(\d+)\s*ngày/gi, '🔥 $1-Day Streak');
-            out = out.replace(/^Chuẩn cá nhân hóa\s+(v[\d.]+)$/i, 'Personalized $1');
-            out = out.replace(/^⚠️\s*(\d+)\s*chấn thương\s*·\s*VAS cao nhất\s*(\d+\/10)$/i, '⚠️ $1 injuries · Max VAS $2');
-            out = out.replace(/^Giới hạn RPE\s*([\d.\s-]+)\s*\(([^)]+)\)$/i, 'Cap RPE $1 ($2)');
-            out = out.replace(/^📉\s*Giảm\s*(\d+)\s*điểm VAS\s*\(([^)]+)\)$/i, '📉 Down $1 VAS pts ($2)');
-            out = out.replace(/^📈\s*Tăng\s*\+?(\d+)\s*điểm VAS\s*\(([^)]+)\)$/i, '📈 Up +$1 VAS pts ($2)');
-            out = out.replace(/^➖\s*Ổn định VAS\s*([\d/]+)\s*\((\d+)\s*lần ghi\)$/i, '➖ Stable VAS $1 ($2 logs)');
-            out = out.replace(/^VAS gần nhất:\s*([\d/]+)$/i, 'Latest VAS: $1');
-            out = out.replace(/^↳\s*Hỗ trợ:\s*/i, '↳ Supports: ');
-            out = out.replace(/^🔄\s*Gợi ý đổi sang:\s*/i, '🔄 Safe Swap: ');
-            out = out.replace(/^Tổng tuần:\s*(\d+)\s*Sets$/i, 'Weekly Total: $1 Sets');
-            out = out.replace(/^Bài tập\s*(\d+)\s*\/\s*(\d+)$/i, 'Exercise $1 / $2');
-            out = out.replace(/^Hoàn thành:\s*(\d+\/\d+)\s*hiệp\s*\((\d+%)\)$/i, 'Completed: $1 sets ($2)');
-            out = out.replace(/^🎯\s*Nhóm cơ:\s*/i, '🎯 Target Muscles: ');
-            out = out.replace(/\bNgực giữa\b/g, 'Mid Chest').replace(/\bNgực trên\b/g, 'Upper Chest').replace(/\bVai trước\b/g, 'Front Delts').replace(/\bVai giữa\b/g, 'Side Delts').replace(/\bVai sau\b/g, 'Rear Delts').replace(/\bTay sau\b/g, 'Triceps').replace(/\bTay trước\b/g, 'Biceps').replace(/\bLưng giữa\b/g, 'Mid Back').replace(/\bCơ xô\b/g, 'Lats').replace(/\bĐùi trước\b/g, 'Quads').replace(/\bĐùi sau\b/g, 'Hamstrings').replace(/\bMông\b/g, 'Glutes').replace(/\bCơ bụng\b/g, 'Abs');
-            out = out.replace(/^Đã lưu tạm lúc\s+(.+)$/i, 'Draft saved at $1');
-
-            // 4. Thay thế cụm từ phụ (dài trước, ngắn sau)
-            for (let i = 0; i < DYNAMIC_VI_TO_EN_PHRASES.length; i++) {
-                const [vi, en] = DYNAMIC_VI_TO_EN_PHRASES[i];
-                if (out.includes(vi)) {
-                    out = out.split(vi).join(en);
-                }
-            }
-
-            // 5. Thay thế các đơn vị / bữa ăn / thứ trong tuần
-            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Sáng\b/gi, 'Meal $1 • Breakfast');
-            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Trưa\b/gi, 'Meal $1 • Lunch');
-            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Chiều\b/gi, 'Meal $1 • Afternoon');
-            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Tối\b/gi, 'Meal $1 • Dinner');
-            out = out.replace(/\bBữa\s*(\d+)\b/gi, 'Meal $1');
-            out = out.replace(/\bBuổi\s*(\d+)\b/gi, 'Day $1');
-            out = out.replace(/(\d+)\s*g\s*sống/gi, '$1g raw');
-            out = out.replace(/~?(\d+)\s*g\s*chín/gi, '~$1g cooked');
-            out = out.replace(/(\d+)\s*g\s*Đạm/gi, '$1g Protein');
-            out = out.replace(/(\d+\/\d+)\s*bữa/gi, '$1 meals');
-            out = out.replace(/(\d+\/\d+)\s*cốc/gi, '$1 cups');
-            out = out.replace(/(\d+\/\d+)\s*hiệp/gi, '$1 sets');
-            out = out.replace(/(\d+|--)(\/\d+|\/--)\s*buổi/gi, '$1$2 sessions');
-            out = out.replace(/\b(\d+)\s*buổi\b/gi, '$1 sessions');
-            out = out.replace(/\b(\d+)\s*bài\b/gi, '$1 drills');
-            out = out.replace(/\b(\d+)\s*ngày\b/gi, '$1 days');
-            out = out.replace(/\b(\d+)\s*học viên\b/gi, '$1 clients');
-            out = out.replace(/\b(\d+)\s*bài tập\b/gi, '$1 exercises');
-            out = out.replace(/\b(\d+)\s*bản ghi\b/gi, '$1 records');
-            out = out.replace(/\b(\d+)\s*món\b/gi, '$1 foods');
-            out = out.replace(/\b(\d+)\s*Báo động đỏ\b/gi, '$1 Red Alerts');
-            out = out.replace(/\b(\d+)\s*Báo động\b/gi, '$1 Alerts');
-            out = out.replace(/\b(\d+)\s*đang tập đều\b/gi, '$1 training actively');
-            out = out.replace(/\b(\d+)\s*đã đóng đủ\b/gi, '$1 fully paid');
-            out = out.replace(/\bĐau cao VAS\b/gi, 'High Pain VAS');
-            out = out.replace(/\bCấm tải nặng\b/gi, 'No Heavy Loads');
-            out = out.replace(/\bKiểm soát Tempo\b/gi, 'Controlled Tempo');
-            out = out.replace(/\bPhục hồi tăng tiến\b/gi, 'Progressive Rehab');
-            out = out.replace(/\bCấp tính\b/gi, 'Acute');
-            out = out.replace(/\bBán cấp\b/gi, 'Subacute');
-            out = out.replace(/\bPhục hồi\b/gi, 'Recovery');
-            out = out.replace(/\bThứ 2\b/gi, 'Mon');
-            out = out.replace(/\bThứ 3\b/gi, 'Tue');
-            out = out.replace(/\bThứ 4\b/gi, 'Wed');
-            out = out.replace(/\bThứ 5\b/gi, 'Thu');
-            out = out.replace(/\bThứ 6\b/gi, 'Fri');
-            out = out.replace(/\bThứ 7\b/gi, 'Sat');
-            out = out.replace(/\bChủ Nhật\b/gi, 'Sun');
-
-            if (out !== collapsed) {
-                return leadingWs + out + trailingWs;
-            }
-            return str;
-        }
-
-        function translateAppDomTree(root, lang) {
-            if (!root) return;
-            const isEn = (lang === 'en');
-            const prevFlag = _isTranslatingDom;
-            _isTranslatingDom = true;
+        function markNoTranslateGymTerms(root) {
+            const scope = root || document;
             try {
-                const walker = document.createTreeWalker(
-                    root,
-                    NodeFilter.SHOW_TEXT,
-                    {
-                        acceptNode(node) {
-                            const parent = node.parentElement;
-                            if (!parent) return NodeFilter.FILTER_REJECT;
-                            const tag = parent.tagName;
-                            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'CODE' || tag === 'OPTION') {
-                                return NodeFilter.FILTER_REJECT;
-                            }
-                            const val = node.nodeValue || '';
-                            if (!val.trim()) return NodeFilter.FILTER_REJECT;
-                            return NodeFilter.FILTER_ACCEPT;
-                        }
-                    }
-                );
-
-                let node;
-                while ((node = walker.nextNode())) {
-                    if (isEn) {
-                        if (node._origVi === undefined) {
-                            node._origVi = node.nodeValue;
-                        }
-                        const trans = translateSingleText(node._origVi);
-                        if (trans !== node.nodeValue) {
-                            node.nodeValue = trans;
-                        }
-                    } else {
-                        if (node._origVi !== undefined && node.nodeValue !== node._origVi) {
-                            node.nodeValue = node._origVi;
-                        }
-                    }
-                }
-
-                const els = root.querySelectorAll('input[placeholder], textarea[placeholder], [title], option');
-                els.forEach(el => {
-                    if (el.tagName === 'OPTION') {
-                        if (isEn) {
-                            if (el._origVi === undefined) el._origVi = el.textContent;
-                            const trOpt = translateSingleText(el._origVi);
-                            if (trOpt !== el.textContent) el.textContent = trOpt;
-                        } else {
-                            if (el._origVi !== undefined && el.textContent !== el._origVi) {
-                                el.textContent = el._origVi;
-                            }
-                        }
-                    }
-                    if (el.placeholder) {
-                        if (isEn) {
-                            if (el._origPh === undefined) el._origPh = el.placeholder;
-                            const trPh = translateSingleText(el._origPh);
-                            if (trPh !== el.placeholder) el.placeholder = trPh;
-                        } else {
-                            if (el._origPh !== undefined && el.placeholder !== el._origPh) {
-                                el.placeholder = el._origPh;
-                            }
-                        }
-                    }
-                    if (el.title) {
-                        if (isEn) {
-                            if (el._origTitle === undefined) el._origTitle = el.title;
-                            const trTitle = translateSingleText(el._origTitle);
-                            if (trTitle !== el.title) el.title = trTitle;
-                        } else {
-                            if (el._origTitle !== undefined && el.title !== el._origTitle) {
-                                el.title = el._origTitle;
-                            }
-                        }
-                    }
+                // Bảo vệ tên học viên, phiên bản, input số, thẻ code, thuật ngữ kỹ thuật không bị Google dịch bậy
+                const selectors = [
+                    '#headerAppVersionBadge', '[data-app-version]', '#profileList', '#clientName',
+                    '#loginUsername', '#loginPassword', '#cloudEndpointInput', '#firebaseApiKeyInput',
+                    '#btnMenuLangToggle', '#btnLangToggle', '.term-info-badge', 'code', 'input[type="number"]'
+                ];
+                scope.querySelectorAll(selectors.join(',')).forEach(el => {
+                    el.classList.add('notranslate');
+                    el.setAttribute('translate', 'no');
                 });
-            } finally {
-                _isTranslatingDom = prevFlag;
+            } catch (e) {}
+        }
+
+        function setGoogleTranslateCookie(lang) {
+            const host = window.location.hostname;
+            const expirePast = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+            if (lang === 'en') {
+                document.cookie = 'googtrans=/vi/en; path=/; SameSite=Lax';
+                if (host && host.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+                    document.cookie = `googtrans=/vi/en; domain=.${host}; path=/; SameSite=Lax`;
+                }
+            } else {
+                document.cookie = `googtrans=; ${expirePast}`;
+                document.cookie = `googtrans=/vi/vi; ${expirePast}`;
+                if (host && host.includes('.') && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+                    document.cookie = `googtrans=; domain=.${host}; ${expirePast}`;
+                    document.cookie = `googtrans=/vi/vi; domain=.${host}; ${expirePast}`;
+                }
             }
         }
 
-        let _langMutationObserver = null;
-        function initLanguageObserver() {
-            if (_langMutationObserver || typeof MutationObserver === 'undefined') return;
-            _langMutationObserver = new MutationObserver((mutations) => {
-                if (_isTranslatingDom || window.currentAppLang !== 'en') return;
-                for (const m of mutations) {
-                    if (m.type === 'characterData' && m.target && m.target.nodeType === Node.TEXT_NODE) {
-                        const parent = m.target.parentElement;
-                        if (parent && !['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'OPTION'].includes(parent.tagName)) {
-                            const curVal = m.target.nodeValue || '';
-                            const tr = translateSingleText(curVal);
-                            if (tr !== curVal) {
-                                _isTranslatingDom = true;
-                                try {
-                                    m.target._origVi = curVal;
-                                    m.target.nodeValue = tr;
-                                } finally {
-                                    _isTranslatingDom = false;
-                                }
-                            }
-                        }
-                    } else if (m.type === 'childList') {
-                        for (const n of m.addedNodes) {
-                            if (n.nodeType === Node.ELEMENT_NODE) {
-                                translateAppDomTree(n, 'en');
-                            } else if (n.nodeType === Node.TEXT_NODE && n.parentElement) {
-                                const tr = translateSingleText(n.nodeValue || '');
-                                if (tr !== n.nodeValue) {
-                                    _isTranslatingDom = true;
-                                    try {
-                                        n._origVi = n.nodeValue;
-                                        n.nodeValue = tr;
-                                    } finally {
-                                        _isTranslatingDom = false;
-                                    }
-                                }
-                            }
-                        }
+        function triggerGoogleTranslateCombo(targetLang, retries = 12) {
+            const combo = document.querySelector('.goog-te-combo');
+            if (combo) {
+                combo.value = targetLang === 'en' ? 'en' : 'vi';
+                combo.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            }
+            if (retries > 0) {
+                setTimeout(() => triggerGoogleTranslateCombo(targetLang, retries - 1), 250);
+            }
+            return false;
+        }
+
+        window.googleTranslateElementInit = function() {
+            try {
+                if (window.google && window.google.translate && window.google.translate.TranslateElement) {
+                    new window.google.translate.TranslateElement({
+                        pageLanguage: 'vi',
+                        includedLanguages: 'vi,en',
+                        autoDisplay: false
+                    }, 'google_translate_element');
+                    _gtReady = true;
+                    if (_gtPendingLang) {
+                        const target = _gtPendingLang;
+                        _gtPendingLang = null;
+                        setTimeout(() => triggerGoogleTranslateCombo(target), 200);
                     }
                 }
+            } catch (e) {
+                console.warn('[Google Translate] Init error:', e);
+            }
+        };
+
+        function loadGoogleTranslateScript() {
+            if (_gtReady) return Promise.resolve(true);
+            if (_gtScriptPromise) return _gtScriptPromise;
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                return Promise.resolve(false);
+            }
+            _gtScriptPromise = new Promise((resolve) => {
+                const existing = document.getElementById('googleTranslateOnlineScript');
+                if (existing) return resolve(true);
+                const s = document.createElement('script');
+                s.id = 'googleTranslateOnlineScript';
+                s.src = 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+                s.async = true;
+                s.onload = () => resolve(true);
+                s.onerror = () => {
+                    _gtScriptPromise = null;
+                    resolve(false);
+                };
+                document.head.appendChild(s);
             });
-            _langMutationObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+            return _gtScriptPromise;
         }
+
+        // Giữ stub tương thích ngược cho mọi nơi gọi cũ (không còn dịch DOM thủ công)
+        function translateAppDomTree() {}
+        function initLanguageObserver() {}
 
         // =========================================================================
         // CLOUD VS LOCAL RECONCILIATION ENGINE & DISCREPANCY RECONCILIATION
@@ -9075,7 +9432,7 @@ function loadSelectedProfile() {
             },
             cost: {
                 items: [
-                    { key: 'c2', num: '', icon: '', label: 'Cân nặng', labelEn: 'Weight Chart', ids: ['cardWeightTracker'] },
+                    { key: 'c2', num: '', icon: '', label: 'Cân nặng & Chuyên cần', labelEn: 'Weight & Heatmap', ids: ['cardWeightTracker', 'cardWorkoutHeatmap12W'] },
                     { key: 'c1', num: '', icon: '', label: 'Ảnh Check-in', labelEn: 'Check-in', ids: ['cardCheckinBeforeAfter'] },
                     { key: 'c3', num: '', icon: '', label: 'Số đo 3 vòng', labelEn: 'Measurements', ids: ['cardBodyMeasurements'] },
                     { key: 'c4', num: '', icon: '', label: 'Chi phí 7 ngày', labelEn: '7-Day Cost', ids: ['cardShoppingCost'] },
@@ -9113,7 +9470,7 @@ function loadSelectedProfile() {
         })();
 
         function renderSubTabBars() {
-            const isEn = window.currentAppLang === 'en';
+            // v12.7.0: Luôn render 100% Tiếng Việt gốc đồng nhất để Google Translate dịch chính xác khi bật tiếng Anh
             Object.keys(SUB_TAB_CONFIG).forEach(tab => {
                 const bar = document.getElementById('subTabBar_' + tab);
                 if (!bar) return;
@@ -9121,8 +9478,7 @@ function loadSelectedProfile() {
                 bar.innerHTML = `
                     <div class="subtab-scroller flex gap-1 overflow-x-auto whitespace-nowrap snap-x bg-white border border-slate-200 rounded-xl p-1 shadow-xs" role="tablist">
                         ${cfg.items.map(it => {
-                            const rawLabel = (isEn && it.labelEn) ? it.labelEn : it.label;
-                            const label = typeof rawLabel === 'function' ? rawLabel() : rawLabel;
+                            const label = typeof it.label === 'function' ? it.label() : it.label;
                             return `
                             <button type="button" role="tab" id="subTabBtn_${it.key}" onclick="switchSubTab('${tab}', '${it.key}')"
                                 class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 border border-transparent hover:bg-slate-100 transition flex items-center justify-center whitespace-nowrap">
@@ -9135,77 +9491,72 @@ function loadSelectedProfile() {
 
         function applyAppLanguage(lang, showToast = false) {
             const targetLang = (lang === 'en') ? 'en' : 'vi';
-            window.currentAppLang = targetLang;
-            try { localStorage.setItem('macro_app_lang_v12', targetLang); } catch (e) {}
-
-            // Tạm ngắt MutationObserver trong lúc vẽ lại để tránh dịch chồng / sót chữ khi chuyển VI ⇄ EN
-            if (_langMutationObserver) {
-                try { _langMutationObserver.disconnect(); } catch (e) {}
-            }
-
-            // 1. Khôi phục toàn bộ văn bản gốc tiếng Việt trước khi vẽ lại các khối động
-            translateAppDomTree(document.body, 'vi');
-
-            const dict = I18N_DICT[targetLang] || I18N_DICT.vi;
-            document.querySelectorAll('[data-i18n]').forEach(el => {
-                const key = el.getAttribute('data-i18n');
-                if (key && dict[key]) {
-                    el.innerText = dict[key];
-                }
-            });
+            markNoTranslateGymTerms(document);
 
             const hdrLbl = document.getElementById('headerLangBtnLabel');
-            if (hdrLbl) hdrLbl.innerText = targetLang.toUpperCase();
             const menuBadge = document.getElementById('menuLangBadgeText');
-            if (menuBadge) menuBadge.innerText = targetLang === 'en' ? 'English' : 'Tiếng Việt';
 
-            const clientInput = document.getElementById('clientName');
-            if (clientInput) {
-                clientInput.placeholder = targetLang === 'en'
-                    ? 'Client name (e.g. Alex - Fat Loss)...'
-                    : 'Tên học viên (VD: Anh Minh - Giảm mỡ)...';
-            }
-
-            // 2. Vẽ lại toàn bộ các khối động để khôi phục 100% tiếng Việt chuẩn (nếu chọn VI) hoặc làm mới trước khi dịch (nếu chọn EN)
-            renderSubTabBars();
-            refreshAllSubTabs();
-            try { if (typeof updateProfileDropdown === 'function') updateProfileDropdown(); } catch (e) {}
-            try { if (typeof renderPtPackageHeaderUI === 'function') renderPtPackageHeaderUI(); } catch (e) {}
-            try { if (typeof calculateAll === 'function') calculateAll(); } catch (e) {}
-            try { if (typeof renderDaySelector === 'function') renderDaySelector(); } catch (e) {}
-            try { if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout(); } catch (e) {}
-            try { if (typeof renderExerciseLibrary === 'function') renderExerciseLibrary(); } catch (e) {}
-            try { if (typeof renderWeeklyVolumeDashboard === 'function') renderWeeklyVolumeDashboard(); } catch (e) {}
-            try { if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard(); } catch (e) {}
-            try { if (typeof renderInjuryCheckboxes === 'function') renderInjuryCheckboxes(); } catch (e) {}
-            try { if (typeof renderInjuryAffectedPreview === 'function') renderInjuryAffectedPreview(); } catch (e) {}
-            try { if (typeof renderInjuryPrehabProtocol === 'function') renderInjuryPrehabProtocol(); } catch (e) {}
-            try { if (typeof renderPainHistoryLogsUI === 'function') renderPainHistoryLogsUI(); } catch (e) {}
-            try { if (typeof renderWeightHistoryList === 'function') renderWeightHistoryList(); } catch (e) {}
-            try { if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI(); } catch (e) {}
-            try { if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI(); } catch (e) {}
-            try { if (typeof renderPermissionsSettingsUI === 'function') renderPermissionsSettingsUI(); } catch (e) {}
-            try { if (typeof renderAuditLogsUI === 'function') renderAuditLogsUI(); } catch (e) {}
-            try { if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI(); } catch (e) {}
-            try { if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard(); } catch (e) {}
-
-            // 3. Nếu đang chọn tiếng Anh, dịch toàn bộ cây DOM sau khi đã vẽ xong
             if (targetLang === 'en') {
-                translateAppDomTree(document.body, 'en');
+                // Nếu đang Offline -> giữ nguyên Tiếng Việt gốc, không làm treo app
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    window.currentAppLang = 'vi';
+                    try { localStorage.setItem('macro_app_lang_v12', 'vi'); } catch (e) {}
+                    if (hdrLbl) hdrLbl.innerText = 'VI';
+                    if (menuBadge) menuBadge.innerText = 'Tiếng Việt';
+                    if (showToast && typeof showToastNotification === 'function') {
+                        showToastNotification('📡 Cần kết nối Internet để dịch bằng Google Translate (hiện giữ nguyên Tiếng Việt gốc).', '📡');
+                    }
+                    return;
+                }
+
+                window.currentAppLang = 'en';
+                try { localStorage.setItem('macro_app_lang_v12', 'en'); } catch (e) {}
+                if (hdrLbl) hdrLbl.innerText = 'EN';
+                if (menuBadge) menuBadge.innerText = 'English (Google)';
+
+                setGoogleTranslateCookie('en');
+                _gtPendingLang = 'en';
+
+                loadGoogleTranslateScript().then((ok) => {
+                    if (ok) {
+                        triggerGoogleTranslateCombo('en');
+                    } else if (showToast && typeof showToastNotification === 'function') {
+                        showToastNotification('⚠️ Không tải được Google Translate (kiểm tra mạng hoặc trình chặn quảng cáo).', '⚠️');
+                    }
+                });
+
+                if (showToast && typeof showToastNotification === 'function') {
+                    showToastNotification('🌐 Đang bật Google Translate sang Tiếng Anh (EN)...', '🌐');
+                }
+                return;
             }
 
-            // 4. Kích hoạt lại MutationObserver sạch sẽ
-            if (_langMutationObserver) {
-                try { _langMutationObserver.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-            } else {
-                initLanguageObserver();
+            // Chuyển về Tiếng Việt gốc (VI)
+            const wasTranslated =
+                document.documentElement.classList.contains('translated-ltr') ||
+                document.documentElement.classList.contains('translated-rtl') ||
+                !!document.querySelector('font[style]') ||
+                (document.cookie || '').includes('googtrans=/vi/en');
+
+            window.currentAppLang = 'vi';
+            try { localStorage.setItem('macro_app_lang_v12', 'vi'); } catch (e) {}
+            if (hdrLbl) hdrLbl.innerText = 'VI';
+            if (menuBadge) menuBadge.innerText = 'Tiếng Việt';
+
+            _gtPendingLang = null;
+            setGoogleTranslateCookie('vi');
+            if (_gtReady) {
+                triggerGoogleTranslateCombo('vi', 2);
             }
 
-            if (showToast && typeof showToastNotification === 'function') {
-                showToastNotification(
-                    targetLang === 'en' ? '🌐 Switched language to English (EN)' : '🌐 Đã chuyển ngôn ngữ sang Tiếng Việt (VI)',
-                    '🌐'
-                );
+            // Chỉ reload khi người dùng chủ động bấm tắt Google Translate (tránh vòng lặp reload khi khởi động ở VI)
+            if (showToast && wasTranslated) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('🌐 Đang khôi phục giao diện Tiếng Việt gốc (VI)...', '🌐');
+                }
+                setTimeout(() => window.location.reload(), 250);
+            } else if (showToast && typeof showToastNotification === 'function') {
+                showToastNotification('🌐 Đang hiển thị Tiếng Việt gốc (VI)', '🌐');
             }
         }
 
@@ -9291,6 +9642,7 @@ function loadSelectedProfile() {
                 renderPtAnalyticsBiDashboard();
             }
             if (key === 'c2') {
+                if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
                 setTimeout(() => {
                     try { if (typeof renderWeightChart === 'function') renderWeightChart(); } catch (e) {}
                     window.dispatchEvent(new Event('resize'));
@@ -9818,7 +10170,7 @@ function loadSelectedProfile() {
     let activeVoiceRecogInstance = null;
     let selectedFormCheckVideoFile = null;
 
-    // 1. VÒNG TRÒN TIẾN ĐỘ (APPLE FITNESS ACTIVITY RINGS) Ở ĐẦU TRANG
+    // 1. VÒNG TRÒN TIẾN ĐỘ (3 CHỈ SỐ SỐNG CÒN HÔM NAY - STRAVA CORAL LIGHT STUDIO)
     function buildActivityRingsWidgetHtml(stats) {
         const mealPct = Math.min(100, Math.round((stats.mealsDone / Math.max(1, stats.mealsTotal)) * 100));
         const waterPct = Math.min(100, Math.round((stats.waterCups / Math.max(1, stats.totalCups)) * 100));
@@ -9830,59 +10182,56 @@ function loadSelectedProfile() {
         const c3 = 138.23, o3 = +(c3 * (1 - workoutPct / 100)).toFixed(1);
 
         const allClosed = mealPct >= 100 && waterPct >= 100 && workoutPct >= 100;
-        const isDark = document.documentElement.classList.contains('dark');
-        const trackMeal = isDark ? 'rgba(24, 24, 27, 0.22)' : '#ffedd5';
-        const trackWater = isDark ? 'rgba(14, 165, 233, 0.22)' : '#e0f2fe';
-        const trackWorkout = isDark ? 'rgba(16, 185, 129, 0.22)' : '#d1fae5';
+        const avgPct = Math.round((mealPct + waterPct + workoutPct) / 3);
 
         return `
             <div id="appleActivityRingsBanner" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-4">
-                <div class="flex items-center gap-4 w-full md:w-auto">
+                <div class="flex items-center gap-4 w-full">
                     <!-- 3 Vòng Tròn Đồng Tâm (Concentric Activity Rings) -->
-                    <div class="relative w-28 h-28 flex-shrink-0 flex items-center justify-center">
-                        <svg class="w-28 h-28 -rotate-90" viewBox="0 0 108 108">
-                            <!-- Background Tracks -->
-                            <circle cx="54" cy="54" r="44" fill="none" stroke="${trackMeal}" stroke-width="8" />
-                            <circle cx="54" cy="54" r="33" fill="none" stroke="${trackWater}" stroke-width="8" />
-                            <circle cx="54" cy="54" r="22" fill="none" stroke="${trackWorkout}" stroke-width="8" />
-                            <!-- Progress Rings: Cam (Đạm/Calo) • Xanh dương (Nước) • Xanh lá (Hiệp tập) -->
-                            <circle cx="54" cy="54" r="44" fill="none" stroke="#18181b" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c1}" stroke-dashoffset="${o1}" />
+                    <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex-shrink-0 flex items-center justify-center">
+                        <svg class="w-full h-full -rotate-90" viewBox="0 0 108 108">
+                            <circle cx="54" cy="54" r="44" fill="none" stroke="#ffedd5" stroke-width="8" />
+                            <circle cx="54" cy="54" r="33" fill="none" stroke="#e0f2fe" stroke-width="8" />
+                            <circle cx="54" cy="54" r="22" fill="none" stroke="#d1fae5" stroke-width="8" />
+                            <!-- Cam San Hô (Calo & Bữa ăn) • Xanh dương (Nước) • Xanh lá (Buổi tập) -->
+                            <circle cx="54" cy="54" r="44" fill="none" stroke="#ea580c" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c1}" stroke-dashoffset="${o1}" />
                             <circle cx="54" cy="54" r="33" fill="none" stroke="#0ea5e9" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c2}" stroke-dashoffset="${o2}" />
                             <circle cx="54" cy="54" r="22" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c3}" stroke-dashoffset="${o3}" />
                         </svg>
                         <div class="ring-center-label absolute inset-0 flex flex-col items-center justify-center text-center">
-                            <span class="ring-center-label text-xs font-black text-slate-800">${Math.round((mealPct + waterPct + workoutPct) / 3)}%</span>
+                            <span class="ring-center-label text-sm font-black text-slate-900">${avgPct}%</span>
                             <span class="ring-center-label text-[9px] font-bold text-slate-400 uppercase">Hôm nay</span>
                         </div>
                     </div>
 
-                    <div class="space-y-1.5 flex-1">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${allClosed ? 'bg-zinc-900 text-white' : 'bg-slate-100 text-slate-700'}">
-                                ${allClosed ? '🏆 Đã khép kín cả 3 vòng hôm nay!' : '🎯 Vòng Tròn Tiến Độ Ngày (Activity Rings)'}
+                    <div class="space-y-2 flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${allClosed ? 'bg-emerald-600 text-white' : 'bg-orange-50 text-orange-700 border border-orange-200'}">
+                                ${allClosed ? '🏆 Đã khép kín cả 3 mục tiêu hôm nay!' : '🎯 3 Chỉ Số Sống Còn Hôm Nay'}
                             </span>
+                            <span class="text-[11px] font-bold text-slate-500">Mục tiêu: ${stats.targetCal} kcal • ${stats.proG}g Đạm</span>
                         </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs">
-                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
-                                    <span>🟠 Đạm &amp; Bữa ăn</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                            <div class="p-2.5 rounded-xl bg-orange-50/70 border border-orange-200/80">
+                                <div class="flex items-center justify-between font-extrabold text-orange-800">
+                                    <span>🔥 Bữa ăn</span>
                                     <span>${mealPct}%</span>
                                 </div>
-                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.mealsDone}/${stats.mealsTotal} bữa (${stats.proG}g P)</div>
+                                <div class="text-[11px] text-slate-700 font-semibold mt-0.5">${stats.mealsDone}/${stats.mealsTotal} bữa • ${stats.proG}g Đạm</div>
                             </div>
-                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
-                                    <span>🔵 Nước uống</span>
+                            <div class="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/80">
+                                <div class="flex items-center justify-between font-extrabold text-sky-800">
+                                    <span>💧 Nước uống</span>
                                     <span>${waterPct}%</span>
                                 </div>
-                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.consumedLiters}/${stats.waterMin.toFixed(1)}L (${stats.waterCups}/${stats.totalCups} cốc)</div>
+                                <div class="text-[11px] text-slate-700 font-semibold mt-0.5">${stats.consumedLiters}/${stats.waterMin.toFixed(1)}L (${stats.waterCups}/${stats.totalCups} cốc)</div>
                             </div>
-                            <div class="p-2 rounded-xl bg-slate-50 border border-slate-200">
-                                <div class="flex items-center justify-between font-extrabold text-zinc-900">
-                                    <span>🟢 Hiệp tập</span>
+                            <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                                <div class="flex items-center justify-between font-extrabold text-emerald-800">
+                                    <span>🏋️ Buổi tập</span>
                                     <span>${workoutPct}%</span>
                                 </div>
-                                <div class="text-[11px] text-slate-600 font-semibold mt-0.5">${stats.doneSets}/${stats.totalSets} hiệp (${stats.dayLabel})</div>
+                                <div class="text-[11px] text-slate-700 font-semibold mt-0.5">${stats.doneSets}/${stats.totalSets} hiệp (${stats.dayLabel})</div>
                             </div>
                         </div>
                     </div>

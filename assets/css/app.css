@@ -524,3 +524,312 @@
             font-weight: 700;
             letter-spacing: -0.01em;
         }
+
+        /* =========================================================================
+           GOOGLE TRANSLATE ONLINE CLEAN OVERRIDES (v12.7.0)
+           Ẩn hoàn toàn thanh banner xám đầu trang & tooltip vàng của Google Translate
+           ========================================================================= */
+        body {
+            top: 0px !important;
+            position: static !important;
+        }
+        .goog-te-banner-frame,
+        .goog-te-banner-frame.skiptranslate,
+        iframe.goog-te-banner-frame,
+        iframe.skiptranslate,
+        .VIpgJd-ZVi9od-ORHb-OEVmcd,
+        .VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+        #goog-gt-tt,
+        .goog-te-balloon-frame,
+        .goog-tooltip,
+        .goog-tooltip:hover,
+        #google_translate_element {
+            display: none !important;
+            visibility: hidden !important;
+            height: 0 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+        .goog-text-highlight {
+            background-color: transparent !important;
+            box-shadow: none !important;
+        }
+
+        /* =========================================================================
+           v12.8.0 — ĐỢT 1 UI POLISH (UNSAVED DOT, TOAST UNDO, SET TYPE TAGS, FOCUS LIGHT)
+           ========================================================================= */
+        @keyframes unsavedPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.35); opacity: 0.65; }
+        }
+        .unsaved-dot-pulse {
+            position: absolute;
+            top: -3px;
+            right: -3px;
+            width: 10px;
+            height: 10px;
+            border-radius: 9999px;
+            background-color: #facc15;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.35);
+            animation: unsavedPulse 1.5s infinite ease-in-out;
+        }
+        .toast-undo-btn {
+            margin-left: 6px;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+        }
+        .toast-undo-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        .toast-undo-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Nhãn loại hiệp (S: Hiệp chính, W: Khởi động, D: Drop-set, F: Thất bại) */
+        .set-type-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 2px 8px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 800;
+            border-width: 1px;
+            border-style: solid;
+            cursor: pointer;
+            transition: transform 0.12s ease, filter 0.12s ease;
+            user-select: none;
+        }
+        .set-type-pill:active { transform: scale(0.94); }
+        .set-type-S { background-color: #f1f5f9; color: #334155; border-color: #cbd5e1; }
+        .set-type-W { background-color: #e0f2fe; color: #0369a1; border-color: #7dd3fc; }
+        .set-type-D { background-color: #fef3c7; color: #b45309; border-color: #fcd34d; }
+        .set-type-F { background-color: #ffe4e6; color: #be123c; border-color: #fda4af; }
+
+        .focus-set-card-done {
+            background-color: #fff7ed !important;
+            border-color: #fdba74 !important;
+        }
+        .focus-set-card-warmup {
+            background-color: #f0f9ff !important;
+            border-color: #bae6fd !important;
+        }
+
+        /* Explicit Light Studio utility guarantees (v12.8.0) */
+        .bg-\[\#faf8f7\] { background-color: #faf8f7; }
+        .bg-white\/95 { background-color: rgba(255, 255, 255, 0.95); }
+        .bg-slate-900\/60 { background-color: rgba(15, 23, 42, 0.6); }
+        .bg-orange-50\/70 { background-color: rgba(255, 247, 237, 0.75); }
+        .bg-sky-50\/70 { background-color: rgba(240, 249, 255, 0.75); }
+        .bg-emerald-50\/70 { background-color: rgba(236, 253, 245, 0.75); }
+        .border-orange-200\/80 { border-color: rgba(254, 215, 170, 0.85); }
+        .border-sky-200\/80 { border-color: rgba(186, 230, 253, 0.85); }
+        .border-emerald-200\/80 { border-color: rgba(167, 243, 208, 0.85); }
+        .hover\:bg-orange-700:hover { background-color: #c2410c; }
+        .hover\:bg-orange-100:hover { background-color: #ffedd5; }
+        .hover\:bg-amber-600:hover { background-color: #d97706; }
+        .hover\:bg-emerald-700:hover { background-color: #047857; }
+        .active\:bg-orange-600:active { background-color: #ea580c; }
+        .active\:text-white:active { color: #ffffff; }
+
+        /* =========================================================================
+           v12.9.0 — ĐỢT 2 STYLES (BEFORE/AFTER SLIDER, READINESS, HEATMAP 12W, SWAP, CHIPS)
+           ========================================================================= */
+        /* G3: Interactive Before/After Split Slider */
+        .ba-slider-wrap {
+            position: relative;
+            width: 100%;
+            height: 320px;
+            border-radius: 16px;
+            overflow: hidden;
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            user-select: none;
+            touch-action: pan-y;
+        }
+        @media (min-width: 640px) {
+            .ba-slider-wrap { height: 380px; }
+        }
+        .ba-slider-img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none;
+        }
+        .ba-slider-before-layer {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+        .ba-slider-divider {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: #ea580c;
+            box-shadow: 0 0 0 1px rgba(255,255,255,0.85), 0 2px 10px rgba(0,0,0,0.28);
+            transform: translateX(-50%);
+            pointer-events: none;
+            z-index: 4;
+        }
+        .ba-slider-handle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 38px;
+            height: 38px;
+            border-radius: 9999px;
+            background: #ea580c;
+            color: #ffffff;
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 900;
+        }
+        .ba-slider-range {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: ew-resize;
+            z-index: 6;
+            margin: 0;
+        }
+        .ba-slider-tag {
+            position: absolute;
+            top: 10px;
+            z-index: 5;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            pointer-events: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        /* C2: Daily Readiness Rating Buttons */
+        .readiness-chip {
+            width: 30px;
+            height: 28px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            font-size: 11px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.12s ease;
+        }
+        .readiness-chip:hover { background: #f8fafc; border-color: #94a3b8; }
+        .readiness-chip-active {
+            background: #ea580c !important;
+            color: #ffffff !important;
+            border-color: #ea580c !important;
+            box-shadow: 0 2px 6px rgba(234, 88, 12, 0.28);
+        }
+
+        /* C3: 12-Week Workout Consistency Heatmap */
+        .heatmap-scroll-wrap {
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+        .heatmap-grid-12w {
+            display: grid;
+            grid-template-rows: repeat(7, 14px);
+            grid-auto-flow: column;
+            grid-auto-columns: 14px;
+            gap: 4px;
+            width: max-content;
+        }
+        .heatmap-cell {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            border: 1px solid rgba(15, 23, 42, 0.06);
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .heatmap-cell:hover {
+            transform: scale(1.22);
+            box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.45);
+            z-index: 2;
+        }
+        .heatmap-cell-today {
+            box-shadow: 0 0 0 1.5px #18181b;
+        }
+        .hm-lvl-0 { background-color: #f1f5f9; }
+        .hm-lvl-1 { background-color: #ffedd5; }
+        .hm-lvl-2 { background-color: #fdba74; }
+        .hm-lvl-3 { background-color: #f97316; }
+        .hm-lvl-4 { background-color: #ea580c; }
+
+        /* C5: PT Smart Filter Chips */
+        .pt-filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 800;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.14s ease;
+            white-space: nowrap;
+        }
+        .pt-filter-chip:hover {
+            background: #f8fafc;
+            border-color: #cbd5e1;
+        }
+        .pt-filter-chip-active {
+            background: #ea580c !important;
+            color: #ffffff !important;
+            border-color: #ea580c !important;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
+        }
+        .pt-filter-chip-count {
+            padding: 1px 6px;
+            border-radius: 9999px;
+            font-size: 10px;
+            background: rgba(15, 23, 42, 0.08);
+        }
+        .pt-filter-chip-active .pt-filter-chip-count {
+            background: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
+        /* Explicit Phase 2 utility guarantees (v12.9.0) */
+        .grid-rows-7 { grid-template-rows: repeat(7, minmax(0, 1fr)); }
+        .leading-\[14px\] { line-height: 14px; }
+        .opacity-35 { opacity: 0.35; }
+        .rounded-xs { border-radius: 3px; }
+        .left-2\.5 { left: 0.625rem; }
+        .right-2\.5 { right: 0.625rem; }
+        .bg-slate-900\/85 { background-color: rgba(15, 23, 42, 0.85); }
+        .focus\:border-orange-500:focus { border-color: #f97316; }
+        .hover\:text-orange-600:hover { color: #ea580c; }
+

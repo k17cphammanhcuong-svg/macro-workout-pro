@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const CACHE_NAME = 'macro-pro-v12.6.1';
+const CACHE_NAME = 'macro-pro-v12.9.0';
 
 const PRECACHE_ASSETS = [
     './',
@@ -13,9 +13,6 @@ const PRECACHE_ASSETS = [
     './assets/css/app.css',
     './assets/vendor/chart.umd.min.js',
     './assets/vendor/html2canvas.min.js',
-    './assets/fonts/plus-jakarta-sans-400-vietnamese.woff2',
-    './assets/fonts/plus-jakarta-sans-400-latin-ext.woff2',
-    './assets/fonts/plus-jakarta-sans-400-latin.woff2',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png',
     './js/data/static-data.js',
@@ -24,12 +21,16 @@ const PRECACHE_ASSETS = [
     './js/app.js'
 ];
 
-// TUYỆT ĐỐI KHÔNG CACHE các API đồng bộ dữ liệu, Auth & Token người dùng
+// TUYỆT ĐỐI KHÔNG CACHE các API đồng bộ dữ liệu, Auth, Token & Google Translate online
 const NETWORK_ONLY_HOSTS = [
     'firebaseio.com',
     'firebasedatabase.app',
     'googleapis.com',
-    'script.google.com'
+    'script.google.com',
+    'translate.google.com',
+    'translate.googleapis.com',
+    'translate-pa.googleapis.com',
+    'gstatic.com'
 ];
 
 self.addEventListener('install', (event) => {
