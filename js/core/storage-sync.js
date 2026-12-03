@@ -973,6 +973,7 @@
                     profiles: stripPhotosFromProfilesMap(localProfiles),
                     customPrices: customPrices,
                     customFoodBank: typeof customFoodBank !== 'undefined' ? customFoodBank : {},
+                    ptCustomPrograms: typeof getPtCustomWorkoutTemplates === 'function' ? getPtCustomWorkoutTemplates() : {},
                     userAccounts: safeAccountsForCloud,
                     memberPermissions: memberPermissions
                 };
@@ -1138,6 +1139,19 @@
                     }
                     if (data.customFoodBank && typeof mergeCustomFoodsFromCloud === 'function') {
                         mergeCustomFoodsFromCloud(data.customFoodBank);
+                    }
+                    if (data.ptCustomPrograms && typeof data.ptCustomPrograms === 'object' && typeof savePtCustomWorkoutTemplates === 'function') {
+                        const localTpls = typeof getPtCustomWorkoutTemplates === 'function' ? getPtCustomWorkoutTemplates() : {};
+                        const mergedTpls = { ...data.ptCustomPrograms, ...localTpls };
+                        Object.keys(data.ptCustomPrograms).forEach(k => {
+                            const cItem = data.ptCustomPrograms[k];
+                            const lItem = localTpls[k];
+                            if (!lItem || (cItem?.savedAt && (!lItem.savedAt || cItem.savedAt > lItem.savedAt))) {
+                                mergedTpls[k] = cItem;
+                            }
+                        });
+                        savePtCustomWorkoutTemplates(mergedTpls);
+                        if (typeof populateCustomTemplatesOptgroup === 'function') populateCustomTemplatesOptgroup();
                     }
                     if (data.customPrices) {
                         customPrices = { ...customPrices, ...data.customPrices };

@@ -1,11 +1,11 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v13.1.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// MACRO & WORKOUT PRO v13.2.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án Natural/Enhanced, Thuật ngữ)
 // =========================================================================
 
-        const APP_VERSION = 'v13.1.0';
+        const APP_VERSION = 'v13.2.0';
         const APP_BUILD_DATE = '2026-12-03';
-        const APP_VERSION_TAG = `${APP_VERSION} · Gym Equipment Pro`;
+        const APP_VERSION_TAG = `${APP_VERSION} · Smart Coaching`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 

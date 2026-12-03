@@ -889,3 +889,10 @@
         .hover\:opacity-90:hover { opacity: 0.9; }
         .max-w-\[165px\] { max-width: 165px; }
         .not-italic { font-style: normal; }
+        /* U1-U4 (v13.2.0): Bổ sung utility cho biểu đồ sức mạnh, sao chép buổi tập & thanh backup */
+        .h-48 { height: 12rem; }
+        .max-w-\[230px\] { max-width: 230px; }
+        .ml-auto { margin-left: auto; }
+        @media (min-width: 640px) {
+            .sm\:w-64 { width: 16rem; }
+        }
