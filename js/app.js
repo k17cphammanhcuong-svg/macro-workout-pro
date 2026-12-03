@@ -302,21 +302,11 @@ function initAuthAndPermissions() {
                 }
             }
 
-            // 1. Kiểm tra độ sai lệch giữa dữ liệu Cloud Database và Máy ngay khi vào app
-            if (cloudEndpointUrl) {
-                await checkCloudVsLocalDiscrepancy(true, false);
-            }
-            // Khởi tạo ngôn ngữ đã lưu (100% tiếng Anh nếu được chọn)
-            const savedLang = localStorage.getItem('macro_app_lang_v12') || 'vi';
-            if (savedLang === 'en') {
-                applyAppLanguage('en', false);
-            }
-
             if (btn) btn.innerText = '🔐 Đăng Nhập Vào Ứng Dụng';
 
+            // BƯỚC 1: XÁC THỰC ĐĂNG NHẬP TRƯỚC TIÊN
             let found = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && (acc.password === p || (fbAuthResult && fbAuthResult.idToken)));
             if (!found && fbAuthResult && fbAuthResult.idToken) {
-                // Tài khoản xác thực thành công trên Firebase Auth nhưng chưa có trong mảng local
                 const inferredRole = (u.toLowerCase() === 'cuong8000') ? 'admin' : 'member';
                 found = {
                     username: u,
@@ -347,7 +337,6 @@ function initAuthAndPermissions() {
                 role: found.role
             };
 
-            // Nếu là Admin đã xác thực Firebase Auth, ghi nhận UID vào nhánh /admins/{uid} để Security Rules cấp quyền quản trị
             if (currentUser.role === 'admin' && currentUser.uid && cloudEndpointUrl && fbAuthResult?.idToken) {
                 try {
                     const adminRuleUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/admins/${encodeURIComponent(currentUser.uid)}.json`);
@@ -362,32 +351,40 @@ function initAuthAndPermissions() {
             updateFirebaseAuthModeUI();
             document.getElementById('loginGateOverlay').classList.add('hidden');
             document.getElementById('mainAppContainer').classList.remove('hidden');
-
             localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
-            const profiles = getProfiles();
-            const pList = document.getElementById('profileList');
-            if (currentUser.role === 'member' && currentUser.assignedProfile) {
-                if (profiles[currentUser.assignedProfile]) {
-                    if (pList) {
-                        pList.value = currentUser.assignedProfile;
-                        pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
-                    }
-                    loadSelectedProfile();
-                } else {
-                    document.getElementById('clientName').value = currentUser.assignedProfile;
-                }
-            } else if (currentUser.role === 'admin') {
-                if (pList) pList.disabled = false;
-                const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-                if (activePName && profiles[activePName]) {
-                    if (pList) pList.value = activePName;
-                    loadSelectedProfile();
-                }
-            }
 
+            // Hiển thị ngay dữ liệu cục bộ để không bị màn hình trắng
             applyRolePermissionsUI();
+            restoreActiveProfileAndWorkoutPlan();
             calculateAll();
             switchMainTab('today');
+            if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
+
+            // BƯỚC 2: KIỂM TRA & CẬP NHẬT PHIÊN BẢN ỨNG DỤNG SAU KHI ĐĂNG NHẬP
+            if (typeof window.checkAppVersionUpdateAfterLogin === 'function') {
+                showToastNotification('🔄 Bước 2/3: Đang kiểm tra phiên bản ứng dụng...', '🚀');
+                try {
+                    await window.checkAppVersionUpdateAfterLogin();
+                } catch (eVer) {}
+            }
+
+            // BƯỚC 3: ĐỒNG BỘ & CẬP NHẬT DỮ LIỆU CLOUD SAU KHI KIỂM TRA PHIÊN BẢN
+            if (cloudEndpointUrl) {
+                showToastNotification('☁️ Bước 3/3: Đang cập nhật dữ liệu mới nhất...', '☁️');
+                try {
+                    await checkCloudVsLocalDiscrepancy(true, false);
+                } catch (eCloud) {}
+            }
+
+            updateProfileDropdown();
+            restoreActiveProfileAndWorkoutPlan();
+            applyRolePermissionsUI();
+            calculateAll();
+            if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
+
+            // Áp dụng ngôn ngữ đã lưu sau khi dữ liệu đã nạp hoàn chỉnh
+            const savedLang = localStorage.getItem('macro_app_lang_v12') || 'vi';
+            applyAppLanguage(savedLang, false);
 
             // Tự động bật Bộ câu hỏi Khảo sát đầu vào nếu là tài khoản Học viên chưa hoàn tất khảo sát
             if (currentUser.role === 'member' || currentUser.actualRole === 'member') {
@@ -1526,6 +1523,18 @@ function initAuthAndPermissions() {
             window.currentActiveMainTab = activeTab;
             if (typeof applyMemberLeanUI === 'function') {
                 applyMemberLeanUI(!!(currentUser && currentUser.role === 'member'));
+            }
+            if (typeof applySubTab === 'function') {
+                applySubTab(activeTab);
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => {
+                        try { applySubTab(activeTab); } catch (e) {}
+                    });
+                }
+            }
+            if (window.currentAppLang === 'en' && typeof translateAppDomTree === 'function') {
+                const activeEl = document.getElementById('tabContent_' + activeTab);
+                if (activeEl) translateAppDomTree(activeEl, 'en');
             }
             if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
             if (typeof renderMuscleRecoveryHeatmap === 'function' && activeTab === 'workout') renderMuscleRecoveryHeatmap();
@@ -5413,39 +5422,20 @@ function loadSelectedProfile() {
         });
 
         function toggleDarkMode() {
-            const isDark = document.documentElement.classList.toggle('dark');
-            localStorage.setItem('macro_dark_mode_v11', isDark ? 'enabled' : 'disabled');
-            applyDarkModeUI(isDark);
-            if (typeof renderCurrentDayWorkout === 'function' && Object.keys(weeklyWorkoutPlan || {}).length > 0) renderCurrentDayWorkout();
-            if (typeof renderExerciseLibrary === 'function') renderExerciseLibrary();
-            if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
-            showToastNotification(isDark ? 'Đã bật chế độ Tối (Dark Mode) dịu mắt phòng gym!' : 'Đã chuyển về chế độ Sáng (Light Mode)!', isDark ? '🌙' : '☀️');
+            // Ứng dụng chỉ sử dụng duy nhất Light Mode sạch sẽ
+            initDarkModeStartup();
         }
 
         function initDarkModeStartup() {
-            const savedMode = localStorage.getItem('macro_dark_mode_v11');
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            const shouldBeDark = savedMode === 'enabled' || (!savedMode && prefersDark);
-            if (shouldBeDark) {
-                document.documentElement.classList.add('dark');
-                applyDarkModeUI(true);
-            } else {
-                applyDarkModeUI(false);
-            }
+            document.documentElement.classList.remove('dark');
+            try { localStorage.removeItem('macro_dark_mode_v11'); } catch (e) {}
+            applyDarkModeUI(false);
         }
 
-        function applyDarkModeUI(isDark) {
-            const btnText = document.getElementById('darkModeBtnText');
-            if (btnText) btnText.innerText = isDark ? 'Light Mode' : 'Dark Mode';
-
-            if (isDark) {
-                document.body.style.backgroundColor = '#090d16';
-                document.body.style.color = '#f8fafc';
-            } else {
-                document.body.style.backgroundColor = '#f8fafc';
-                document.body.style.color = '#0f172a';
-            }
-
+        function applyDarkModeUI() {
+            document.documentElement.classList.remove('dark');
+            document.body.style.backgroundColor = '#faf8f7';
+            document.body.style.color = '#09090b';
             if (typeof renderWeightChart === 'function') renderWeightChart();
         }
 
@@ -8370,6 +8360,7 @@ function loadSelectedProfile() {
         // =========================================================================
         window.onload = async function() {
             if (typeof syncAppVersionBadges === 'function') syncAppVersionBadges();
+            initDarkModeStartup();
             const logDateEl = document.getElementById('logDate');
             if (logDateEl) logDateEl.valueAsDate = new Date();
             await hydrateFromIndexedDBOnStartup();
@@ -8378,22 +8369,15 @@ function loadSelectedProfile() {
             initCloudSyncConfig();
             initPrices();
 
-            if (cloudEndpointUrl) {
-                await checkCloudVsLocalDiscrepancy(true, false);
-            }
-
+            // Bước 1: Mở ngay màn hình Đăng nhập (KHÔNG chạy cập nhật phiên bản hay đồng bộ Cloud trước khi đăng nhập)
             updateProfileDropdown();
             updateSavedProfilesBadges();
 
-            // Khôi phục đúng học viên & lịch tập đã lưu khi khởi động ứng dụng
             const profileRestored = restoreActiveProfileAndWorkoutPlan();
-
-            // TUYỆT ĐỐI KHÔNG ghi đè weeklyWorkoutPlan bằng template PPL mặc định khi đã có hồ sơ đang chọn / đã khôi phục:
             if (!profileRestored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
                 initDefaultWorkoutPlan();
             }
 
-            initDarkModeStartup();
             renderPtPackageHeaderUI();
             onInjuryChange();
             calculateAll();
@@ -8401,6 +8385,7 @@ function loadSelectedProfile() {
             renderCurrentDayWorkout();
             renderWeeklyVolumeDashboard();
             renderExerciseLibrary();
+            if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
             document.getElementById('loginUsername')?.focus();
             initPwaOfflineSupport();
         };
@@ -8698,6 +8683,104 @@ function loadSelectedProfile() {
         // FULL APPLICATION TRANSLATION DICTIONARY & DEEP BILINGUAL ENGINE
         // =========================================================================
 
+        const DYNAMIC_VI_TO_EN_PHRASES = [
+            ['Hồ sơ ▾', 'Profile ▾'],
+            ['Hồ sơ', 'Profile'],
+            ['Quay lại Admin', 'Back to Admin'],
+            ['Lịch Tập Theo Buổi', 'Workout Schedule'],
+            ['Lịch Tập', 'Workout'],
+            ['Chấn Thương & Phục Hồi', 'Injury & Rehab'],
+            ['Chấn Thương', 'Injury'],
+            ['Quản Trị PT', 'PT Hub'],
+            ['Cài Đặt & Cloud', 'Settings & Cloud'],
+            ['Cài Đặt', 'Settings'],
+            ['Thiết lập giáo án ▾', 'Plan Setup ▾'],
+            ['Đổi giáo án (FST-7, PPL...), Công tác, Deload, Chu kỳ & Bio-Feedback', 'Switch program (FST-7, PPL...), Travel, Deload, Split & Bio-Feedback'],
+            ['Mở bảng chỉ số kỹ thuật', 'Open Technical Metrics'],
+            ['Đóng bảng chỉ số kỹ thuật', 'Hide Technical Metrics'],
+            ['VÒNG TRÒN TIẾN ĐỘ NGÀY (ACTIVITY RINGS)', 'DAILY ACTIVITY RINGS'],
+            ['VÒNG TRÒN TIẾN ĐỘ NGÀY', 'DAILY ACTIVITY RINGS'],
+            ['HÔM NAY', 'TODAY'],
+            ['Hôm nay tôi cần làm gì?', 'What should I focus on today?'],
+            ['Đạm & Bữa ăn', 'Protein & Meals'],
+            ['Nước uống', 'Hydration'],
+            ['Hiệp tập', 'Workout Sets'],
+            ['ƯU TIÊN #1 SÁNG/TRƯA', 'PRIORITY #1 MORNING/NOON'],
+            ['ƯU TIÊN #1 CHIỀU/TỐI', 'PRIORITY #1 EVENING'],
+            ['ƯU TIÊN #2', 'PRIORITY #2'],
+            ['Thực đơn bữa sắp tới & Lượng nước cần uống', 'Upcoming Meal Plan & Hydration'],
+            ['Gram ⇄ Ước lượng Bàn tay', 'Grams ⇄ Hand Portions'],
+            ['Bắt đầu buổi tập', 'Start Workout'],
+            ['Sẵn sàng vào buổi tập hôm nay?', 'Ready for today’s workout?'],
+            ['Buổi Sáng / Trưa', 'Morning / Noon'],
+            ['Buổi Chiều / Tối', 'Afternoon / Evening'],
+            ['Buổi Sáng', 'Morning'],
+            ['Buổi Trưa', 'Noon'],
+            ['Buổi Chiều', 'Afternoon'],
+            ['Buổi Tối', 'Evening'],
+            ['Mục tiêu ngày:', 'Daily Target:'],
+            ['Gói Coaching:', 'Coaching Package:'],
+            ['Đã TT', 'Paid'],
+            ['Chưa kết nối', 'Not connected'],
+            ['Đã đồng bộ', 'Synced'],
+            ['Copy báo cáo Zalo', 'Copy Zalo Summary'],
+            ['Đối chiếu Cloud & Máy', 'Reconcile Cloud & Local'],
+            ['Kho dữ liệu', 'Data Vault'],
+            ['Chế độ Đang tập (Gym)', 'Gym Focus Mode'],
+            ['Thẻ Check-in', 'Check-in Card'],
+            ['Xem góc nhìn: Học viên', 'Preview: Member View'],
+            ['Xem góc nhìn: Admin', 'Switch to: Admin View'],
+            ['Ngôn ngữ / Language', 'Language / Ngôn ngữ'],
+            ['Xuất file Excel (.csv)', 'Export Excel (.csv)'],
+            ['In Phiếu Học viên (PDF)', 'Print Client Handout (PDF)'],
+            ['Sao lưu JSON', 'Backup JSON'],
+            ['Khôi phục JSON', 'Restore JSON'],
+            ['Đăng xuất', 'Sign Out'],
+            ['Thịt thăn/mông lợn nạc', 'Lean Pork Loin/Ham'],
+            ['Ức gà phi-lê', 'Chicken Breast Fillet'],
+            ['Má đùi gà lọc xương', 'Boneless Chicken Thigh'],
+            ['Thịt bắp/thăn bò', 'Lean Beef Sirloin/Shank'],
+            ['Cá rô phi / Cá basa phi-lê', 'Tilapia / Basa Fillet'],
+            ['Cá hồi phi-lê', 'Salmon Fillet'],
+            ['Tôm bóc nõn tươi', 'Fresh Peeled Shrimp'],
+            ['Ức vịt lọc da', 'Skinless Duck Breast'],
+            ['Mực tươi / Bạch tuộc', 'Fresh Squid / Octopus'],
+            ['Cá ngừ ngâm nước', 'Canned Tuna in Water'],
+            ['Trứng gà nguyên quả', 'Whole Eggs'],
+            ['Lòng trắng trứng', 'Egg Whites'],
+            ['Đậu phụ trắng', 'White Tofu'],
+            ['Sữa chua Hy Lạp', 'Greek Yogurt'],
+            ['Cơm trắng nấu chín', 'Cooked White Rice'],
+            ['Cơm gạo lứt nấu chín', 'Cooked Brown Rice'],
+            ['Khoai lang hấp/luộc', 'Steamed Sweet Potato'],
+            ['Yến mạch cán dẹt', 'Rolled Oats'],
+            ['Bánh mì đen nguyên cám', 'Whole Wheat Bread'],
+            ['Bún / Phở tươi', 'Fresh Rice Noodles'],
+            ['Dưa chuột / Cà chua', 'Cucumber / Tomato'],
+            ['Bông cải xanh (Súp lơ)', 'Broccoli'],
+            ['Rau cải ngọt / Cải thìa', 'Bok Choy / Greens'],
+            ['Fat tốt (Dầu oliu / Hạt)', 'Healthy Fats (Olive Oil / Nuts)'],
+            ['Dầu oliu / Hạt', 'Olive Oil / Nuts'],
+            ['Nghỉ ngơi phục hồi', 'Recovery Rest Day'],
+            ['Nghỉ ngơi', 'Rest Day'],
+            ['Tiến độ:', 'Progress:'],
+            ['Mẫu nhanh:', 'Quick Templates:'],
+            ['Xóa ngày', 'Clear Day'],
+            ['Phân bổ chu kỳ:', 'Split Mode:'],
+            ['Lịch Thứ 2 – CN (7 ngày)', 'Mon–Sun Weekly (7 Days)'],
+            ['Lịch Xoay Vòng', 'Rolling Split'],
+            ['+ Thêm Buổi', '+ Add Day'],
+            ['- Bớt Buổi', '- Remove Day'],
+            ['Sàng Lọc Chấn Thương Lâm Sàng, VAS & Phục Hồi', 'Clinical Injury Screening, VAS & Rehab'],
+            ['Áp dụng RPE an toàn', 'Apply Safe RPE'],
+            ['Đổi 1 chạm bài nguy hiểm', '1-Click Safe Swap'],
+            ['Phác đồ Prehab / Khởi động Phục hồi (5–10 phút trước buổi tập)', 'Prehab / Recovery Warm-up Protocol (5–10 min)'],
+            ['Bài tập cần lưu ý & Gợi ý thay thế theo hồ sơ hiện tại:', 'Flagged Exercises & Safe Alternatives:'],
+            ['Nhật ký Theo dõi Điểm Đau VAS theo Tuần', 'Weekly VAS Pain Trend Log'],
+            ['Ghi nhận', 'Log Entry'],
+            ['Trung Tâm Quản Trị PT', 'PT Command Center']
+        ];
+
         function translateSingleText(str) {
             if (!str || typeof str !== 'string') return str;
             const trimmed = str.trim();
@@ -8706,7 +8789,36 @@ function loadSelectedProfile() {
                 return str.replace(trimmed, FULL_APP_TRANSLATIONS[trimmed]);
             }
             let out = trimmed;
+            // Dynamic greeting sentences
+            out = out.replace(/^Chào\s+(.+?)!\s*Sáng\s*&\s*Trưa nay bạn cần nạp năng lượng gì\?$/i, 'Hi $1! What fuel do you need this morning & noon?');
+            out = out.replace(/^Chào\s+(.+?)!\s*Chiều\s*&\s*Tối nay tập gì và ăn thế nào\?$/i, 'Hi $1! Ready for your evening workout & meal?');
+            out = out.replace(/^Chào\s+(.+?)!/i, 'Hi $1!');
+            out = out.replace(/^Chuỗi\s+(\d+)\s*ngày$/i, '$1-Day Streak');
+            out = out.replace(/🔥\s*Chuỗi\s+(\d+)\s*ngày/gi, '🔥 $1-Day Streak');
+
+            // Exact & substring phrase replacements
+            for (let i = 0; i < DYNAMIC_VI_TO_EN_PHRASES.length; i++) {
+                const [vi, en] = DYNAMIC_VI_TO_EN_PHRASES[i];
+                if (out.includes(vi)) {
+                    out = out.split(vi).join(en);
+                }
+            }
+
+            // Dynamic meal, unit, and schedule tokens
+            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Sáng\b/gi, 'Meal $1 • Breakfast');
+            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Trưa\b/gi, 'Meal $1 • Lunch');
+            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Chiều\b/gi, 'Meal $1 • Afternoon');
+            out = out.replace(/\bBữa\s*(\d+)\s*•\s*Tối\b/gi, 'Meal $1 • Dinner');
+            out = out.replace(/\bBữa\s*(\d+)\b/gi, 'Meal $1');
+            out = out.replace(/\bBuổi\s*(\d+)\b/gi, 'Day $1');
+            out = out.replace(/(\d+)\s*g\s*sống/gi, '$1g raw');
+            out = out.replace(/~?(\d+)\s*g\s*chín/gi, '~$1g cooked');
+            out = out.replace(/(\d+)\s*g\s*Đạm/gi, '$1g Protein');
+            out = out.replace(/(\d+\/\d+)\s*bữa/gi, '$1 meals');
+            out = out.replace(/(\d+\/\d+)\s*cốc/gi, '$1 cups');
+            out = out.replace(/(\d+\/\d+)\s*hiệp/gi, '$1 sets');
             out = out.replace(/^(\d+)\s*buổi$/i, '$1 sessions');
+            out = out.replace(/^(\d+)\s*bài$/i, '$1 drills');
             out = out.replace(/^(\d+)\s*học viên$/i, '$1 clients');
             out = out.replace(/^(\d+)\s*bài tập$/i, '$1 exercises');
             out = out.replace(/^(\d+)\s*bản ghi$/i, '$1 records');
@@ -8715,13 +8827,13 @@ function loadSelectedProfile() {
             out = out.replace(/^(\d+)\s*Báo động đỏ$/i, '$1 Red Alerts');
             out = out.replace(/^(\d+)\s*đang tập đều$/i, '$1 training actively');
             out = out.replace(/^(\d+)\s*đã đóng đủ$/i, '$1 fully paid');
-            out = out.replace(/^Thứ 2/i, 'Monday');
-            out = out.replace(/^Thứ 3/i, 'Tuesday');
-            out = out.replace(/^Thứ 4/i, 'Wednesday');
-            out = out.replace(/^Thứ 5/i, 'Thursday');
-            out = out.replace(/^Thứ 6/i, 'Friday');
-            out = out.replace(/^Thứ 7/i, 'Saturday');
-            out = out.replace(/^Chủ Nhật/i, 'Sunday');
+            out = out.replace(/\bThứ 2\b/gi, 'Mon');
+            out = out.replace(/\bThứ 3\b/gi, 'Tue');
+            out = out.replace(/\bThứ 4\b/gi, 'Wed');
+            out = out.replace(/\bThứ 5\b/gi, 'Thu');
+            out = out.replace(/\bThứ 6\b/gi, 'Fri');
+            out = out.replace(/\bThứ 7\b/gi, 'Sat');
+            out = out.replace(/\bChủ Nhật\b/gi, 'Sun');
             if (out !== trimmed) {
                 return str.replace(trimmed, out);
             }
@@ -8910,6 +9022,14 @@ function loadSelectedProfile() {
             window.currentAppLang = targetLang;
             try { localStorage.setItem('macro_app_lang_v12', targetLang); } catch (e) {}
 
+            // Tạm ngắt MutationObserver trong lúc vẽ lại để tránh dịch chồng / sót chữ khi chuyển VI ⇄ EN
+            if (_langMutationObserver) {
+                try { _langMutationObserver.disconnect(); } catch (e) {}
+            }
+
+            // 1. Khôi phục toàn bộ văn bản gốc tiếng Việt trước khi vẽ lại các khối động
+            translateAppDomTree(document.body, 'vi');
+
             const dict = I18N_DICT[targetLang] || I18N_DICT.vi;
             document.querySelectorAll('[data-i18n]').forEach(el => {
                 const key = el.getAttribute('data-i18n');
@@ -8917,10 +9037,6 @@ function loadSelectedProfile() {
                     el.innerText = dict[key];
                 }
             });
-
-            // Hoàn thiện 100% tiếng Anh cho toàn bộ giao diện app
-            translateAppDomTree(document.body, targetLang);
-            initLanguageObserver();
 
             const hdrLbl = document.getElementById('headerLangBtnLabel');
             if (hdrLbl) hdrLbl.innerText = targetLang.toUpperCase();
@@ -8934,11 +9050,31 @@ function loadSelectedProfile() {
                     : 'Tên học viên (VD: Anh Minh - Giảm mỡ)...';
             }
 
+            // 2. Vẽ lại toàn bộ các khối động để khôi phục 100% tiếng Việt chuẩn (nếu chọn VI) hoặc làm mới trước khi dịch (nếu chọn EN)
             renderSubTabBars();
             refreshAllSubTabs();
-            if (typeof renderMemberTodayActionCard === 'function') {
-                try { renderMemberTodayActionCard(); } catch (e) {}
+            try { if (typeof renderPtPackageHeaderUI === 'function') renderPtPackageHeaderUI(); } catch (e) {}
+            try { if (typeof calculateAll === 'function') calculateAll(); } catch (e) {}
+            try { if (typeof renderDaySelector === 'function') renderDaySelector(); } catch (e) {}
+            try { if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout(); } catch (e) {}
+            try { if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard(); } catch (e) {}
+            try { if (typeof renderInjuryCheckboxes === 'function') renderInjuryCheckboxes(); } catch (e) {}
+            try { if (typeof renderInjuryPrehabProtocol === 'function') renderInjuryPrehabProtocol(); } catch (e) {}
+            try { if (typeof renderPainHistoryLogsUI === 'function') renderPainHistoryLogsUI(); } catch (e) {}
+            try { if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI(); } catch (e) {}
+
+            // 3. Nếu đang chọn tiếng Anh, dịch toàn bộ cây DOM sau khi đã vẽ xong
+            if (targetLang === 'en') {
+                translateAppDomTree(document.body, 'en');
             }
+
+            // 4. Kích hoạt lại MutationObserver sạch sẽ
+            if (_langMutationObserver) {
+                try { _langMutationObserver.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+            } else {
+                initLanguageObserver();
+            }
+
             if (showToast && typeof showToastNotification === 'function') {
                 showToastNotification(
                     targetLang === 'en' ? '🌐 Switched language to English (EN)' : '🌐 Đã chuyển ngôn ngữ sang Tiếng Việt (VI)',
@@ -8966,14 +9102,21 @@ function loadSelectedProfile() {
             const available = cfg.items.filter(it => it.ids.some(id => isBlockAvailable(document.getElementById(id))));
             let activeKey = activeSubTabs[tab];
             if (!available.some(it => it.key === activeKey)) activeKey = (available[0] || cfg.items[0]).key;
+            activeSubTabs[tab] = activeKey;
 
-            // 1. Ẩn/hiện các khối nội dung thuộc từng tab con
+            const activeItem = cfg.items.find(it => it.key === activeKey) || cfg.items[0];
+            const activeIds = new Set(activeItem ? activeItem.ids : []);
+            const allManagedIds = new Set();
+            cfg.items.forEach(it => it.ids.forEach(id => allManagedIds.add(id)));
+
+            // 1. Ẩn/hiện theo tập ID duy nhất (tránh lỗi ghi đè khi 2 tab con dùng chung 1 card như cardMacroTargetSummary)
+            allManagedIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('subtab-hidden', !activeIds.has(id));
+            });
+
             cfg.items.forEach(it => {
                 const isActive = it.key === activeKey;
-                it.ids.forEach(id => {
-                    const el = document.getElementById(id);
-                    if (el) el.classList.toggle('subtab-hidden', !isActive);
-                });
                 const btn = document.getElementById('subTabBtn_' + it.key);
                 if (btn) {
                     btn.classList.toggle('hidden', !available.includes(it));
@@ -8997,7 +9140,6 @@ function loadSelectedProfile() {
                 const visibleCols = colEls.filter(col =>
                     !col.classList.contains('subtab-hidden') && !col.classList.contains('subtab-col-hidden') && !col.classList.contains('hidden'));
                 if (visibleCols.length === 1) visibleCols[0].classList.add('subtab-fullwidth');
-                // Ẩn luôn khung lưới bao ngoài nếu không còn cột nào hiển thị (tránh khoảng trống thừa)
                 const wrap = colEls[0] && colEls[0].parentElement;
                 if (wrap && !(wrap.id || '').startsWith('tabContent_')) {
                     wrap.classList.toggle('subtab-col-hidden', visibleCols.length === 0);

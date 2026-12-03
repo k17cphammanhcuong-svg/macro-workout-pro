@@ -1,11 +1,11 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v12.5.1 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// MACRO & WORKOUT PRO v12.6.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Bài tập, 13 Giáo án, Thuật ngữ, Song ngữ VI/EN)
 // =========================================================================
 
-        const APP_VERSION = 'v12.5.1';
-        const APP_BUILD_DATE = '2026-12-02';
-        const APP_VERSION_TAG = `${APP_VERSION} · Clean Studio`;
+        const APP_VERSION = 'v12.6.0';
+        const APP_BUILD_DATE = '2026-12-03';
+        const APP_VERSION_TAG = `${APP_VERSION} · Light Studio`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 

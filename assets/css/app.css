@@ -18,16 +18,7 @@
             --macro-water-sky: #0ea5e9;
         }
 
-        html.dark {
-            --bg-app: #0c0a09;
-            --bg-card: #161311;
-            --bg-subcard: #211c19;
-            --text-main: #fafafa;
-            --text-sub: #a1a1aa;
-            --border-color: #2e2723;
-            --bg-input: #0c0a09;
-            --shadow-card: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
-        }
+        
 
         body, button, input, select, textarea, #fitnessGraphicCardCanvasArea {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
@@ -77,149 +68,39 @@
             background-color: #f4f4f5;
             border-color: #09090b;
         }
-        html.dark .caution-amber-card {
-            background-color: #18181b;
-            border-color: #a1a1aa;
-        }
-        html.dark .contraindicated-rose-card {
-            background-color: #18181b;
-            border-color: #fafafa;
-        }
+        
+        
 
         /* Ánh xạ nền, chữ & viền theo biến CSS cho các thẻ chưa khai báo lớp dark:* riêng */
-        html.dark .bg-white:not([class*="dark:bg-"]) {
-            background-color: var(--bg-card);
-            border-color: var(--border-color);
-            box-shadow: var(--shadow-card);
-        }
+        
 
-        html.dark .bg-slate-50:not([class*="dark:bg-"]),
-        html.dark .bg-slate-100:not([class*="dark:bg-"]),
-        html.dark .bg-white\/80:not([class*="dark:bg-"]),
-        html.dark .bg-white\/90:not([class*="dark:bg-"]) {
-            background-color: var(--bg-subcard);
-            border-color: var(--border-color);
-        }
+        
 
-        html.dark .bg-slate-200:not([class*="dark:bg-"]) {
-            background-color: #334155;
-            color: var(--text-main);
-        }
+        
 
-        html.dark .text-slate-900:not([class*="dark:text-"]),
-        html.dark .text-slate-800:not([class*="dark:text-"]) {
-            color: var(--text-main);
-        }
-        html.dark .text-slate-700:not([class*="dark:text-"]),
-        html.dark .text-slate-600:not([class*="dark:text-"]),
-        html.dark .text-slate-500:not([class*="dark:text-"]),
-        html.dark .text-slate-400:not([class*="dark:text-"]) {
-            color: var(--text-sub);
-        }
+        
+        
 
         /* Ô nhập liệu (Input / Select / Textarea) theo biến CSS trong Dark Mode */
-        html.dark input:not([type="checkbox"]):not([type="radio"]):not([class*="dark:bg-"]),
-        html.dark select:not([class*="dark:bg-"]),
-        html.dark textarea:not([class*="dark:bg-"]) {
-            background-color: var(--bg-input);
-            color: var(--text-main);
-            border-color: #475569;
-        }
-        html.dark input:focus,
-        html.dark select:focus,
-        html.dark textarea:focus {
-            border-color: #27272a;
-            box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.2);
-        }
-        html.dark input::placeholder,
-        html.dark textarea::placeholder {
-            color: #94a3b8;
-            opacity: 1;
-        }
+        
+        
+        
 
         /* 4 màu Macro & khối trạng thái dịu mắt trong Dark Mode (không dùng !important) */
-        html.dark .bg-red-50:not([class*="dark:bg-"]),
-        html.dark .bg-red-50\/70:not([class*="dark:bg-"]),
-        html.dark .bg-rose-50:not([class*="dark:bg-"]),
-        html.dark .bg-rose-50\/70:not([class*="dark:bg-"]) {
-            background-color: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.2);
-        }
-        html.dark .text-red-600:not([class*="dark:text-"]),
-        html.dark .text-red-700:not([class*="dark:text-"]),
-        html.dark .text-red-800:not([class*="dark:text-"]),
-        html.dark .text-red-900:not([class*="dark:text-"]),
-        html.dark .text-rose-600:not([class*="dark:text-"]),
-        html.dark .text-rose-700:not([class*="dark:text-"]),
-        html.dark .text-rose-800:not([class*="dark:text-"]),
-        html.dark .text-rose-900:not([class*="dark:text-"]) {
-            color: #e4e4e7;
-        }
+        
+        
 
-        html.dark .bg-emerald-50:not([class*="dark:bg-"]),
-        html.dark .bg-emerald-50\/70:not([class*="dark:bg-"]),
-        html.dark .bg-lime-50:not([class*="dark:bg-"]) {
-            background-color: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.2);
-        }
-        html.dark .text-emerald-600:not([class*="dark:text-"]),
-        html.dark .text-emerald-700:not([class*="dark:text-"]),
-        html.dark .text-emerald-800:not([class*="dark:text-"]),
-        html.dark .text-emerald-900:not([class*="dark:text-"]),
-        html.dark .text-lime-700:not([class*="dark:text-"]),
-        html.dark .text-lime-800:not([class*="dark:text-"]),
-        html.dark .text-lime-900:not([class*="dark:text-"]) {
-            color: #e4e4e7;
-        }
+        
+        
 
-        html.dark .bg-amber-50:not([class*="dark:bg-"]),
-        html.dark .bg-amber-50\/70:not([class*="dark:bg-"]),
-        html.dark .bg-amber-50\/80:not([class*="dark:bg-"]),
-        html.dark .bg-orange-50:not([class*="dark:bg-"]),
-        html.dark .bg-orange-50\/70:not([class*="dark:bg-"]),
-        html.dark .bg-orange-50\/80:not([class*="dark:bg-"]) {
-            background-color: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.2);
-        }
-        html.dark .text-amber-600:not([class*="dark:text-"]),
-        html.dark .text-amber-700:not([class*="dark:text-"]),
-        html.dark .text-amber-800:not([class*="dark:text-"]),
-        html.dark .text-amber-900:not([class*="dark:text-"]),
-        html.dark .text-orange-600:not([class*="dark:text-"]),
-        html.dark .text-orange-700:not([class*="dark:text-"]),
-        html.dark .text-orange-800:not([class*="dark:text-"]),
-        html.dark .text-orange-900:not([class*="dark:text-"]) {
-            color: #e4e4e7;
-        }
+        
+        
 
-        html.dark .bg-sky-50:not([class*="dark:bg-"]),
-        html.dark .bg-sky-50\/80:not([class*="dark:bg-"]),
-        html.dark .bg-indigo-50:not([class*="dark:bg-"]),
-        html.dark .bg-indigo-50\/70:not([class*="dark:bg-"]),
-        html.dark .bg-indigo-50\/80:not([class*="dark:bg-"]),
-        html.dark .bg-teal-50\/80:not([class*="dark:bg-"]) {
-            background-color: rgba(255, 255, 255, 0.08);
-            border-color: rgba(255, 255, 255, 0.2);
-        }
-        html.dark .text-sky-600:not([class*="dark:text-"]),
-        html.dark .text-sky-700:not([class*="dark:text-"]),
-        html.dark .text-sky-800:not([class*="dark:text-"]),
-        html.dark .text-sky-900:not([class*="dark:text-"]),
-        html.dark .text-indigo-600:not([class*="dark:text-"]),
-        html.dark .text-indigo-700:not([class*="dark:text-"]),
-        html.dark .text-indigo-900:not([class*="dark:text-"]),
-        html.dark .text-teal-900:not([class*="dark:text-"]) {
-            color: #e4e4e7;
-        }
+        
+        
 
         /* Đường kẻ bảng & phân cách trong Dark Mode */
-        html.dark .border-slate-100:not([class*="dark:border-"]),
-        html.dark .border-slate-200:not([class*="dark:border-"]),
-        html.dark .border-slate-300:not([class*="dark:border-"]),
-        html.dark .divide-slate-100:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]),
-        html.dark .divide-slate-200:not([class*="dark:divide-"]) > :not([hidden]) ~ :not([hidden]) {
-            border-color: var(--border-color);
-        }
+        
         .locked-field { opacity: 0.65; pointer-events: none; background-color: var(--bg-subcard); }
         /* Mobile Stepper cho Thực đơn */
         .food-step-btn.active {
@@ -245,11 +126,11 @@
         .subtab-bar { grid-column: 1 / -1; }
         .subtab-scroller { scrollbar-width: none; }
         .subtab-scroller::-webkit-scrollbar { display: none; }
-        .subtab-btn.subtab-active { background: #09090b; color: #ffffff; border-color: #09090b; box-shadow: 0 3px 10px rgba(234, 88, 12, 0.22); }
+        .subtab-btn.subtab-active { background: #ea580c !important; color: #ffffff !important; border-color: #ea580c !important; box-shadow: 0 2px 8px rgba(234, 88, 12, 0.24); }
         .subtab-btn.subtab-active .subtab-num { background: rgba(0,0,0,0.18); color: #ffffff; }
-        html.dark .subtab-scroller { background-color: var(--bg-card); border-color: var(--border-color); }
-        html.dark .subtab-btn:not(.subtab-active) { color: var(--text-sub); }
-        html.dark .subtab-btn:not(.subtab-active):hover { background-color: var(--bg-subcard); }
+        
+        
+        
 
         #printableA4StudentHandout { display: none; }
         @media print {
@@ -364,16 +245,8 @@
             border-color: #09090b;
             transform: scale(1.15);
         }
-        html.dark .term-info-badge {
-            background-color: #1e293b;
-            color: #fb923c;
-            border-color: #09090b;
-        }
-        html.dark .term-info-badge:hover {
-            background-color: #27272a;
-            color: #ffffff;
-            border-color: #27272a;
-        }
+        
+        
 
         .rpe-explain-chip {
             display: inline-flex;
@@ -394,16 +267,8 @@
             color: #ffffff;
             border-color: #09090b;
         }
-        html.dark .rpe-explain-chip {
-            background-color: #1e293b;
-            color: #f1f5f9;
-            border-color: #475569;
-        }
-        html.dark .rpe-explain-chip:hover {
-            background-color: #27272a;
-            color: #ffffff;
-            border-color: #27272a;
-        }
+        
+        
 
         /* 2. BONG BÓNG CHÚ THÍCH / GIẢI THÍCH THUẬT NGỮ (POPOVER) ĐỘ TƯƠNG PHẢN CAO */
         .gym-term-popover {
@@ -451,32 +316,12 @@
         }
 
         /* Dark mode cho Bong bóng Chú thích (Gym Obsidian HUD) */
-        html.dark .gym-term-popover {
-            background: linear-gradient(145deg, #0f172a 0%, #090d16 100%);
-            color: #f8fafc;
-            border: 2px solid #27272a;
-            box-shadow: 0 20px 45px -8px rgba(0, 0, 0, 0.8), 0 0 25px rgba(24, 24, 27, 0.2);
-        }
-        html.dark .gym-term-popover .popover-term-badge {
-            background: #27272a;
-            color: #ffffff;
-        }
-        html.dark .gym-term-popover .popover-term-title {
-            color: #fbbf24;
-        }
-        html.dark .gym-term-popover .popover-close-btn:hover {
-            background: #334155;
-            color: #ffffff;
-        }
-        html.dark .gym-term-popover .popover-term-desc {
-            color: #f1f5f9;
-        }
-        html.dark .gym-term-popover .popover-example-box {
-            background: #1e293b;
-            border: 1px solid #334155;
-            border-left: 4px solid #fbbf24;
-            color: #fde68a;
-        }
+        
+        
+        
+        
+        
+        
 
         /* 3. THÔNG BÁO TOAST NỔI (GYM HUD TOAST NOTIFICATION) */
         .gym-toast-notification {
@@ -519,88 +364,37 @@
         }
 
         /* 4. ĐỒNG BỘ DARK MODE CHO CÁC KHUNG THÔNG BÁO & GHI CHÚ KHÁC */
-        html.dark #deloadWeekActiveBanner {
-            background: #022c22;
-            border-color: #059669;
-            color: #ecfdf5;
-        }
-        html.dark #deloadWeekActiveBanner strong { color: #ffffff; }
-        html.dark #deloadWeekActiveBanner p { color: #a7f3d0; }
-        html.dark #deloadWeekActiveBanner code { background: #064e3b; color: #e4e4e7; }
-        html.dark #deloadWeekActiveBanner button { background: #065f46; border-color: #047857; color: #ecfdf5; }
+        
+        
+        
+        
+        
 
-        html.dark #excelProgramInfoBanner {
-            background: #27170a;
-            border-color: #52525b;
-            color: #fef3c7;
-        }
-        html.dark #excelProgramTitleBadge { color: #fbbf24; }
-        html.dark #excelProgramDescText { color: #fde68a; }
-        html.dark #excelProgramWarmupText { background: #451a03; border-color: #b45309; color: #fffbeb; }
+        
+        
+        
+        
 
-        html.dark #householdPortionLegendBanner {
-            background: var(--bg-card);
-            border-color: #a1a1aa;
-        }
-        html.dark #householdPortionLegendBanner strong { color: var(--text-main); }
-        html.dark #householdPortionLegendBanner .bg-white\/90 {
-            background: var(--bg-subcard);
-            border-color: var(--border-color);
-        }
-        html.dark #householdPortionLegendBanner .text-slate-600 { color: var(--text-sub); }
+        
+        
+        
+        
 
-        html.dark #weeklyOverreachingAlertBox,
-        html.dark #activeInjuryBannerWorkout {
-            background: #3f0708;
-            border-color: #dc2626;
-            color: #fee2e2;
-        }
-        html.dark #weeklyOverreachingAlertBox strong,
-        html.dark #activeInjuryBannerWorkout h3 { color: #ffffff; }
-        html.dark #activeInjuryDetailsList { color: #fca5a5; }
+        
+        
+        
 
         /* 5. NỀN GRADIENT SÁNG & VÒNG TRÒN TIẾN ĐỘ TRONG DARK MODE */
-        html.dark #memberTodayActionCard,
-        html.dark .from-orange-50:not([class*="dark:from-"]),
-        html.dark .via-white:not([class*="dark:via-"]),
-        html.dark .to-amber-50\/70:not([class*="dark:to-"]) {
-            background-image: linear-gradient(135deg, #111827 0%, #0f172a 60%, #1e1b18 100%);
-            background-color: var(--bg-card);
-            border-color: #09090b;
-        }
+        
 
-        html.dark #todayActionGreetingTitle {
-            color: #ffffff;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-        }
-        html.dark #memberTodayActionCard .border-orange-200\/70 {
-            border-color: var(--border-color);
-        }
-        html.dark #todayActionTimeBadge {
-            background-color: rgba(234, 88, 12, 0.2);
-            color: #e4e4e7;
-            border: 1px solid rgba(251, 146, 60, 0.4);
-        }
+        
+        
+        
 
-        html.dark .from-amber-50:not([class*="dark:from-"]),
-        html.dark .from-emerald-50:not([class*="dark:from-"]),
-        html.dark .from-sky-50:not([class*="dark:from-"]),
-        html.dark .from-indigo-50:not([class*="dark:from-"]) {
-            background-image: none;
-            background-color: var(--bg-subcard);
-            border-color: var(--border-color);
-        }
+        
 
-        html.dark #memberTodayActionCard svg text,
-        html.dark #memberTodayActionCard .ring-center-label {
-            fill: #ffffff;
-            color: #ffffff;
-        }
-        html.dark #memberTodayActionCard .rounded-full.bg-white,
-        html.dark #memberTodayActionCard .rounded-full.bg-slate-50 {
-            background-color: var(--bg-app);
-            color: #ffffff;
-        }
+        
+        
 
         /* =========================================================================
            v12.0: SKELETON LOADING, SUPERSET BRACKET, SWIPE-TO-COMPLETE & PIP BUBBLE
@@ -615,10 +409,7 @@
             animation: skeletonPulseShimmer 1.4s infinite linear;
             border-radius: 12px;
         }
-        html.dark .cloud-skeleton-shimmer {
-            background: linear-gradient(90deg, rgba(30, 41, 59, 0.5) 25%, rgba(51, 65, 85, 0.85) 50%, rgba(30, 41, 59, 0.5) 75%);
-            background-size: 200% 100%;
-        }
+        
         .cloud-skeleton-active {
             position: relative !important;
             pointer-events: none !important;
@@ -640,11 +431,7 @@
             animation: skeletonPulseShimmer 1.3s infinite linear;
             backdrop-filter: blur(3px);
         }
-        html.dark .cloud-skeleton-active::after {
-            color: #e4e4e7;
-            background: linear-gradient(90deg, rgba(15, 23, 42, 0.88) 25%, rgba(30, 41, 59, 0.95) 50%, rgba(15, 23, 42, 0.88) 75%);
-            background-size: 200% 100%;
-        }
+        
 
         /* Đường viền ngoặc gộp nhóm Superset / Giant-set trực quan */
         .superset-bracket-start {
@@ -691,14 +478,7 @@
         }
 
         /* Hevy / Strong Cobalt Blue Accent (Light & Dark) */
-        html.dark .tab-active,
-        html.dark .day-active,
-        html.dark .sub-tab-active {
-            background: #ea580c !important;
-            color: #ffffff !important;
-            border-color: #f97316 !important;
-            box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
-        }
+        
         .sub-tab-active {
             background: #ea580c !important;
             color: #ffffff !important;
@@ -709,9 +489,9 @@
             border-color: #ea580c !important;
             box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16) !important;
         }
-        html.dark input[type="range"] { accent-color: #f97316; }
+        
         .mobile-nav-btn-active { color: #ea580c !important; }
-        html.dark .mobile-nav-btn-active { color: #fb923c !important; }
+        
 
         /* =========================================================================
            CLEAN STUDIO DE-CLUTTER LAYER (v12.5.0)
@@ -726,11 +506,7 @@
             border-color: rgba(228, 228, 231, 0.55);
             box-shadow: none;
         }
-        html.dark .rounded-2xl .rounded-xl.border:not(input):not(select):not(textarea):not(button),
-        html.dark .rounded-2xl .rounded-2xl.border:not(input):not(select):not(textarea):not(button) {
-            border-color: rgba(63, 63, 70, 0.55);
-            box-shadow: none;
-        }
+        
         /* Giảm độ dày viền 2px xuống 1px tinh tế */
         .border-2:not(.danger-pulse) {
             border-width: 1px;
