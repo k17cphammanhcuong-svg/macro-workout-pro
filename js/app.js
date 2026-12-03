@@ -861,10 +861,11 @@ function initAuthAndPermissions() {
 
                     ${exItems.length > 0 ? `
                     <div class="flex flex-wrap gap-1.5 pt-1">
-                        ${exItems.slice(0, 5).map((ex, i) => `
+                        ${exItems.slice(0, 6).map((ex, i) => `
                             <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-[11px]">
                                 <span class="font-extrabold text-orange-600">#${i + 1}</span>
-                                <span class="font-bold text-slate-800 truncate max-w-[170px]">${ex.name.split('(')[0].trim()}</span>
+                                ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
+                                <span class="font-bold text-slate-800 truncate max-w-[165px]">${ex.name.split('(')[0].trim()}</span>
                                 <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${ex.reps}</span>
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
                             </div>
@@ -1023,6 +1024,39 @@ function initAuthAndPermissions() {
             };
         }
 
+        function getReadinessHistoryKey() {
+            const name = document.getElementById('clientName')?.value.trim() || 'default';
+            return `macro_readiness_hist_v13_${name}`;
+        }
+
+        function recordDailyReadinessHistory(pct) {
+            try {
+                const today = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+                const hist = JSON.parse(localStorage.getItem(getReadinessHistoryKey()) || '{}') || {};
+                hist[today] = pct;
+                // Giữ tối đa 14 ngày gần nhất
+                const keys = Object.keys(hist).sort().slice(-14);
+                const trimmed = {};
+                keys.forEach(k => { trimmed[k] = hist[k]; });
+                localStorage.setItem(getReadinessHistoryKey(), JSON.stringify(trimmed));
+            } catch (e) {}
+        }
+
+        function getConsecutiveLowReadinessDays(threshold = 55) {
+            try {
+                const hist = JSON.parse(localStorage.getItem(getReadinessHistoryKey()) || '{}') || {};
+                const keys = Object.keys(hist).sort().reverse();
+                let streak = 0;
+                for (const k of keys) {
+                    if (Number(hist[k]) < threshold) streak += 1;
+                    else break;
+                }
+                return streak;
+            } catch (e) {
+                return 0;
+            }
+        }
+
         function setDailyReadinessMetric(field, val) {
             if (!['sleep', 'energy', 'soreness'].includes(field)) return;
             const cur = getTodayDailyReadiness();
@@ -1030,8 +1064,10 @@ function initAuthAndPermissions() {
             try { localStorage.setItem(getDailyReadinessStorageKey(), JSON.stringify(cur)); } catch (e) {}
             const advice = computeDailyReadinessAdvice(cur);
             if (advice) {
+                recordDailyReadinessHistory(advice.pct);
                 window._dailyReadinessExpanded = false;
                 showToastNotification(`🔋 Readiness hôm nay: ${advice.pct}% — ${advice.badge}`, '🔋');
+                if (typeof renderMesocycleTrackerUI === 'function') renderMesocycleTrackerUI();
             }
             renderMemberTodayActionCard();
         }
@@ -2428,7 +2464,7 @@ function initAuthAndPermissions() {
                 mon: { title: 'Push A (Ngực - Vai - Tay sau)', items: [
                     { id: 'bench_press', name: 'Barbell Bench Press (Đẩy ngực ngang đòn)', muscle: 'Ngực giữa, Vai trước, Tay sau', sets: 4, reps: '6-8', note: 'RPE 8 (80% 1RM)', rest: 120 },
                     { id: 'incline_db_press', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', muscle: 'Ngực trên, Vai trước', sets: 3, reps: '8-10', note: 'RPE 8', rest: 90 },
-                    { id: 'pec_deck_fly', name: 'Pec Deck Machine Fly (Máy ép ngực cô lập)', muscle: 'Cô lập Ngực giữa', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
+                    { id: 'pec_deck_fly', name: 'Seated / Standing Cable Crossover Fly (Ép ngực cáp chữ thập)', muscle: 'Cô lập Ngực giữa', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
                     { id: 'lateral_raise', name: 'Dumbbell / Cable Lateral Raise (Bay vai ngang)', muscle: 'Cơ vai giữa (Side Delts)', sets: 4, reps: '12-15', note: 'Kiểm soát', rest: 60 },
                     { id: 'tricep_pushdown', name: 'Cable Tricep Pushdown (Duỗi cáp tay sau)', muscle: 'Tay sau (Triceps)', sets: 3, reps: '10-15', note: 'RPE 8.5', rest: 60 },
                     { id: 'overhead_tricep_ext', name: 'Overhead Cable Tricep Extension (Duỗi tay sau qua đầu)', muscle: 'Đầu dài tay sau', sets: 3, reps: '12-15', note: 'Kéo giãn sâu', rest: 60 }
@@ -2446,7 +2482,7 @@ function initAuthAndPermissions() {
                     { id: 'romanian_deadlift', name: 'Romanian Deadlift - RDL (Deadlift chân thẳng)', muscle: 'Đùi sau, Mông', sets: 3, reps: '8-10', note: 'Căng đùi sau', rest: 120 },
                     { id: 'leg_press', name: '45° Leg Press (Đạp đùi máy)', muscle: 'Đùi trước, Mông', sets: 3, reps: '10-12', note: 'RPE 8', rest: 90 },
                     { id: 'seated_leg_curl', name: 'Seated / Lying Leg Curl (Máy móc đùi sau cô lập)', muscle: 'Đùi sau (Hamstrings)', sets: 3, reps: '12-15', note: 'Móc sâu giữ 1s', rest: 60 },
-                    { id: 'calf_raise', name: 'Standing Calf Raise (Nhón bắp chân)', muscle: 'Bắp chân', sets: 3, reps: '15-20', note: 'Hết biên độ', rest: 60 },
+                    { id: 'calf_raise', name: 'Standing Smith / DB Calf Raise (Nhón bắp chân đứng)', muscle: 'Bắp chân', sets: 3, reps: '15-20', note: 'Hết biên độ', rest: 60 },
                     { id: 'hanging_leg_raise', name: 'Hanging Leg Raise / Cable Crunch (Treo người nâng chân)', muscle: 'Cơ bụng', sets: 3, reps: '12-15', note: 'Kiểm soát', rest: 60 }
                 ]},
                 thu: { title: 'Nghỉ ngơi / Phục hồi chủ động', items: [] },
@@ -2454,15 +2490,15 @@ function initAuthAndPermissions() {
                     { id: 'overhead_press', name: 'Overhead Press - OHP (Đẩy vai đứng/ngồi)', muscle: 'Vai, Tay sau', sets: 4, reps: '6-8', note: 'RPE 8', rest: 120 },
                     { id: 'barbell_row', name: 'Bent-Over Barbell Row (Gập người kéo tạ đòn)', muscle: 'Lưng giữa, Xô', sets: 4, reps: '8-10', note: 'RPE 8', rest: 90 },
                     { id: 'chest_dips', name: 'Chest Dips (Xà kép tập ngực)', muscle: 'Ngực dưới, Tay sau', sets: 3, reps: '8-12', note: 'RPE 8', rest: 90 },
-                    { id: 'straight_arm_pulldown', name: 'Straight Arm Pulldown / DB Pullover', muscle: 'Cô lập Cơ xô (Lats)', sets: 3, reps: '12-15', note: 'Ép sát đùi', rest: 60 },
-                    { id: 'reverse_pec_deck', name: 'Reverse Pec Deck / Rear Delt Fly (Ép ngực ngược)', muscle: 'Vai sau (Rear Delts)', sets: 3, reps: '12-15', note: 'Mở rộng vai sau', rest: 60 },
+                    { id: 'straight_arm_pulldown', name: 'Straight Arm Cable Pulldown / DB Pullover', muscle: 'Cô lập Cơ xô (Lats)', sets: 3, reps: '12-15', note: 'Ép sát đùi', rest: 60 },
+                    { id: 'reverse_pec_deck', name: 'Cross-Body Cable Rear Delt Fly (Kéo cáp chéo vai sau)', muscle: 'Vai sau (Rear Delts)', sets: 3, reps: '12-15', note: 'Mở rộng vai sau', rest: 60 },
                     { id: 'incline_db_curl', name: 'Incline Dumbbell Curl (Cuốn tạ đơn ghế dốc)', muscle: 'Đầu dài cơ nhị đầu', sets: 3, reps: '10-12', note: 'Kéo giãn tay trước', rest: 60 }
                 ]},
                 sat: { title: 'Lower Body (Thân Dưới & Core)', items: [
                     { id: 'hip_thrust', name: 'Barbell / DB Hip Thrust (Đẩy hông kích hoạt mông)', muscle: 'Cơ mông lớn', sets: 4, reps: '8-12', note: 'Siết đỉnh 2s', rest: 90 },
                     { id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat (Chùng chân một bên)', muscle: 'Đùi trước, Mông', sets: 3, reps: '10/chân', note: 'RPE 8', rest: 90 },
                     { id: 'leg_extension', name: 'Seated Leg Extension (Máy đá đùi trước cô lập)', muscle: 'Đùi trước (Quadriceps)', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
-                    { id: 'seated_calf_raise', name: 'Seated Calf Raise (Máy nhón bắp chân ngồi - Cơ dép Soleus)', muscle: 'Bắp chân sâu', sets: 3, reps: '15-20', note: 'Giữ đỉnh 1s', rest: 45 },
+                    { id: 'seated_calf_raise', name: 'Smith Machine Seated Calf Raise (Nhón bắp chân ngồi máy Smith)', muscle: 'Bắp chân sâu', sets: 3, reps: '15-20', note: 'Giữ đỉnh 1s', rest: 45 },
                     { id: 'cable_crunch', name: 'Kneeling Cable Crunch (Quỳ gập bụng kéo cáp)', muscle: 'Cơ bụng 6 múi', sets: 3, reps: '12-15', note: 'Cuộn đốt sống ngực', rest: 60 }
                 ]},
                 sun: { title: 'Nghỉ hoàn toàn (Rest Day)', items: [] }
@@ -2614,28 +2650,133 @@ function initAuthAndPermissions() {
             showToastNotification(`Đã thêm bài tập "${name}"!`, '➕');
         }
 
+        let currentEquipmentFilter = 'all';
+        let currentExerciseSearchQuery = '';
+
+        function normalizeSearchVietnamese(str) {
+            return String(str || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .toLowerCase()
+                .trim();
+        }
+
         function filterExercises(cat) {
-            currentExerciseFilter = cat;
+            currentExerciseFilter = cat || 'all';
             renderExerciseLibrary();
+        }
+
+        function filterExercisesByEquipment(equip) {
+            currentEquipmentFilter = equip || 'all';
+            renderExerciseLibrary();
+        }
+
+        function onExerciseLibSearchInput(val) {
+            currentExerciseSearchQuery = String(val || '');
+            renderExerciseLibrary();
+        }
+
+        function resetExerciseLibraryFilters() {
+            currentExerciseFilter = 'all';
+            currentEquipmentFilter = 'all';
+            currentExerciseSearchQuery = '';
+            const inp = document.getElementById('exerciseLibSearchInput');
+            if (inp) inp.value = '';
+            renderExerciseLibrary();
+        }
+
+        function updateExerciseLibraryFilterChipStates() {
+            // 1. Highlight chip Nhóm cơ / Mục tiêu
+            document.querySelectorAll('#exLibCatFilterBar [data-cat-filter]').forEach(btn => {
+                const key = btn.getAttribute('data-cat-filter');
+                const active = key === currentExerciseFilter;
+                if (active) {
+                    btn.className = 'ex-cat-chip px-3 py-1.5 rounded-lg bg-orange-600 text-white font-bold shadow-sm hover:bg-orange-700 transition';
+                } else if (key === 'flagged') {
+                    btn.className = 'ex-cat-chip px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold transition';
+                } else if (key === 'forearms') {
+                    btn.className = 'ex-cat-chip px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold transition';
+                } else if (key === 'cardio') {
+                    btn.className = 'ex-cat-chip px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold transition';
+                } else {
+                    btn.className = 'ex-cat-chip px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-zinc-100 text-slate-700 font-semibold transition';
+                }
+            });
+
+            // 2. Đếm số lượng theo thiết bị (trong tập đang lọc theo nhóm cơ hiện tại) + Highlight chip Thiết bị
+            let basePool = EXERCISE_LIBRARY;
+            if (currentExerciseFilter === 'flagged') {
+                basePool = EXERCISE_LIBRARY.filter(e => getExerciseWarnings(e.id).length > 0);
+            } else if (currentExerciseFilter !== 'all') {
+                basePool = EXERCISE_LIBRARY.filter(e => e.cat === currentExerciseFilter);
+            }
+            const equipCounts = { all: basePool.length };
+            basePool.forEach(e => {
+                const eq = (typeof getExerciseEquipmentKey === 'function') ? getExerciseEquipmentKey(e) : (e.equipment || 'free_weights');
+                equipCounts[eq] = (equipCounts[eq] || 0) + 1;
+            });
+
+            document.querySelectorAll('#exLibEquipFilterBar [data-equip-filter]').forEach(btn => {
+                const key = btn.getAttribute('data-equip-filter');
+                const active = key === currentEquipmentFilter;
+                const meta = (typeof EQUIPMENT_META !== 'undefined' && EQUIPMENT_META[key]) ? EQUIPMENT_META[key] : null;
+                const cnt = equipCounts[key] || 0;
+                if (key === 'all') {
+                    btn.textContent = `Tất cả thiết bị (${cnt})`;
+                    btn.className = active
+                        ? 'ex-equip-chip px-2.5 py-1 rounded-lg bg-zinc-900 text-white font-bold border border-zinc-900 shadow-sm transition'
+                        : 'ex-equip-chip px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold border border-slate-200 transition';
+                } else if (meta) {
+                    btn.textContent = `${meta.icon} ${meta.label} (${cnt})`;
+                    btn.className = active
+                        ? 'ex-equip-chip px-2.5 py-1 rounded-lg bg-zinc-900 text-white font-bold border border-zinc-900 shadow-sm transition'
+                        : `ex-equip-chip px-2.5 py-1 rounded-lg ${meta.badgeClass} border font-semibold hover:opacity-90 transition`;
+                }
+            });
         }
 
         function renderExerciseLibrary() {
             document.querySelectorAll('.js-ex-lib-count').forEach(el => {
                 el.innerText = EXERCISE_LIBRARY.length;
             });
+            updateExerciseLibraryFilterChipStates();
+
             const grid = document.getElementById('exerciseLibraryGrid');
             if (!grid) return;
             grid.innerHTML = '';
 
             let filtered = EXERCISE_LIBRARY;
             if (currentExerciseFilter === 'flagged') {
-                filtered = EXERCISE_LIBRARY.filter(e => getExerciseWarnings(e.id).length > 0);
+                filtered = filtered.filter(e => getExerciseWarnings(e.id).length > 0);
             } else if (currentExerciseFilter !== 'all') {
-                filtered = EXERCISE_LIBRARY.filter(e => e.cat === currentExerciseFilter);
+                filtered = filtered.filter(e => e.cat === currentExerciseFilter);
+            }
+
+            if (currentEquipmentFilter && currentEquipmentFilter !== 'all') {
+                filtered = filtered.filter(e => {
+                    const eq = (typeof getExerciseEquipmentKey === 'function') ? getExerciseEquipmentKey(e) : (e.equipment || 'free_weights');
+                    return eq === currentEquipmentFilter;
+                });
+            }
+
+            const qNorm = normalizeSearchVietnamese(currentExerciseSearchQuery);
+            if (qNorm) {
+                filtered = filtered.filter(e => {
+                    const eqMeta = (typeof getExerciseEquipmentMeta === 'function') ? getExerciseEquipmentMeta(e) : null;
+                    const hay = normalizeSearchVietnamese(`${e.name} ${e.muscle} ${e.cue || ''} ${eqMeta ? eqMeta.label : ''}`);
+                    return hay.includes(qNorm);
+                });
+            }
+
+            const countBadge = document.getElementById('exerciseLibMatchCount');
+            if (countBadge) {
+                countBadge.innerText = `Hiển thị ${filtered.length} / ${EXERCISE_LIBRARY.length} bài`;
             }
 
             if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full py-6 text-center text-slate-400 italic">Không có bài tập nào nằm trong bộ lọc này.</div>`;
+                grid.innerHTML = `<div class="col-span-full py-6 text-center text-slate-400 italic space-y-2"><div>Không có bài tập nào khớp bộ lọc nhóm cơ &amp; thiết bị hiện tại.</div><button type="button" onclick="resetExerciseLibraryFilters()" class="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-bold not-italic">↺ Hiện lại tất cả ${EXERCISE_LIBRARY.length} bài</button></div>`;
                 return;
             }
 
@@ -2643,6 +2784,7 @@ function initAuthAndPermissions() {
                 const warnings = getExerciseWarnings(ex.id);
                 const isFlagged = warnings.length > 0;
                 const hasContraindicated = warnings.some(w => w.severity === 'contraindicated');
+                const equipBadgeHtml = (typeof buildEquipmentBadgeHtml === 'function') ? buildEquipmentBadgeHtml(ex, false) : '';
 
                 const card = document.createElement('div');
                 card.className = isFlagged 
@@ -2665,13 +2807,16 @@ function initAuthAndPermissions() {
                                 ${ex.anatomy ? renderAnatomySVG(ex.anatomy.view, ex.anatomy.primary, ex.anatomy.secondary) : generateAnatomySVG(ex)}
                             </div>
                             <div class="space-y-1 flex-1">
-                                <div class="flex flex-wrap gap-1">
+                                <div class="flex flex-wrap gap-1 items-center">
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded ${ex.type === 'Compound' ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-700'}">${ex.type}</span>
+                                    ${equipBadgeHtml}
+                                    ${ex.cat === 'forearms' ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">✊ Cẳng tay</span>' : ''}
+                                    ${ex.cat === 'cardio' ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">🫀 LISS Zone 2</span>' : ''}
                                     ${isFlagged ? (hasContraindicated
                                         ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-white uppercase">⛔ Chống chỉ định</span>'
                                         : '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-white">⚠️ Lưu ý điều chỉnh</span>') : ''}
                                 </div>
-                                <h3 class="text-xs font-bold ${isFlagged ? (hasContraindicated ? 'text-black' : 'text-black') : 'text-slate-800'} leading-snug">${ex.name}</h3>
+                                <h3 class="text-xs font-bold ${isFlagged ? 'text-black' : 'text-slate-800'} leading-snug">${ex.name}</h3>
                                 <p class="text-[11px] text-zinc-900 font-semibold">🎯 ${ex.muscle}</p>
                                 <p class="text-[11px] text-slate-500 leading-relaxed">${ex.cue}</p>
                             </div>
@@ -2680,7 +2825,7 @@ function initAuthAndPermissions() {
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[11px]">
                         <span class="text-slate-500">Đề xuất: <strong class="text-slate-800">${ex.defaultSets}x${ex.defaultReps}</strong></span>
-                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-orange-600 hover:bg-orange-600' : 'bg-orange-600 hover:bg-orange-600'} text-white font-bold rounded-lg transition">
+                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition">
                             + Thêm vào ngày chọn
                         </button>
                     </div>
@@ -2693,6 +2838,241 @@ function initAuthAndPermissions() {
             }
         }
 
+        // =========================================================================
+        // P1 + F1 + F3 (v13.0.0): HỆ TẬP LUYỆN NATURAL/ENHANCED, MẪU RIÊNG PT & MESOCYCLE
+        // =========================================================================
+        let currentAthleteTier = 'natural';
+        let currentMesocycleWeek = 1;
+        const PT_CUSTOM_TPL_KEY = 'macro_pt_custom_programs_v13';
+
+        function getAthleteTier() {
+            return currentAthleteTier === 'enhanced' ? 'enhanced' : 'natural';
+        }
+
+        function getAthleteTierMeta() {
+            const tier = getAthleteTier();
+            if (typeof ATHLETE_TIER_CONFIG !== 'undefined' && ATHLETE_TIER_CONFIG[tier]) {
+                return ATHLETE_TIER_CONFIG[tier];
+            }
+            return { key: 'natural', badge: '🟢 NATURAL', optimalMin: 10, optimalMax: 18, nearMrvMax: 20, overloadAbove: 20, barScaleMax: 24, deloadCycleWeeks: 6, proteinHint: '1.8–2.2 g/kg', summary: '' };
+        }
+
+        function renderAthleteTierUI() {
+            const tier = getAthleteTier();
+            const meta = getAthleteTierMeta();
+            const btnNat = document.getElementById('btnTierNatural');
+            const btnEnh = document.getElementById('btnTierEnhanced');
+            const sumEl = document.getElementById('workoutAthleteTierSummaryText');
+
+            if (btnNat) {
+                btnNat.className = tier === 'natural'
+                    ? 'tier-btn-active-natural px-2.5 py-1 rounded-md text-[11px] font-extrabold border border-transparent transition'
+                    : 'px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 hover:bg-slate-200 border border-transparent transition';
+            }
+            if (btnEnh) {
+                btnEnh.className = tier === 'enhanced'
+                    ? 'tier-btn-active-enhanced px-2.5 py-1 rounded-md text-[11px] font-extrabold border border-transparent transition'
+                    : 'px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 hover:bg-slate-200 border border-transparent transition';
+            }
+            if (sumEl) {
+                sumEl.innerText = `MRV: ${meta.optimalMin}–${meta.optimalMax} sets tối ưu (>${meta.overloadAbove} quá tải) • Deload mỗi ${meta.deloadCycleWeeks} tuần • Đạm ${meta.proteinHint}`;
+            }
+        }
+
+        function setAthleteTier(tier, silent = false) {
+            currentAthleteTier = (tier === 'enhanced') ? 'enhanced' : 'natural';
+            const meta = getAthleteTierMeta();
+            if (currentMesocycleWeek > meta.deloadCycleWeeks) currentMesocycleWeek = meta.deloadCycleWeeks;
+            renderAthleteTierUI();
+            renderMesocycleTrackerUI();
+            if (typeof renderWeeklyVolumeDashboard === 'function') renderWeeklyVolumeDashboard();
+            if (selectedWorkoutProgramKey) renderWorkoutProgramBanner(selectedWorkoutProgramKey);
+            if (!silent) {
+                saveWorkingDraftToLocal();
+                showToastNotification(`${meta.badge}: Đã đồng bộ ngưỡng MRV (${meta.optimalMin}–${meta.optimalMax} sets) & Chu kỳ Deload ${meta.deloadCycleWeeks} tuần!`, '🧬');
+            }
+        }
+
+        function changeMesocycleWeek(delta) {
+            const maxW = getAthleteTierMeta().deloadCycleWeeks || 6;
+            let nextW = (parseInt(currentMesocycleWeek) || 1) + delta;
+            if (nextW < 1) nextW = 1;
+            if (nextW > maxW) nextW = 1; // Xoay vòng sang Chu kỳ mới (Tuần 1)
+            currentMesocycleWeek = nextW;
+            renderMesocycleTrackerUI();
+            saveWorkingDraftToLocal();
+        }
+
+        function renderMesocycleTrackerUI() {
+            const bar = document.getElementById('mesocycleTrackerBar');
+            if (!bar) return;
+            const meta = getAthleteTierMeta();
+            const totalWeeks = meta.deloadCycleWeeks || 6;
+            const curWeek = Math.max(1, Math.min(totalWeeks, parseInt(currentMesocycleWeek) || 1));
+            currentMesocycleWeek = curWeek;
+
+            const lowReadyDays = (typeof getConsecutiveLowReadinessDays === 'function') ? getConsecutiveLowReadinessDays(55) : 0;
+            const isDeloadWeekReached = curWeek >= totalWeeks;
+            const needAutoDeload = !isDeloadWeek && (isDeloadWeekReached || lowReadyDays >= 3);
+
+            const dotsHtml = Array.from({ length: totalWeeks }, (_, i) => {
+                const wNum = i + 1;
+                const cls = wNum === totalWeeks
+                    ? (curWeek === totalWeeks ? 'meso-week-dot meso-week-dot-deload' : 'meso-week-dot')
+                    : (wNum < curWeek ? 'meso-week-dot meso-week-dot-done' : (wNum === curWeek ? 'meso-week-dot meso-week-dot-current' : 'meso-week-dot'));
+                return `<span class="${cls}" title="Tuần ${wNum}/${totalWeeks}${wNum === totalWeeks ? ' (Tuần Deload)' : ''}"></span>`;
+            }).join('');
+
+            const deloadReason = lowReadyDays >= 3
+                ? `Daily Readiness < 55% liên tiếp ${lowReadyDays} ngày`
+                : `Đã tới Tuần ${curWeek}/${totalWeeks} của chu kỳ ${meta.badge}`;
+
+            bar.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="font-extrabold text-slate-800">📆 Chu kỳ Mesocycle:</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${curWeek >= totalWeeks ? 'bg-emerald-600 text-white' : 'bg-orange-50 text-orange-700 border border-orange-200'}">Tuần ${curWeek} / ${totalWeeks}${curWeek === totalWeeks ? ' (Deload)' : ''}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${meta.key === 'enhanced' ? 'tier-badge-enhanced' : 'tier-badge-natural'}">${meta.badge}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button type="button" onclick="changeMesocycleWeek(-1)" class="px-2 py-0.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-md text-[11px] font-extrabold text-slate-700" title="Lùi tuần">◀</button>
+                        <button type="button" onclick="changeMesocycleWeek(1)" class="px-2.5 py-0.5 bg-white hover:bg-slate-100 border border-slate-300 rounded-md text-[11px] font-extrabold text-slate-700" title="Sang tuần tiếp theo">${curWeek >= totalWeeks ? '↺ Chu kỳ mới' : 'Tuần tiếp ▶'}</button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">${dotsHtml}</div>
+                ${needAutoDeload ? `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-2 text-[11px] text-amber-900">
+                    <span>🌿 <strong>Gợi ý Deload tự động:</strong> ${deloadReason}. Nên giảm tải 1 tuần (-40% sets, -15% tạ) để phục hồi CNS &amp; khớp!</span>
+                    <button type="button" onclick="toggleDeloadWeekMode()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-extrabold text-[11px] whitespace-nowrap transition">🌿 Bật Deload ngay</button>
+                </div>` : ''}
+            `;
+        }
+
+        function getPtCustomWorkoutTemplates() {
+            try {
+                return JSON.parse(localStorage.getItem(PT_CUSTOM_TPL_KEY) || '{}') || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function savePtCustomWorkoutTemplates(map) {
+            try { localStorage.setItem(PT_CUSTOM_TPL_KEY, JSON.stringify(map || {})); } catch (e) {}
+        }
+
+        function populateCustomTemplatesOptgroup() {
+            const group = document.getElementById('ptCustomTemplatesOptgroup');
+            if (!group) return;
+            const map = getPtCustomWorkoutTemplates();
+            const keys = Object.keys(map);
+            if (keys.length === 0) {
+                group.innerHTML = `<option value="" disabled>(Chưa có mẫu riêng — bấm "💾 Lưu mẫu riêng")</option>`;
+            } else {
+                group.innerHTML = keys.map(k => {
+                    const p = map[k];
+                    const tBadge = p.tier === 'enhanced' ? '🟣' : (p.tier === 'hybrid' ? '🔵' : '🟢');
+                    return `<option value="${k}">⭐ ${tBadge} ${p.title}</option>`;
+                }).join('');
+            }
+            const delBtn = document.getElementById('btnDeleteCustomWorkoutTpl');
+            if (delBtn) {
+                delBtn.classList.toggle('hidden', !(selectedWorkoutProgramKey && selectedWorkoutProgramKey.startsWith('custom_') && map[selectedWorkoutProgramKey]));
+            }
+        }
+
+        function saveCurrentPlanAsCustomTemplate() {
+            if (!isCurrentUserAdmin()) {
+                showToastNotification('🔒 Chỉ tài khoản PT/Admin mới được lưu Giáo án mẫu riêng!', '🔒');
+                return;
+            }
+            const defaultName = `Giáo án ${document.getElementById('clientName')?.value.trim() || 'PT'} (${getAthleteTier() === 'enhanced' ? 'Enhanced' : 'Natural'})`;
+            const name = prompt('Nhập tên Giáo án mẫu riêng của bạn (tái sử dụng cho mọi học viên):', defaultName);
+            if (!name || !name.trim()) return;
+
+            const tier = getAthleteTier();
+            const key = 'custom_' + Date.now();
+            const map = getPtCustomWorkoutTemplates();
+            map[key] = {
+                title: name.trim(),
+                tier,
+                desc: `Giáo án mẫu riêng do PT thiết kế (${tier === 'enhanced' ? '🟣 Hệ Enhanced' : '🟢 Hệ Natural'}) — Lưu ngày ${new Date().toLocaleDateString('vi-VN')}.`,
+                warmup: '🔥 Khởi động khớp 5–7 phút + 2 hiệp làm ấm tăng dần (W) trước khi vào hiệp chính.',
+                schedule: JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}))
+            };
+            savePtCustomWorkoutTemplates(map);
+            selectedWorkoutProgramKey = key;
+            populateCustomTemplatesOptgroup();
+            const sel = document.getElementById('excelWorkoutTemplateSelect');
+            if (sel) sel.value = key;
+            renderWorkoutProgramBanner(key);
+            showToastNotification(`⭐ Đã lưu "${name.trim()}" vào Giáo án riêng của PT!`, '💾');
+        }
+
+        function deleteSelectedCustomWorkoutTemplate() {
+            if (!isCurrentUserAdmin()) return;
+            if (!selectedWorkoutProgramKey || !selectedWorkoutProgramKey.startsWith('custom_')) return;
+            const map = getPtCustomWorkoutTemplates();
+            const target = map[selectedWorkoutProgramKey];
+            if (!target) return;
+            delete map[selectedWorkoutProgramKey];
+            savePtCustomWorkoutTemplates(map);
+            selectedWorkoutProgramKey = '';
+            populateCustomTemplatesOptgroup();
+            const sel = document.getElementById('excelWorkoutTemplateSelect');
+            if (sel) sel.value = '';
+            showToastNotification(`🗑️ Đã xóa giáo án mẫu riêng "${target.title}".`, '🗑️');
+        }
+
+        function renderWorkoutProgramBanner(tplKey) {
+            const infoBanner = document.getElementById('excelProgramInfoBanner');
+            if (!infoBanner) return;
+            const tierBadgeEl = document.getElementById('excelProgramTierBadge');
+            const titleEl = document.getElementById('excelProgramTitleBadge');
+            const descEl = document.getElementById('excelProgramDescText');
+            const tierNoteEl = document.getElementById('excelProgramTierNote');
+            const warmupEl = document.getElementById('excelProgramWarmupText');
+
+            const customMap = getPtCustomWorkoutTemplates();
+            const customProg = (tplKey && customMap[tplKey]) ? customMap[tplKey] : null;
+            const builtInProg = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tplKey]) ? EXCEL_WORKOUT_PROGRAMS[tplKey] : null;
+            const tierInfo = (typeof WORKOUT_PROGRAM_TIERS !== 'undefined' && WORKOUT_PROGRAM_TIERS[tplKey])
+                ? WORKOUT_PROGRAM_TIERS[tplKey]
+                : (customProg ? { tier: customProg.tier || 'natural', freq: 'Tùy chỉnh PT', vol: 'Theo thiết kế PT', rir: '1-2 RIR', note: `⭐ Mẫu giáo án riêng của PT (${customProg.tier === 'enhanced' ? '🟣 Enhanced' : '🟢 Natural'}).` } : null);
+
+            if (!builtInProg && !customProg && !tierInfo) {
+                infoBanner.classList.add('hidden');
+                return;
+            }
+
+            const progObj = builtInProg || customProg || {
+                title: tplKey === 'ppl' ? 'Push / Pull / Legs (6 buổi)' : (tplKey === 'ul' ? 'Upper / Lower (4 buổi)' : 'Full Body (3 buổi)'),
+                desc: 'Mẫu giáo án tiêu chuẩn tích hợp sẵn.',
+                warmup: '🔥 Khởi động 5–7p xoay khớp + 2 hiệp khởi động tăng dần trước bài Compound đầu buổi.'
+            };
+
+            infoBanner.classList.remove('hidden');
+            if (titleEl) titleEl.innerText = progObj.title;
+            if (descEl) descEl.innerText = progObj.desc || '';
+            if (warmupEl) warmupEl.innerText = progObj.warmup || '';
+
+            const tKey = tierInfo ? tierInfo.tier : 'natural';
+            if (tierBadgeEl) {
+                tierBadgeEl.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${tKey === 'enhanced' ? 'tier-badge-enhanced' : (tKey === 'hybrid' ? 'tier-badge-hybrid' : 'tier-badge-natural')}`;
+                tierBadgeEl.innerText = tKey === 'enhanced' ? '🟣 ENHANCED' : (tKey === 'hybrid' ? '🔵 HYBRID (NAT / ENH)' : '🟢 NATURAL');
+            }
+            if (tierNoteEl && tierInfo) {
+                const userTier = getAthleteTier();
+                const mismatchWarn = (tKey === 'enhanced' && userTier === 'natural')
+                    ? `<div class="mt-1 text-rose-800">⚠️ <strong>Cảnh báo lệch hệ:</strong> Hồ sơ đang chọn <strong>Natural</strong> nhưng giáo án này thuộc hệ <strong>Enhanced</strong>. Hãy cân nhắc giảm 25–30% số hiệp hoặc đổi sang giáo án 🟢 Natural!</div>`
+                    : '';
+                tierNoteEl.className = `p-2.5 rounded-lg text-[11px] font-bold leading-relaxed ${tKey === 'enhanced' ? 'bg-violet-50 border border-violet-200 text-violet-800' : (tKey === 'hybrid' ? 'bg-sky-50 border border-sky-200 text-sky-800' : 'bg-emerald-50 border border-emerald-200 text-emerald-800')}`;
+                tierNoteEl.innerHTML = `<div>${tierInfo.note}</div><div class="text-[10px] font-semibold opacity-85 mt-1">📊 Tần suất: ${tierInfo.freq} • Volume: ${tierInfo.vol} • Cường độ: ${tierInfo.rir}</div>${mismatchWarn}`;
+                tierNoteEl.classList.remove('hidden');
+            } else if (tierNoteEl) {
+                tierNoteEl.classList.add('hidden');
+            }
+        }
+
         function applyWorkoutTemplate(tpl) {
             if (!isCurrentUserAdmin()) {
                 const selectElGuard = document.getElementById('excelWorkoutTemplateSelect');
@@ -2701,19 +3081,22 @@ function initAuthAndPermissions() {
                 return;
             }
             selectedWorkoutProgramKey = tpl || '';
-            const infoBanner = document.getElementById('excelProgramInfoBanner');
             const selectEl = document.getElementById('excelWorkoutTemplateSelect');
+            const customMap = getPtCustomWorkoutTemplates();
 
-            if (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tpl]) {
+            if (tpl && tpl.startsWith('custom_') && customMap[tpl]) {
+                const cProg = customMap[tpl];
+                weeklyWorkoutPlan = JSON.parse(JSON.stringify(cProg.schedule || {}));
+                const isRollingProg = Object.keys(weeklyWorkoutPlan).some(k => k.startsWith('day_'));
+                workoutSplitMode = isRollingProg ? 'rolling' : 'calendar';
+                currentSelectedDay = isRollingProg ? (Object.keys(weeklyWorkoutPlan)[0] || 'day_1') : 'mon';
+                if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
+                populateCustomTemplatesOptgroup();
+                renderWorkoutProgramBanner(tpl);
+                showToastNotification(`⭐ Đã nạp giáo án riêng "${cProg.title}"!`, '📂');
+            } else if (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tpl]) {
                 const prog = EXCEL_WORKOUT_PROGRAMS[tpl];
                 weeklyWorkoutPlan = JSON.parse(JSON.stringify(prog.schedule));
-
-                if (infoBanner) {
-                    infoBanner.classList.remove('hidden');
-                    document.getElementById('excelProgramTitleBadge').innerText = '📋 ' + prog.title;
-                    document.getElementById('excelProgramDescText').innerText = prog.desc;
-                    document.getElementById('excelProgramWarmupText').innerText = prog.warmup;
-                }
 
                 // Tự động nhận diện giáo án lệch nhịp dạng Buổi 1..N (Rolling Split)
                 const isRollingProg = Object.keys(prog.schedule).some(k => k.startsWith('day_'));
@@ -2725,10 +3108,12 @@ function initAuthAndPermissions() {
                     currentSelectedDay = 'mon';
                 }
                 if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
+                populateCustomTemplatesOptgroup();
+                renderWorkoutProgramBanner(tpl);
                 showToastNotification(`Đã nạp giáo án "${prog.title}"!`, '📂');
             } else {
-                if (infoBanner) infoBanner.classList.add('hidden');
                 if (selectEl) selectEl.value = '';
+                populateCustomTemplatesOptgroup();
                 if (tpl === 'ppl') initDefaultWorkoutPlan();
                 else if (tpl === 'ul') {
                     weeklyWorkoutPlan = {
@@ -2745,13 +3130,13 @@ function initAuthAndPermissions() {
                             { id: 'romanian_deadlift', name: 'Romanian Deadlift - RDL (Deadlift chân thẳng)', muscle: 'Đùi sau, Mông', sets: 3, reps: '8-10', note: 'RPE 8', rest: 120 },
                             { id: 'leg_extension', name: 'Seated Leg Extension (Máy đá đùi trước cô lập)', muscle: 'Đùi trước', sets: 3, reps: '12-15', note: 'Giữ đỉnh 1s', rest: 60 },
                             { id: 'seated_leg_curl', name: 'Seated / Lying Leg Curl (Máy móc đùi sau cô lập)', muscle: 'Đùi sau', sets: 3, reps: '12-15', note: 'Kiểm soát', rest: 60 },
-                            { id: 'calf_raise', name: 'Standing Calf Raise (Nhón bắp chân)', muscle: 'Bắp chân', sets: 4, reps: '15', note: 'Kiểm soát', rest: 60 }
+                            { id: 'calf_raise', name: 'Standing Smith / DB Calf Raise (Nhón bắp chân đứng)', muscle: 'Bắp chân', sets: 4, reps: '15', note: 'Kiểm soát', rest: 60 }
                         ]},
                         wed: { title: 'Nghỉ ngơi (Rest Day)', items: [] },
                         thu: { title: 'Upper B (Thân Trên Hypertrophy)', items: [
                             { id: 'incline_db_press', name: 'Incline Dumbbell Press (Đẩy ngực trên tạ đơn)', muscle: 'Ngực trên', sets: 4, reps: '8-12', note: 'RPE 8', rest: 90 },
                             { id: 'seated_cable_row', name: 'Seated Cable Row (Ngồi kéo cáp lưng giữa)', muscle: 'Lưng giữa', sets: 4, reps: '10-12', note: 'Ép bả vai', rest: 75 },
-                            { id: 'pec_deck_fly', name: 'Pec Deck Machine Fly (Máy ép ngực cô lập)', muscle: 'Ngực giữa', sets: 3, reps: '12-15', note: 'Ép sâu', rest: 60 },
+                            { id: 'pec_deck_fly', name: 'Seated / Standing Cable Crossover Fly (Ép ngực cáp chữ thập)', muscle: 'Ngực giữa', sets: 3, reps: '12-15', note: 'Ép sâu', rest: 60 },
                             { id: 'lateral_raise', name: 'Dumbbell / Cable Lateral Raise (Bay vai ngang)', muscle: 'Vai giữa', sets: 4, reps: '12-15', note: 'RPE 8.5', rest: 60 },
                             { id: 'face_pull', name: 'Rope Face Pull (Kéo cáp dây thừng về mặt)', muscle: 'Vai sau, Khớp vai', sets: 3, reps: '15', note: 'Bảo vệ vai', rest: 60 },
                             { id: 'hammer_curl', name: 'Dumbbell Hammer Curl (Cuốn tạ búa dày cánh tay)', muscle: 'Tay trước', sets: 3, reps: '10-12', note: 'RPE 8', rest: 60 }
@@ -2798,6 +3183,7 @@ function initAuthAndPermissions() {
                         sun: { title: 'Nghỉ ngơi', items: [] }
                     };
                 }
+                renderWorkoutProgramBanner(tpl);
             }
             if (selectedInjuries.length > 0) autoAdjustScheduleRPE();
             // Tự động liên kết mức tạ 1RM của tài khoản vào toàn bộ bài tập trong giáo án vừa chọn
@@ -2806,6 +3192,7 @@ function initAuthAndPermissions() {
             if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
             renderDaySelector();
             renderCurrentDayWorkout();
+            renderWeeklyVolumeDashboard();
             saveWorkingDraftToLocal();
 
             // Khóa cố định ngay lập tức vào hồ sơ đang chọn và đẩy lên Cloud nếu có
@@ -3508,13 +3895,20 @@ function initAuthAndPermissions() {
             document.getElementById('badgeTabCost').innerText = Math.round(totalDailyCost / 1000) + 'k/ngày';
 
             const tbody = document.getElementById('costBreakdownBody');
+            const checkedShopKeys = (typeof getCheckedShoppingItems === 'function') ? getCheckedShoppingItems() : [];
             tbody.innerHTML = '';
-            costItems.forEach(item => {
+            costItems.forEach((item, idx) => {
+                const shopKey = `${item.group}__${item.label}`;
+                const isBought = checkedShopKeys.includes(shopKey);
                 const tr = document.createElement('tr');
+                tr.className = isBought ? 'shop-row-checked transition' : 'hover:bg-slate-50 transition';
                 tr.innerHTML = `
+                    <td class="py-2 px-1.5 text-center no-print">
+                        <input type="checkbox" ${isBought ? 'checked' : ''} onchange="toggleShoppingCheckItem('${shopKey.replace(/'/g, "\\'")}')" class="w-4 h-4 accent-orange-600 rounded cursor-pointer" title="Tích khi đã mua món này">
+                    </td>
                     <td class="py-2 px-2 text-slate-500 font-medium">${item.group}</td>
-                    <td class="py-2 px-2 text-slate-800 font-bold">${item.label}</td>
-                    <td class="py-2 px-2 text-center font-semibold text-black bg-zinc-50">${item.weekQty}</td>
+                    <td class="py-2 px-2 text-slate-800 font-bold shop-item-label">${item.label}</td>
+                    <td class="py-2 px-2 text-center font-semibold text-black bg-zinc-50 shop-item-label">${item.weekQty}</td>
                     <td class="py-2 px-2 text-right text-slate-500">${item.unitPrice}</td>
                     <td class="py-2 px-2 text-right font-extrabold text-black">${item.cost.toLocaleString()}đ</td>
                 `;
@@ -3522,10 +3916,75 @@ function initAuthAndPermissions() {
             });
 
             window.latestCostItems = costItems;
+            if (typeof updateShoppingChecklistSummary === 'function') updateShoppingChecklistSummary();
             renderWeightChart();
             renderWeightHistoryList();
             if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI();
             if (typeof updateWeeklyAdherenceScore === 'function') updateWeeklyAdherenceScore(false);
+        }
+
+        // =========================================================================
+        // F4 (v13.0.0): DANH SÁCH ĐI CHỢ TƯƠNG TÁC (CHECK-OFF SHOPPING LIST)
+        // =========================================================================
+        function getShoppingCheckStorageKey() {
+            const name = document.getElementById('clientName')?.value.trim() || 'default';
+            return `macro_shop_checked_v13_${name}`;
+        }
+
+        function getCheckedShoppingItems() {
+            try {
+                const arr = JSON.parse(localStorage.getItem(getShoppingCheckStorageKey()) || '[]');
+                return Array.isArray(arr) ? arr : [];
+            } catch (e) { return []; }
+        }
+
+        function saveCheckedShoppingItems(arr) {
+            try { localStorage.setItem(getShoppingCheckStorageKey(), JSON.stringify(arr || [])); } catch (e) {}
+        }
+
+        function updateShoppingChecklistSummary() {
+            const items = Array.isArray(window.latestCostItems) ? window.latestCostItems : [];
+            const checked = getCheckedShoppingItems();
+            const totalItems = items.length;
+            let boughtItems = 0;
+            let spentWeek = 0;
+            let totalWeek = 0;
+
+            items.forEach(it => {
+                const key = `${it.group}__${it.label}`;
+                const weekCost = (parseInt(it.cost) || 0) * 7;
+                totalWeek += weekCost;
+                if (checked.includes(key)) {
+                    boughtItems += 1;
+                    spentWeek += weekCost;
+                }
+            });
+
+            const pct = totalItems > 0 ? Math.round((boughtItems / totalItems) * 100) : 0;
+            const remainingWeek = Math.max(0, totalWeek - spentWeek);
+
+            const progText = document.getElementById('shoppingChecklistProgressText');
+            const spentText = document.getElementById('shoppingSpentRemainingText');
+            const progBar = document.getElementById('shoppingChecklistProgressBar');
+
+            if (progText) progText.innerText = `🛒 Đã mua: ${boughtItems}/${totalItems} món (${pct}%)`;
+            if (spentText) spentText.innerText = `Đã chi: ${spentWeek.toLocaleString('vi-VN')}đ • Còn lại: ${remainingWeek.toLocaleString('vi-VN')}đ`;
+            if (progBar) progBar.style.width = `${pct}%`;
+        }
+
+        function toggleShoppingCheckItem(shopKey) {
+            const arr = getCheckedShoppingItems();
+            const idx = arr.indexOf(shopKey);
+            if (idx >= 0) arr.splice(idx, 1);
+            else arr.push(shopKey);
+            saveCheckedShoppingItems(arr);
+            if (typeof calculateAll === 'function') calculateAll();
+        }
+
+        function resetShoppingChecklist() {
+            saveCheckedShoppingItems([]);
+            if (typeof calculateAll === 'function') calculateAll();
+            showToastNotification('↺ Đã bỏ tích toàn bộ danh sách đi chợ tuần mới!', '🛒');
         }
 
         // =========================================================================
@@ -4452,6 +4911,8 @@ function initAuthAndPermissions() {
                 waterCupsConsumed: typeof waterCupsConsumedCount !== 'undefined' ? waterCupsConsumedCount : 0,
                 plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
                 isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
+                athleteTier: typeof getAthleteTier === 'function' ? getAthleteTier() : 'natural',
+                mesocycleWeek: typeof currentMesocycleWeek !== 'undefined' ? (parseInt(currentMesocycleWeek) || 1) : 1,
                 selectedInjuries: selectedInjuries,
                 injuryAssessments: JSON.parse(JSON.stringify(injuryAssessments || {})),
                 painHistoryLogs: JSON.parse(JSON.stringify(painHistoryLogs || [])),
@@ -4545,7 +5006,11 @@ function initAuthAndPermissions() {
             waterCupsConsumedCount = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
             plateauCalorieAdjustment = Number.isFinite(parseInt(p.plateauCalorieAdjustment)) ? parseInt(p.plateauCalorieAdjustment) : 0;
             isDeloadWeek = !!p.isDeloadWeek;
+            currentAthleteTier = (p.athleteTier === 'enhanced') ? 'enhanced' : 'natural';
+            currentMesocycleWeek = Math.max(1, parseInt(p.mesocycleWeek) || 1);
             if (typeof renderDeloadModeUI === 'function') renderDeloadModeUI();
+            if (typeof renderAthleteTierUI === 'function') renderAthleteTierUI();
+            if (typeof renderMesocycleTrackerUI === 'function') renderMesocycleTrackerUI();
 
             selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
             injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? JSON.parse(JSON.stringify(p.injuryAssessments)) : {};
@@ -4572,27 +5037,15 @@ function initAuthAndPermissions() {
                 currentSelectedDay = loadedPlanKeys[0];
             }
             selectedWorkoutProgramKey = p.selectedWorkoutProgramKey || '';
+            if (typeof populateCustomTemplatesOptgroup === 'function') populateCustomTemplatesOptgroup();
             const tplSelectEl = document.getElementById('excelWorkoutTemplateSelect');
-            const infoBannerEl = document.getElementById('excelProgramInfoBanner');
             if (tplSelectEl) {
-                tplSelectEl.value = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey])
-                    ? selectedWorkoutProgramKey
-                    : '';
+                const customMap = (typeof getPtCustomWorkoutTemplates === 'function') ? getPtCustomWorkoutTemplates() : {};
+                const validBuiltIn = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey]);
+                const validCustom = !!(selectedWorkoutProgramKey && customMap[selectedWorkoutProgramKey]);
+                tplSelectEl.value = (validBuiltIn || validCustom) ? selectedWorkoutProgramKey : '';
             }
-            if (infoBannerEl) {
-                if (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey]) {
-                    const prog = EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey];
-                    infoBannerEl.classList.remove('hidden');
-                    const titleEl = document.getElementById('excelProgramTitleBadge');
-                    const descEl = document.getElementById('excelProgramDescText');
-                    const warmupEl = document.getElementById('excelProgramWarmupText');
-                    if (titleEl) titleEl.innerText = '📋 ' + prog.title;
-                    if (descEl) descEl.innerText = prog.desc;
-                    if (warmupEl) warmupEl.innerText = prog.warmup;
-                } else {
-                    infoBannerEl.classList.add('hidden');
-                }
-            }
+            if (typeof renderWorkoutProgramBanner === 'function') renderWorkoutProgramBanner(selectedWorkoutProgramKey);
             workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             exercisePrRecords = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
             bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
@@ -5286,6 +5739,108 @@ function loadSelectedProfile() {
             ];
 
             copyTextSafe(reportLines.join('\n'), 'Đã sao chép Báo cáo Check-in Tuần để gửi PT qua Zalo!');
+        }
+
+        // =========================================================================
+        // F5 (v13.0.0): BÁO CÁO TỔNG KẾT THÁNG 1 CHẠM (30-DAY MONTHLY PT REPORT)
+        // =========================================================================
+        function copyMonthlyProgressReportToZalo(targetClientName = null) {
+            const profiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+            const useSavedProfile = !!(targetClientName && profiles[targetClientName]);
+            const p = useSavedProfile ? profiles[targetClientName] : null;
+
+            const name = useSavedProfile ? targetClientName : (document.getElementById('clientName')?.value.trim() || 'Học viên');
+            const tier = (useSavedProfile ? p.athleteTier : getAthleteTier()) === 'enhanced' ? '🟣 Enhanced' : '🟢 Natural';
+            const curW = useSavedProfile ? (p.weight || 70) : (document.getElementById('weight')?.value || 70);
+            const targetW = useSavedProfile ? (p.targetWeight || 68) : (document.getElementById('targetWeight')?.value || 68);
+            const wLogs = useSavedProfile ? (Array.isArray(p.weightLogs) ? p.weightLogs : []) : (Array.isArray(currentWeightLogs) ? currentWeightLogs : []);
+            const mLogs = useSavedProfile ? (Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : []) : (Array.isArray(bodyMeasurementLogs) ? bodyMeasurementLogs : []);
+            const sessHist = useSavedProfile ? (Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : []) : (Array.isArray(workoutSessionHistory) ? workoutSessionHistory : []);
+            const prMap = useSavedProfile ? (p.exercisePrRecords || {}) : (exercisePrRecords || {});
+            const painLogs = useSavedProfile ? (Array.isArray(p.painHistoryLogs) ? p.painHistoryLogs : []) : (Array.isArray(painHistoryLogs) ? painHistoryLogs : []);
+            const pkg = normalizePtPackage(useSavedProfile ? p.ptPackage : currentPtPackage);
+
+            const now = new Date();
+            const cutoff30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+            const cutoffISO = `${cutoff30.getFullYear()}-${String(cutoff30.getMonth() + 1).padStart(2, '0')}-${String(cutoff30.getDate()).padStart(2, '0')}`;
+
+            // 1. Cân nặng 30 ngày
+            const recentW = wLogs.filter(x => {
+                const iso = (typeof parseWorkoutDateToISO === 'function') ? parseWorkoutDateToISO(x.date) : null;
+                return !iso || iso >= cutoffISO;
+            });
+            const wSource = recentW.length >= 2 ? recentW : wLogs;
+            let weightSummary = `Hiện tại ${curW}kg (Mục tiêu ${targetW}kg)`;
+            if (wSource.length >= 2) {
+                const first = parseFloat(wSource[0].weight) || 0;
+                const last = parseFloat(wSource[wSource.length - 1].weight) || 0;
+                const diff = +(last - first).toFixed(1);
+                weightSummary = `${first}kg ➔ ${last}kg (${diff > 0 ? '+' : ''}${diff}kg) | Mục tiêu: ${targetW}kg`;
+            }
+
+            // 2. Số đo vòng eo / hình thể
+            let measSummary = 'Chưa có mốc đo trong tháng';
+            if (mLogs.length >= 2) {
+                const f = mLogs[0];
+                const l = mLogs[mLogs.length - 1];
+                const wDiff = +(l.waist - f.waist).toFixed(1);
+                const hDiff = +(l.hip - f.hip).toFixed(1);
+                measSummary = `Eo: ${f.waist} ➔ ${l.waist}cm (${wDiff > 0 ? '+' : ''}${wDiff}cm) • Mông: ${f.hip} ➔ ${l.hip}cm (${hDiff > 0 ? '+' : ''}${hDiff}cm)`;
+            } else if (mLogs.length === 1) {
+                const l = mLogs[0];
+                measSummary = `Eo: ${l.waist}cm • Mông: ${l.hip}cm • Ngực: ${l.chest}cm`;
+            }
+
+            // 3. Buổi tập & Tonnage 30 ngày (gộp lịch sử buổi tập + điểm danh)
+            const recentSessions = sessHist.filter(s => {
+                const iso = (typeof parseWorkoutDateToISO === 'function') ? parseWorkoutDateToISO(s && s.date) : null;
+                return !iso || iso >= cutoffISO;
+            });
+            const recentAtt = (pkg.attendanceLog || []).filter(d => {
+                const iso = (typeof parseWorkoutDateToISO === 'function') ? parseWorkoutDateToISO(d) : null;
+                return iso && iso >= cutoffISO;
+            });
+            const uniqueDates30 = new Set([
+                ...recentAtt.map(d => parseWorkoutDateToISO(d)).filter(Boolean),
+                ...recentSessions.map(s => parseWorkoutDateToISO(s.date)).filter(Boolean)
+            ]);
+            const sessions30 = Math.max(uniqueDates30.size, recentSessions.length);
+            const tonnage30 = recentSessions.reduce((acc, s) => acc + (parseInt(s.tonnageKg) || 0), 0);
+
+            // 4. Top 3 PR nổi bật
+            const topPrs = Object.values(prMap || {})
+                .filter(r => r && (r.best1RM > 0 || r.bestWeight > 0))
+                .sort((a, b) => (b.best1RM || b.bestWeight || 0) - (a.best1RM || a.bestWeight || 0))
+                .slice(0, 3)
+                .map(r => `${(r.name || 'Bài tập').split('(')[0].trim()}: ${r.best1RM ? `e1RM ${r.best1RM}kg` : `${r.bestWeight}kg`}`);
+
+            // 5. Diễn biến đau chấn thương (VAS)
+            let painSummary = 'Không ghi nhận đau chấn thương (VAS 0/10) ✅';
+            if (painLogs.length >= 2) {
+                const firstV = painLogs[painLogs.length - 1]?.vas ?? painLogs[0]?.vas ?? 0;
+                const lastV = painLogs[0]?.vas ?? 0;
+                painSummary = `VAS: ${firstV}/10 ➔ ${lastV}/10 (${lastV <= firstV ? 'Tiến triển tốt ✅' : 'Cần theo dõi thêm ⚠️'})`;
+            } else if (painLogs.length === 1) {
+                painSummary = `Ghi nhận gần nhất: VAS ${painLogs[0].vas}/10 (${painLogs[0].note || 'Theo dõi phục hồi'})`;
+            }
+
+            const remainingSess = Math.max(0, (parseInt(pkg.totalSessions) || 24) - (parseInt(pkg.usedSessions) || 0));
+            const monthLabel = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+
+            const lines = [
+                `📅 BÁO CÁO TỔNG KẾT THÁNG ${monthLabel} — ${name.toUpperCase()}`,
+                `🧬 Hệ tập luyện: ${tier} • Gói PT: Đã tập ${pkg.usedSessions}/${pkg.totalSessions} buổi (Còn ${remainingSess} buổi)`,
+                `━━━━━━━━━━━━━━━━━━━━━━━━`,
+                `⚖️ Cân nặng 30 ngày: ${weightSummary}`,
+                `📏 Số đo hình thể: ${measSummary}`,
+                `🔥 Chuyên cần 30 ngày: ${sessions30} buổi tập • Tổng tạ nâng: ${tonnage30.toLocaleString('vi-VN')} kg`,
+                `🏆 Top PR Sức mạnh: ${topPrs.length > 0 ? topPrs.join(' | ') : 'Đang tích lũy mốc PR mới'}`,
+                `🩺 Tình trạng Khớp / VAS: ${painSummary}`,
+                `━━━━━━━━━━━━━━━━━━━━━━━━`,
+                `💪 Chúc mừng ${name} đã duy trì kỷ luật tháng qua! Cùng Coach bứt phá mục tiêu tháng tới nhé!`
+            ];
+
+            copyTextSafe(lines.join('\n'), `📅 Đã sao chép Báo cáo Tổng kết Tháng cho "${name}" (dán thẳng vào Zalo)!`);
         }
 
         function copyWeeklyShoppingListToZalo() {
@@ -6546,6 +7101,7 @@ function loadSelectedProfile() {
             renderDeloadModeUI();
             renderCurrentDayWorkout();
             if (typeof renderDaySelector === 'function') renderDaySelector();
+            if (typeof renderMesocycleTrackerUI === 'function') renderMesocycleTrackerUI();
             saveWorkingDraftToLocal();
             if (isDeloadWeek) {
                 showToastNotification('🌿 Đã BẬT Chế độ Tuần Giảm Tải (Deload Week): Tự động nhân Sets × 0.6, giảm 15% mức tạ gợi ý & gắn nhãn RPE 6!', '🌿');
@@ -7509,6 +8065,7 @@ function loadSelectedProfile() {
                         <td class="py-2.5 px-2 align-top">
                             <div class="font-bold ${isFlagged ? (hasContraindicated ? 'text-black' : 'text-black') : 'text-slate-800'} flex flex-wrap items-center gap-1.5">
                                 ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
                                 <span>${ex.name}</span>
                                 ${gymActionButtonsHtml}
                             </div>
@@ -7566,6 +8123,7 @@ function loadSelectedProfile() {
                             <div>
                                 <div class="flex items-center gap-1 flex-wrap">
                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">#${idx + 1}</span>
+                                    ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
                                     ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-bold">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️ Lưu ý điều chỉnh</span>') : ''}
                                     ${isDeloadWeek ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
                                     <span class="text-xs font-bold text-black">${ex.muscle}</span>
@@ -7685,6 +8243,7 @@ function loadSelectedProfile() {
         }
 
         function getVolumeStatusMeta(sets) {
+            const tierMeta = (typeof getAthleteTierMeta === 'function') ? getAthleteTierMeta() : { optimalMin: 10, optimalMax: 18, nearMrvMax: 20, overloadAbove: 20 };
             if (sets === 0) {
                 return {
                     statusText: 'Chưa tập',
@@ -7693,35 +8252,35 @@ function loadSelectedProfile() {
                     textColor: 'text-slate-500'
                 };
             }
-            if (sets < 10) {
+            if (sets < tierMeta.optimalMin) {
                 return {
                     statusText: 'Duy trì / Ít',
-                    badgeClass: 'bg-zinc-50 text-black border-zinc-200',
-                    barColor: 'bg-zinc-900',
-                    textColor: 'text-zinc-900'
+                    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+                    barColor: 'bg-sky-500',
+                    textColor: 'text-sky-700'
                 };
             }
-            if (sets <= 16) {
+            if (sets <= tierMeta.optimalMax) {
                 return {
                     statusText: 'Tối ưu',
-                    badgeClass: 'bg-zinc-50 text-black border-zinc-300',
-                    barColor: 'bg-zinc-900',
-                    textColor: 'text-zinc-900'
+                    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                    barColor: 'bg-emerald-600',
+                    textColor: 'text-emerald-700'
                 };
             }
-            if (sets <= 22) {
+            if (sets <= tierMeta.nearMrvMax) {
                 return {
                     statusText: 'Cận MRV ⓘ',
-                    badgeClass: 'bg-zinc-50 text-black border-zinc-300 cursor-pointer hover:bg-zinc-100',
-                    barColor: 'bg-zinc-900',
-                    textColor: 'text-zinc-900'
+                    badgeClass: 'bg-amber-50 text-amber-900 border-amber-300 cursor-pointer hover:bg-amber-100',
+                    barColor: 'bg-amber-500',
+                    textColor: 'text-amber-800'
                 };
             }
             return {
                 statusText: '🚨 Quá tải MRV ⓘ',
-                badgeClass: 'bg-zinc-100 text-black border-zinc-300 font-extrabold cursor-pointer hover:bg-zinc-200',
-                barColor: 'bg-zinc-900',
-                textColor: 'text-zinc-900 font-extrabold'
+                badgeClass: 'bg-rose-50 text-rose-800 border-rose-300 font-extrabold cursor-pointer',
+                barColor: 'bg-orange-600',
+                textColor: 'text-rose-800 font-extrabold'
             };
         }
 
@@ -7764,8 +8323,9 @@ function loadSelectedProfile() {
 
             if (!headlineEl || !gridEl) return;
 
+            const tierMeta = (typeof getAthleteTierMeta === 'function') ? getAthleteTierMeta() : { badge: '🟢 NATURAL', optimalMin: 10, optimalMax: 18, nearMrvMax: 20, overloadAbove: 20, barScaleMax: 24 };
             const { totals, totalAllSets } = calculateWeeklyMuscleVolume();
-            if (totalBadge) totalBadge.innerText = `Tổng tuần: ${totalAllSets} Sets`;
+            if (totalBadge) totalBadge.innerText = `Tổng tuần: ${totalAllSets} Sets (${tierMeta.badge})`;
 
             const activeHeadlineParts = [];
             const overreachedGroups = [];
@@ -7775,25 +8335,25 @@ function loadSelectedProfile() {
                 const meta = getVolumeStatusMeta(sets);
                 if (sets > 0) {
                     activeHeadlineParts.push(
-                        `<span onclick="openTermTooltip(event, 'MRV')" class="inline-flex items-center gap-1 cursor-pointer hover:underline" title="Chạm để xem giải thích MRV"><strong class="text-slate-900 dark:text-white">${g.label}</strong> (<span class="${meta.textColor} font-bold">${sets} Sets - ${meta.statusText}</span>)</span>`
+                        `<span onclick="openTermTooltip(event, 'MRV')" class="inline-flex items-center gap-1 cursor-pointer hover:underline" title="Chạm để xem giải thích MRV"><strong class="text-slate-900">${g.label}</strong> (<span class="${meta.textColor} font-bold">${sets} Sets - ${meta.statusText}</span>)</span>`
                     );
                 }
-                if (sets > 22) {
+                if (sets > tierMeta.overloadAbove) {
                     overreachedGroups.push({ ...g, sets });
                 }
             });
 
             if (activeHeadlineParts.length === 0) {
-                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> Chưa có bài tập nào được xếp lịch (0 Sets).`;
+                headlineEl.innerHTML = `📌 <strong>Tuần này (${tierMeta.badge}):</strong> Chưa có bài tập nào được xếp lịch (0 Sets).`;
             } else {
-                headlineEl.innerHTML = `📌 <strong>Tuần này:</strong> ` + activeHeadlineParts.join(' <span class="text-zinc-500 mx-1">•</span> ');
+                headlineEl.innerHTML = `📌 <strong>Tuần này (${tierMeta.badge} • Ngưỡng MRV ${tierMeta.overloadAbove} Sets):</strong> ` + activeHeadlineParts.join(' <span class="text-zinc-500 mx-1">•</span> ');
             }
 
             if (alertBox && alertDetails) {
                 if (overreachedGroups.length > 0) {
                     alertBox.classList.remove('hidden');
                     alertDetails.innerHTML = overreachedGroups.map(og =>
-                        `• Nhóm cơ <strong>${og.icon} ${og.label}</strong> đang ở mức <strong>${og.sets} Sets/tuần</strong> (Vượt ngưỡng phục hồi tối đa MRV 22 Sets/tuần). Tập quá nhiều hiệp sẽ gây quá tải hệ thần kinh trung ương (CNS), dị hóa cơ và tăng nguy cơ chấn thương khớp. Khuyến nghị giảm xuống <strong>14 - 20 Sets/tuần</strong>.`
+                        `• Nhóm cơ <strong>${og.icon} ${og.label}</strong> đang ở mức <strong>${og.sets} Sets/tuần</strong> (Vượt ngưỡng MRV <strong>${tierMeta.overloadAbove} Sets/tuần</strong> của hệ ${tierMeta.badge}). Khuyến nghị giảm xuống khung tối ưu <strong>${tierMeta.optimalMin}–${tierMeta.optimalMax} Sets/tuần</strong> để bảo toàn CNS &amp; khớp.`
                     ).join('<br>');
                 } else {
                     alertBox.classList.add('hidden');
@@ -7805,8 +8365,8 @@ function loadSelectedProfile() {
             MUSCLE_VOLUME_GROUPS.forEach(g => {
                 const sets = totals[g.key] || 0;
                 const meta = getVolumeStatusMeta(sets);
-                const pct = Math.min(100, Math.round((sets / 24) * 100));
-                const isOver = sets > 22;
+                const pct = Math.min(100, Math.round((sets / (tierMeta.barScaleMax || 24)) * 100));
+                const isOver = sets > tierMeta.overloadAbove;
 
                 const card = document.createElement('div');
                 card.className = `p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5 ${isOver ? 'bg-zinc-50 border-zinc-900 shadow-sm' : 'bg-slate-50 border-slate-200'}`;
@@ -8404,6 +8964,13 @@ function loadSelectedProfile() {
             if (badgesRowEl) {
                 const exWarmups = logs.filter(s => s.setType === 'W').length;
                 const exWorkings = logs.length - exWarmups;
+                const isSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
+                const isSupersetA2 = !!(currentFocusExIndex > 0 && plan.items[currentFocusExIndex - 1]?.linkedWithNext);
+                const supersetPartnerBadge = isSupersetA1
+                    ? `<span class="px-2 py-0.5 bg-violet-600 text-white text-[10px] font-extrabold rounded-md">🔗 SUPERSET A1 ➔ Xong tự nhảy A2 (0s nghỉ)</span>`
+                    : (isSupersetA2
+                        ? `<span class="px-2 py-0.5 bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-extrabold rounded-md">🔗 SUPERSET A2 • Xong mới đếm nghỉ</span>`
+                        : '');
                 const techBadge = ex.techniqueTag
                     ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md">${ex.techniqueTag}</span>`
                     : '';
@@ -8412,8 +8979,10 @@ function loadSelectedProfile() {
                     : '';
                 badgesRowEl.innerHTML = `
                     ${deloadBadge}
+                    ${supersetPartnerBadge}
+                    ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, false) : ''}
                     <span class="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold rounded-md">${exWorkings} hiệp chính${exWarmups > 0 ? ` + ${exWarmups}W` : ''}${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
-                    <span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${ex.rest || 60}s</span>
+                    <span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${isSupersetA1 ? 0 : (ex.rest || 60)}s</span>
                     ${ex.note ? `<span class="px-2 py-0.5 bg-slate-50 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
                     ${ex.tempo ? `<span class="px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
                     ${ex.rir ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
@@ -8640,12 +9209,39 @@ function loadSelectedProfile() {
             if (logs[setIdx].reps === '') logs[setIdx].reps = String(hint.lastReps || 10);
 
             logs[setIdx].done = !logs[setIdx].done;
-            renderGymFocusModeUI();
             saveWorkingDraftToLocal();
 
             if (logs[setIdx].done) {
+                const isSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
+                const isSupersetA2 = !!(currentFocusExIndex > 0 && plan.items[currentFocusExIndex - 1]?.linkedWithNext);
+
+                if (isSupersetA1) {
+                    // F2: Xong hiệp A1 -> KHÔNG đếm nghỉ, nhảy thẳng sang bài A2 kế tiếp!
+                    const nextEx = plan.items[currentFocusExIndex + 1];
+                    currentFocusExIndex = currentFocusExIndex + 1;
+                    renderGymFocusModeUI();
+                    showToastNotification(`🔗 Superset A1 xong ➔ Vào ngay A2: ${nextEx?.name?.split('(')[0].trim() || 'Bài kế tiếp'} (0s nghỉ)!`, '🔥');
+                    if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+                    return;
+                }
+
+                renderGymFocusModeUI();
                 startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+
+                if (isSupersetA2) {
+                    // Nếu A1 vẫn còn hiệp chưa xong, tự quay lại A1 sẵn sàng sau khi hết giờ nghỉ
+                    const prevEx = plan.items[currentFocusExIndex - 1];
+                    const prevEff = getDeloadEffectiveSets(prevEx?.sets);
+                    const prevLogs = ensureExerciseSetLogs(prevEx).slice(0, prevEff);
+                    if (prevLogs.some(s => !s.done)) {
+                        currentFocusExIndex = currentFocusExIndex - 1;
+                        renderGymFocusModeUI();
+                        showToastNotification(`⏱️ Xong cặp Superset! Đang đếm nghỉ ${ex.rest || 60}s — Đã chuẩn bị sẵn bài A1 cho vòng tiếp!`, '🔗');
+                    }
+                }
                 if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+            } else {
+                renderGymFocusModeUI();
             }
         }
 
@@ -8995,6 +9591,10 @@ function loadSelectedProfile() {
             renderWeeklyVolumeDashboard();
             renderExerciseLibrary();
             if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
+            if (typeof renderAthleteTierUI === 'function') renderAthleteTierUI();
+            if (typeof renderMesocycleTrackerUI === 'function') renderMesocycleTrackerUI();
+            if (typeof populateCustomTemplatesOptgroup === 'function') populateCustomTemplatesOptgroup();
+            if (typeof renderWorkoutProgramBanner === 'function' && selectedWorkoutProgramKey) renderWorkoutProgramBanner(selectedWorkoutProgramKey);
             if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
             if (typeof markNoTranslateGymTerms === 'function') markNoTranslateGymTerms(document);
             if (typeof setUnsavedChangesFlag === 'function') setUnsavedChangesFlag(false);

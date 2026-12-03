@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const CACHE_NAME = 'macro-pro-v12.9.0';
+const CACHE_NAME = 'macro-pro-v13.1.0';
 
 const PRECACHE_ASSETS = [
     './',

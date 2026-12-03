@@ -355,6 +355,7 @@
             const ageText = p.age ? `${p.age}t` : '';
             const weightText = p.weight ? `${p.weight}kg` : '';
             const statusTags = [
+                p.athleteTier === 'enhanced' ? `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-extrabold">🟣 Enhanced</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">🟢 Natural</span>`,
                 isInjured ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[9px] font-extrabold">🩹 ${injuries.length} chấn thương</span>` : '',
                 isFatLoss ? `<span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[9px] font-extrabold">🔥 Giảm mỡ</span>` : ''
             ].filter(Boolean).join(' ');
@@ -383,6 +384,9 @@
                             </button>
                             <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
                                 💬 Lời dặn
+                            </button>
+                            <button type="button" onclick="if(typeof copyMonthlyProgressReportToZalo==='function') copyMonthlyProgressReportToZalo('${escapeHtmlVi(name)}')" class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg font-bold text-[11px] transition" title="Sao chép Báo cáo Tổng kết 30 ngày (Zalo)">
+                                📅 Tháng
                             </button>
                         </div>
                     </td>

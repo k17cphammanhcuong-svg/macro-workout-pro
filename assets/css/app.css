@@ -833,3 +833,59 @@
         .focus\:border-orange-500:focus { border-color: #f97316; }
         .hover\:text-orange-600:hover { color: #ea580c; }
 
+        /* =========================================================================
+           v13.0.0 — PRO COACHING SUITE (NATURAL/ENHANCED, MESOCYCLE, SUPERSET, SHOP)
+           ========================================================================= */
+        .tier-badge-natural {
+            background-color: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+        .tier-badge-enhanced {
+            background-color: #f5f3ff;
+            color: #6d28d9;
+            border: 1px solid #ddd6fe;
+        }
+        .tier-badge-hybrid {
+            background-color: #f0f9ff;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+        }
+        .tier-btn-active-natural {
+            background-color: #059669 !important;
+            color: #ffffff !important;
+            border-color: #059669 !important;
+        }
+        .tier-btn-active-enhanced {
+            background-color: #7c3aed !important;
+            color: #ffffff !important;
+            border-color: #7c3aed !important;
+        }
+        .meso-week-dot {
+            flex: 1;
+            height: 7px;
+            border-radius: 9999px;
+            background-color: #e2e8f0;
+            transition: background-color 0.2s ease;
+        }
+        .meso-week-dot-done { background-color: #ea580c; }
+        .meso-week-dot-current { background-color: #f97316; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.25); }
+        .meso-week-dot-deload { background-color: #10b981; }
+        .shop-row-checked {
+            background-color: #f8fafc;
+            opacity: 0.62;
+        }
+        .shop-row-checked .shop-item-label {
+            text-decoration: line-through;
+            color: #94a3b8;
+        }
+        .bg-violet-50 { background-color: #f5f3ff; }
+        .border-violet-200 { border-color: #ddd6fe; }
+        .text-violet-700 { color: #6d28d9; }
+        .text-violet-800 { color: #5b21b6; }
+        .bg-violet-600 { background-color: #7c3aed; }
+        .hover\:bg-violet-700:hover { background-color: #6d28d9; }
+        /* M4 (v13.1.0): Bổ sung utility cho chip lọc thiết bị & thẻ preview */
+        .hover\:opacity-90:hover { opacity: 0.9; }
+        .max-w-\[165px\] { max-width: 165px; }
+        .not-italic { font-style: normal; }
