@@ -122,29 +122,29 @@
            HỆ BIẾN MÀU SÁNG / TỐI CHUẨN HÓA (CSS VARIABLES - CLEAN LIGHT & DARK)
            ========================================================================= */
         :root {
-            --bg-app: #f7f7f8;
+            --bg-app: #faf8f7;
             --bg-card: #ffffff;
-            --bg-subcard: #f4f4f5;
+            --bg-subcard: #f5f2f0;
             --text-main: #09090b;
             --text-sub: #52525b;
-            --border-color: #e4e4e7;
+            --border-color: #e7e2df;
             --bg-input: #ffffff;
             --shadow-card: 0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
-            --accent-primary: #2563eb;
-            --macro-protein-rose: #2563eb;
+            --accent-primary: #ea580c;
+            --macro-protein-rose: #ea580c;
             --macro-carbs-emerald: #10b981;
             --macro-fat-amber: #f59e0b;
             --macro-water-sky: #0ea5e9;
         }
 
         html.dark {
-            --bg-app: #09090b;
-            --bg-card: #121215;
-            --bg-subcard: #1c1c21;
+            --bg-app: #0c0a09;
+            --bg-card: #161311;
+            --bg-subcard: #211c19;
             --text-main: #fafafa;
             --text-sub: #a1a1aa;
-            --border-color: #27272a;
-            --bg-input: #09090b;
+            --border-color: #2e2723;
+            --bg-input: #0c0a09;
             --shadow-card: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
         }
 
@@ -159,16 +159,16 @@
         input[type="range"] { accent-color: var(--accent-primary); }
 
         .tab-active {
-            background: #2563eb;
+            background: #ea580c;
             color: #ffffff;
-            border-color: #2563eb;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+            border-color: #ea580c;
+            box-shadow: 0 4px 12px rgba(234, 88, 12, 0.28);
         }
         .day-active {
-            background-color: #2563eb;
+            background-color: #ea580c;
             color: #ffffff;
-            border-color: #1d4ed8;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+            border-color: #c2410c;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
         }
 
         /* Làm dịu khung cảnh báo chấn thương: Chu kỳ nhịp thở 3.5s dịu mắt và sang trọng */
@@ -805,21 +805,57 @@
         html.dark .tab-active,
         html.dark .day-active,
         html.dark .sub-tab-active {
-            background: #2563eb !important;
+            background: #ea580c !important;
             color: #ffffff !important;
-            border-color: #3b82f6 !important;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+            border-color: #f97316 !important;
+            box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
         }
         .sub-tab-active {
-            background: #2563eb !important;
+            background: #ea580c !important;
             color: #ffffff !important;
-            border-color: #2563eb !important;
-            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+            border-color: #ea580c !important;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
         }
         input:focus, select:focus, textarea:focus {
-            border-color: #2563eb !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+            border-color: #ea580c !important;
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16) !important;
         }
-        html.dark input[type="range"] { accent-color: #3b82f6; }
-        .mobile-nav-btn-active { color: #2563eb !important; }
-        html.dark .mobile-nav-btn-active { color: #60a5fa !important; }
+        html.dark input[type="range"] { accent-color: #f97316; }
+        .mobile-nav-btn-active { color: #ea580c !important; }
+        html.dark .mobile-nav-btn-active { color: #fb923c !important; }
+
+        /* =========================================================================
+           CLEAN STUDIO DE-CLUTTER LAYER (v12.5.0)
+           Loại bỏ khung viền lồng khung, tăng độ thoáng & làm dịu thị giác toàn app
+           ========================================================================= */
+        #mainAppContainer {
+            max-width: 1120px;
+        }
+        /* Làm phẳng các khung con lồng bên trong thẻ chính (bỏ double-border rối mắt) */
+        .rounded-2xl .rounded-xl.border:not(input):not(select):not(textarea):not(button),
+        .rounded-2xl .rounded-2xl.border:not(input):not(select):not(textarea):not(button) {
+            border-color: rgba(228, 228, 231, 0.55);
+            box-shadow: none;
+        }
+        html.dark .rounded-2xl .rounded-xl.border:not(input):not(select):not(textarea):not(button),
+        html.dark .rounded-2xl .rounded-2xl.border:not(input):not(select):not(textarea):not(button) {
+            border-color: rgba(63, 63, 70, 0.55);
+            box-shadow: none;
+        }
+        /* Giảm độ dày viền 2px xuống 1px tinh tế */
+        .border-2:not(.danger-pulse) {
+            border-width: 1px;
+        }
+        /* Tăng khoảng thoáng cho các thẻ chính */
+        .print-card {
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        /* Nút bấm sạch gọn, đồng nhất */
+        button {
+            letter-spacing: -0.005em;
+        }
+        /* Làm gọn hàng sub-tab kiểu Segmented Control */
+        .subtab-bar .subtab-btn {
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }

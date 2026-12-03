@@ -47,6 +47,8 @@
             p.workoutHistory = Array.isArray(p.workoutHistory) ? p.workoutHistory : [];
             p.workoutSessionHistory = Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : [];
             p.selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
+            p.injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? p.injuryAssessments : {};
+            p.painHistoryLogs = Array.isArray(p.painHistoryLogs) ? p.painHistoryLogs : [];
             p.disciplineStreakLog = Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : [];
 
             p.workoutPlan = normalizeWorkoutPlanSchema(p.workoutPlan);
@@ -332,7 +334,7 @@
                 'mealTimingMode', 'isHouseholdPortionMode', 'socialMeal1', 'socialMeal2',
                 'socialMealTargetSlot', 'waterCupsConsumed', 'plateauCalorieAdjustment',
                 'isFemaleLutealPhaseActive', 'isFamilyMealPrepMode', 'familyMemberCount',
-                'todayCheckedMeals', 'selectedInjuries', 'clinicalNotes'
+                'todayCheckedMeals', 'selectedInjuries', 'injuryAssessments', 'painHistoryLogs', 'clinicalNotes'
             ],
             workout: [
                 'isDeloadWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',

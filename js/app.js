@@ -46,6 +46,8 @@
         let currentSelectedDay = 'mon';
         let currentExerciseFilter = 'all';
         let selectedInjuries = [];
+        let injuryAssessments = {};
+        let painHistoryLogs = [];
         let customPrices = {};
         let weeklyWorkoutPlan = {};
         let selectedWorkoutProgramKey = '';
@@ -791,7 +793,7 @@ function initAuthAndPermissions() {
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">🍽️ Thực đơn bữa sắp tới &amp; Lượng nước cần uống</h3>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-blue-600 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'} hover:bg-blue-700" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
+                            <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-orange-600 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'} hover:bg-orange-700" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
                                 ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
                             </button>
                             <span class="text-[11px] font-bold text-black bg-zinc-50 border border-zinc-200 px-2.5 py-0.5 rounded-full">
@@ -829,7 +831,7 @@ function initAuthAndPermissions() {
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
+                            <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
                                 <span>🥤 +1 Cốc (250ml)</span>
                             </button>
                             <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-zinc-50 hover:bg-zinc-100 text-black border border-zinc-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
@@ -855,7 +857,7 @@ function initAuthAndPermissions() {
                         </div>
 
                         <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
-                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 hover:bg-blue-700">
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-orange-600 dark:bg-orange-600 text-white font-extrabold rounded-2xl shadow-lg text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95 hover:bg-orange-700">
                             <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
                         </button>
                     </div>
@@ -917,7 +919,7 @@ function initAuthAndPermissions() {
                             <button type="button" onclick="quickAdjustTodayWeight(-0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">-0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.1)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.1</button>
                             <button type="button" onclick="quickAdjustTodayWeight(0.5)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-extrabold text-[11px]">+0.5</button>
-                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
+                            <button type="button" onclick="quickSaveWeightFromTodayCard()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-lg text-[11px] shadow-xs transition active:scale-95">💾 Lưu cân</button>
                         </div>
                     </div>
                     ${coachPinnedBoxHtml}
@@ -932,7 +934,7 @@ function initAuthAndPermissions() {
                     <span class="text-[11px] font-bold text-slate-600 mr-1">✅ Tích bữa hôm nay (${checkedMealsList.length}/${mealsTotalCount}):</span>
                     ${Array.from({ length: mealsTotalCount }, (_, idx) => {
                         const isDone = checkedMealsList.includes(idx);
-                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-blue-600 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'} hover:bg-blue-700">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
+                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-orange-600 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'} hover:bg-orange-700">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
                     }).join('')}
                 </div>
             `;
@@ -1463,6 +1465,7 @@ function initAuthAndPermissions() {
             closeMobileMoreSheet();
             syncMobileMoreSheetRoleVisibility();
 
+            const parentTabHighlight = activeTab === 'injury' ? 'workout' : (activeTab === 'settings' ? 'analytics' : activeTab);
             TABS.forEach(t => {
                 const contentEl = document.getElementById('tabContent_' + t);
                 const btnEl = document.getElementById('btnTab_' + t);
@@ -1470,10 +1473,13 @@ function initAuthAndPermissions() {
                 if (t === activeTab) {
                     contentEl.classList.remove('hidden');
                     if (t === 'nutrition') contentEl.classList.add('grid');
-                    btnEl.classList.add('tab-active');
                 } else {
                     contentEl.classList.add('hidden');
                     contentEl.classList.remove('grid');
+                }
+                if (t === activeTab || t === parentTabHighlight) {
+                    btnEl.classList.add('tab-active');
+                } else {
                     btnEl.classList.remove('tab-active');
                 }
             });
@@ -1786,22 +1792,115 @@ function initAuthAndPermissions() {
             }
         }
 
+        function syncAppVersionBadges() {
+            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : 'v12.4.0';
+            document.title = `Macro & Workout Pro ${ver} - Offline-First PWA`;
+            document.querySelectorAll('[data-app-version]').forEach(el => {
+                const mode = el.getAttribute('data-app-version');
+                if (mode === 'cloud') el.innerText = `PRO ${ver} CLOUD`;
+                else if (mode === 'pro') el.innerText = `PRO ${ver}`;
+                else if (mode === 'safety') el.innerText = `Chuẩn cá nhân hóa ${ver}`;
+                else el.innerText = ver;
+            });
+        }
+
+        function getInjuryAssessment(id) {
+            if (!injuryAssessments || typeof injuryAssessments !== 'object') injuryAssessments = {};
+            const cur = injuryAssessments[id] || {};
+            return {
+                vas: Math.min(10, Math.max(1, parseInt(cur.vas) || 4)),
+                phase: cur.phase || 'subacute'
+            };
+        }
+
+        function updateInjuryAssessment(id, field, value) {
+            if (!injuryAssessments || typeof injuryAssessments !== 'object') injuryAssessments = {};
+            const cur = getInjuryAssessment(id);
+            if (field === 'vas') cur.vas = Math.min(10, Math.max(1, parseInt(value) || 4));
+            if (field === 'phase') cur.phase = value || 'subacute';
+            injuryAssessments[id] = cur;
+            onInjuryChange();
+            saveWorkingDraftToLocal();
+        }
+
+        function getEffectiveInjuryRpePlan() {
+            if (!Array.isArray(selectedInjuries) || selectedInjuries.length === 0) {
+                return { label: 'RPE 8 - 9 (Tiêu chuẩn)', shortCap: 'RPE 8-9', maxVas: 0, hasAcute: false, hint: 'Thể trạng bình thường, tập được đầy đủ bài tập theo ngưỡng tiêu chuẩn.' };
+            }
+            let maxVas = 1;
+            let hasAcute = false;
+            selectedInjuries.forEach(id => {
+                const a = getInjuryAssessment(id);
+                if (a.vas > maxVas) maxVas = a.vas;
+                if (a.phase === 'acute') hasAcute = true;
+            });
+            const hasSevereCond = selectedInjuries.includes('lower_back') || selectedInjuries.includes('cardio_bp') || selectedInjuries.includes('postpartum_diastasis');
+            if (maxVas >= 7 || hasAcute) {
+                return {
+                    label: `Giới hạn RPE 5 - 6 (Đau cao VAS ${maxVas}/10 • Cấm tải nặng)`,
+                    shortCap: 'RPE 5-6',
+                    maxVas,
+                    hasAcute,
+                    hint: 'Đang giai đoạn Cấp tính hoặc VAS ≥ 7: Chỉ tập phục hồi, biên độ không đau và ưu tiên đổi bài an toàn.'
+                };
+            }
+            if (maxVas >= 4 || hasSevereCond) {
+                return {
+                    label: `Giới hạn RPE 6.5 - 7 (VAS ${maxVas}/10 • Kiểm soát Tempo)`,
+                    shortCap: 'RPE 6.5-7',
+                    maxVas,
+                    hasAcute,
+                    hint: 'Giai đoạn Bán cấp / VAS 4–6: Tránh tập tới Failure, hạ tạ chậm 3 giây và ưu tiên đổi bài rủi ro.'
+                };
+            }
+            return {
+                label: `Giới hạn RPE 7.5 - 8 (VAS ${maxVas}/10 • Phục hồi tăng tiến)`,
+                shortCap: 'RPE 7.5-8',
+                maxVas,
+                hasAcute,
+                hint: 'Đau nhẹ VAS 1–3: Tập tăng tiến có kiểm soát kết hợp khởi động Prehab đầu buổi.'
+            };
+        }
+
         function renderInjuryCheckboxes() {
             const container = document.getElementById('injuryCheckboxContainer');
             if (!container) return;
             container.innerHTML = '';
             INJURY_CONDITIONS.forEach(cond => {
                 const checked = selectedInjuries.includes(cond.id);
-                const label = document.createElement('label');
-                label.className = `flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer transition ${checked ? 'bg-zinc-50 border-zinc-300 text-black shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-zinc-300'}`;
-                label.innerHTML = `
-                    <input type="checkbox" value="${cond.id}" ${checked ? 'checked' : ''} onchange="toggleInjuryCondition('${cond.id}')" class="mt-0.5 accent-zinc-900 w-4 h-4">
-                    <div>
-                        <div class="font-bold leading-tight">${cond.name}</div>
-                        <div class="text-[11px] ${checked ? 'text-zinc-900 font-semibold' : 'text-slate-500'} mt-1">${cond.rpeCap}</div>
-                    </div>
+                const assess = getInjuryAssessment(cond.id);
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border transition space-y-2 ${checked ? 'bg-zinc-50 border-orange-600 text-black shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-zinc-300'}`;
+                card.innerHTML = `
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input type="checkbox" value="${cond.id}" ${checked ? 'checked' : ''} onchange="toggleInjuryCondition('${cond.id}')" class="mt-0.5 accent-orange-600 w-4 h-4 flex-shrink-0">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700">${cond.region || 'Khớp'}</span>
+                                ${checked ? `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-orange-600 text-white">VAS ${assess.vas}/10</span>` : ''}
+                            </div>
+                            <div class="font-bold leading-tight mt-1">${cond.name}</div>
+                            <div class="text-[11px] ${checked ? 'text-zinc-900 font-semibold' : 'text-slate-500'} mt-0.5">${cond.rpeCap}</div>
+                        </div>
+                    </label>
+                    ${checked ? `
+                    <div class="pt-2 border-t border-zinc-200 space-y-1.5 text-[11px] no-print">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-slate-600">Mức đau VAS:</span>
+                            <input type="range" min="1" max="10" value="${assess.vas}" oninput="updateInjuryAssessment('${cond.id}', 'vas', this.value)" class="flex-1 h-1.5 cursor-pointer">
+                            <span class="font-extrabold text-zinc-900 w-8 text-right">${assess.vas}/10</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-slate-600">Giai đoạn:</span>
+                            <select onchange="updateInjuryAssessment('${cond.id}', 'phase', this.value)" class="flex-1 bg-white border border-slate-300 rounded-md px-2 py-1 text-[11px] font-bold text-slate-800 outline-none">
+                                <option value="acute" ${assess.phase === 'acute' ? 'selected' : ''}>🔴 Cấp tính (Mới đau / Sưng)</option>
+                                <option value="subacute" ${assess.phase === 'subacute' ? 'selected' : ''}>🟠 Bán cấp (Đang giảm dần)</option>
+                                <option value="recovery" ${assess.phase === 'recovery' ? 'selected' : ''}>🟢 Mãn tính / Phục hồi</option>
+                            </select>
+                        </div>
+                    </div>` : ''}
                 `;
-                container.appendChild(label);
+                container.appendChild(card);
             });
         }
 
@@ -1810,8 +1909,121 @@ function initAuthAndPermissions() {
                 selectedInjuries = selectedInjuries.filter(item => item !== id);
             } else {
                 selectedInjuries.push(id);
+                if (!injuryAssessments[id]) {
+                    injuryAssessments[id] = { vas: 4, phase: 'subacute' };
+                }
             }
             onInjuryChange();
+            saveWorkingDraftToLocal();
+        }
+
+        function renderInjuryPrehabProtocol() {
+            const listEl = document.getElementById('injuryPrehabProtocolList');
+            const badgeEl = document.getElementById('prehabCountBadge');
+            if (!listEl) return;
+            listEl.innerHTML = '';
+            const drills = [];
+            selectedInjuries.forEach(id => {
+                const cond = INJURY_CONDITIONS.find(c => c.id === id);
+                if (cond && Array.isArray(cond.prehabProtocol)) {
+                    cond.prehabProtocol.forEach(d => {
+                        drills.push({ ...d, source: cond.name });
+                    });
+                }
+            });
+            if (badgeEl) badgeEl.innerText = `${drills.length} bài`;
+            if (drills.length === 0) {
+                listEl.innerHTML = `<div class="col-span-full text-slate-500 italic">Chọn ít nhất 1 chấn thương ở trên để hệ thống tự sinh phác đồ khởi động phục hồi 5–10 phút chuyên biệt (McGill Big 3, Rotator Cuff, Spanish Squat...).</div>`;
+                return;
+            }
+            drills.forEach((d, idx) => {
+                const div = document.createElement('div');
+                div.className = 'p-3 rounded-xl bg-white border border-slate-200 space-y-1';
+                div.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="font-extrabold text-zinc-900">${idx + 1}. ${d.name}</span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-800 whitespace-nowrap">${d.sets}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600 leading-snug">${d.cue}</div>
+                    <div class="text-[10px] text-slate-400 font-semibold">↳ Hỗ trợ: ${d.source}</div>
+                `;
+                listEl.appendChild(div);
+            });
+        }
+
+        function renderPainHistoryLogsUI() {
+            const listEl = document.getElementById('painHistoryLogList');
+            const badgeEl = document.getElementById('painTrendDeltaBadge');
+            const dateInput = document.getElementById('painLogDate');
+            if (dateInput && !dateInput.value) {
+                dateInput.value = new Date().toISOString().slice(0, 10);
+            }
+            if (!listEl) return;
+            const logs = Array.isArray(painHistoryLogs) ? painHistoryLogs : [];
+            if (logs.length === 0) {
+                if (badgeEl) badgeEl.innerText = 'Chưa có lịch sử đau';
+                listEl.innerHTML = `<div class="text-slate-500 italic">Chưa có bản ghi điểm đau VAS nào. Nhập điểm đau hằng tuần để theo dõi tiến độ phục hồi của học viên.</div>`;
+                return;
+            }
+            const sorted = [...logs].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+            if (badgeEl) {
+                if (sorted.length >= 2) {
+                    const latest = Number(sorted[0].vas) || 0;
+                    const first = Number(sorted[sorted.length - 1].vas) || 0;
+                    const diff = latest - first;
+                    if (diff < 0) badgeEl.innerText = `📉 Giảm ${Math.abs(diff)} điểm VAS (${first}/10 ➔ ${latest}/10)`;
+                    else if (diff > 0) badgeEl.innerText = `📈 Tăng +${diff} điểm VAS (${first}/10 ➔ ${latest}/10)`;
+                    else badgeEl.innerText = `➖ Ổn định VAS ${latest}/10 (${sorted.length} lần ghi)`;
+                } else {
+                    badgeEl.innerText = `VAS gần nhất: ${sorted[0].vas}/10`;
+                }
+            }
+            listEl.innerHTML = sorted.map(item => {
+                const origIdx = logs.indexOf(item);
+                const vasVal = Number(item.vas) || 1;
+                return `
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white border border-slate-200">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="font-mono text-[11px] font-bold text-slate-500">${item.date || ''}</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${vasVal >= 7 ? 'bg-zinc-900 text-white' : (vasVal >= 4 ? 'bg-orange-600 text-white' : 'bg-zinc-100 text-zinc-900')}">VAS ${vasVal}/10</span>
+                            <span class="font-bold text-slate-800">${item.area || 'Tổng quát'}</span>
+                            ${item.note ? `<span class="text-slate-500">— ${item.note}</span>` : ''}
+                        </div>
+                        <button type="button" onclick="deletePainHistoryEntry(${origIdx})" class="text-[11px] text-slate-400 hover:text-zinc-900 font-bold no-print">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function addPainHistoryEntry() {
+            const dateVal = document.getElementById('painLogDate')?.value || new Date().toISOString().slice(0, 10);
+            const areaInput = document.getElementById('painLogArea');
+            const vasVal = parseInt(document.getElementById('painLogVas')?.value) || 5;
+            const noteInput = document.getElementById('painLogNote');
+            let areaVal = (areaInput?.value || '').trim();
+            if (!areaVal && selectedInjuries.length > 0) {
+                const firstCond = INJURY_CONDITIONS.find(c => c.id === selectedInjuries[0]);
+                areaVal = firstCond ? firstCond.name.split('(')[0].trim() : 'Chấn thương hiện tại';
+            }
+            if (!areaVal) areaVal = 'Đánh giá chung';
+            if (!Array.isArray(painHistoryLogs)) painHistoryLogs = [];
+            painHistoryLogs.push({
+                date: dateVal,
+                area: areaVal,
+                vas: Math.min(10, Math.max(1, vasVal)),
+                note: (noteInput?.value || '').trim()
+            });
+            if (areaInput) areaInput.value = '';
+            if (noteInput) noteInput.value = '';
+            renderPainHistoryLogsUI();
+            saveWorkingDraftToLocal();
+            showToastNotification(`📈 Đã ghi nhận điểm đau VAS ${vasVal}/10 cho vùng "${areaVal}"!`, '✅');
+        }
+
+        function deletePainHistoryEntry(idx) {
+            if (!Array.isArray(painHistoryLogs) || idx < 0 || idx >= painHistoryLogs.length) return;
+            painHistoryLogs.splice(idx, 1);
+            renderPainHistoryLogsUI();
             saveWorkingDraftToLocal();
         }
 
@@ -1827,13 +2039,25 @@ function initAuthAndPermissions() {
                 const warns = getExerciseWarnings(ex.id);
                 if (warns.length > 0) {
                     const hasContra = warns.some(w => w.severity === 'contraindicated');
+                    let swapLabel = '';
+                    for (const injId of selectedInjuries) {
+                        const cond = INJURY_CONDITIONS.find(c => c.id === injId);
+                        if (cond && cond.safeSwaps && cond.safeSwaps[ex.id]) {
+                            const swapEx = EXERCISE_LIBRARY.find(e => e.id === cond.safeSwaps[ex.id]);
+                            if (swapEx) {
+                                swapLabel = `🔄 Gợi ý đổi sang: ${swapEx.name}`;
+                                break;
+                            }
+                        }
+                    }
                     const div = document.createElement('div');
-                    div.className = hasContra
-                        ? 'p-2.5 rounded-lg bg-zinc-50 border border-zinc-300'
-                        : 'p-2.5 rounded-lg bg-zinc-50 border border-zinc-300';
+                    div.className = 'p-2.5 rounded-lg bg-white border border-zinc-200';
                     div.innerHTML = `
-                        <div class="font-bold ${hasContra ? 'text-black' : 'text-black'}">${hasContra ? '⛔' : '⚠️'} ${ex.name} <span class="text-slate-500 font-normal">(${ex.muscle})</span></div>
-                        ${warns.map(w => `<div class="text-slate-700 mt-1 pl-2 border-l-2 ${w.severity === 'contraindicated' ? 'border-zinc-900' : 'border-zinc-900'}">${w.message}</div>`).join('')}
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                            <div class="font-bold text-black">${hasContra ? '⛔' : '⚠️'} ${ex.name} <span class="text-slate-500 font-normal">(${ex.muscle})</span></div>
+                            ${swapLabel ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-900">${swapLabel}</span>` : ''}
+                        </div>
+                        ${warns.map(w => `<div class="text-slate-700 mt-1 pl-2 border-l-2 border-zinc-900">${w.message}</div>`).join('')}
                     `;
                     box.appendChild(div);
                 }
@@ -1843,52 +2067,74 @@ function initAuthAndPermissions() {
         function onInjuryChange() {
             renderInjuryCheckboxes();
             renderInjuryAffectedPreview();
+            renderInjuryPrehabProtocol();
+            renderPainHistoryLogsUI();
 
             const badge = document.getElementById('injuryStatusBadge');
             const rpeText = document.getElementById('rpeGuidelineText');
+            const rpeHint = document.getElementById('rpeVasHintText');
             const bannerWorkout = document.getElementById('activeInjuryBannerWorkout');
             const detailsList = document.getElementById('activeInjuryDetailsList');
             const digestiveWarn = document.getElementById('digestiveNutritionWarning');
             const badgeTabInjury = document.getElementById('badgeTabInjury');
             const badgeTabWorkout = document.getElementById('badgeTabWorkout');
 
-            if (selectedInjuries.includes('digestive_gerd')) digestiveWarn.classList.remove('hidden');
-            else digestiveWarn.classList.add('hidden');
+            if (digestiveWarn) {
+                if (selectedInjuries.includes('digestive_gerd')) digestiveWarn.classList.remove('hidden');
+                else digestiveWarn.classList.add('hidden');
+            }
+
+            const rpePlan = getEffectiveInjuryRpePlan();
+            if (rpeText) {
+                rpeText.className = 'text-lg font-extrabold text-zinc-900 mt-1 cursor-pointer';
+                rpeText.innerText = rpePlan.label;
+            }
+            if (rpeHint) rpeHint.innerText = rpePlan.hint;
 
             if (selectedInjuries.length === 0) {
-                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300';
-                badge.innerText = '✅ Không có chấn thương / Thể trạng bình thường';
-                rpeText.className = 'text-lg font-extrabold text-zinc-900 mt-1';
-                rpeText.innerText = 'RPE 8 - 9 (Tiêu chuẩn)';
-                bannerWorkout.classList.add('hidden');
+                if (badge) {
+                    badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300';
+                    badge.innerText = '✅ Không có chấn thương / Thể trạng bình thường';
+                }
+                if (bannerWorkout) bannerWorkout.classList.add('hidden');
 
-                badgeTabInjury.className = 'text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full';
-                badgeTabInjury.innerText = 'An toàn';
-                badgeTabWorkout.className = 'text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full';
-                badgeTabWorkout.innerText = '7 ngày';
+                if (badgeTabInjury) {
+                    badgeTabInjury.className = 'text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full';
+                    badgeTabInjury.innerText = 'An toàn';
+                }
+                if (badgeTabWorkout) {
+                    badgeTabWorkout.className = 'text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full';
+                    badgeTabWorkout.innerText = '7 ngày';
+                }
             } else {
-                badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300';
-                badge.innerText = `⚠️ Đang áp dụng ${selectedInjuries.length} lưu ý điều chỉnh bệnh lý / khớp`;
-                
-                const hasSevere = selectedInjuries.includes('lower_back') || selectedInjuries.includes('cardio_bp');
-                rpeText.className = 'text-lg font-extrabold text-zinc-900 mt-1';
-                rpeText.innerText = hasSevere ? 'Giới hạn RPE 6.5 - 7.5 (Cấm tập tới Failure)' : 'Giới hạn RPE 7 - 7.5 (Tăng kiểm soát Tempo)';
+                if (badge) {
+                    badge.className = 'text-xs font-bold px-3.5 py-1.5 rounded-full bg-orange-600 text-white border border-orange-600';
+                    badge.innerText = `⚠️ ${selectedInjuries.length} chấn thương · VAS cao nhất ${rpePlan.maxVas}/10`;
+                }
 
-                bannerWorkout.classList.remove('hidden');
-                detailsList.innerHTML = '';
-                selectedInjuries.forEach(id => {
-                    const c = INJURY_CONDITIONS.find(item => item.id === id);
-                    if (c) {
-                        const div = document.createElement('div');
-                        div.innerHTML = `• <strong>${c.name}:</strong> ${c.generalAdvice} <em>(${c.rpeCap})</em>`;
-                        detailsList.appendChild(div);
-                    }
-                });
+                if (bannerWorkout) bannerWorkout.classList.remove('hidden');
+                if (detailsList) {
+                    detailsList.innerHTML = '';
+                    selectedInjuries.forEach(id => {
+                        const c = INJURY_CONDITIONS.find(item => item.id === id);
+                        if (c) {
+                            const a = getInjuryAssessment(id);
+                            const phaseLabel = a.phase === 'acute' ? 'Cấp tính' : (a.phase === 'subacute' ? 'Bán cấp' : 'Phục hồi');
+                            const div = document.createElement('div');
+                            div.innerHTML = `• <strong>${c.name}</strong> [VAS ${a.vas}/10 • ${phaseLabel}]: ${c.generalAdvice} <em>(${c.rpeCap})</em>`;
+                            detailsList.appendChild(div);
+                        }
+                    });
+                }
 
-                badgeTabInjury.className = 'text-[10px] bg-zinc-900 text-white px-2 py-0.5 rounded-full font-bold';
-                badgeTabInjury.innerText = `${selectedInjuries.length} lưu ý`;
-                badgeTabWorkout.className = 'text-[10px] bg-zinc-900 text-white px-2 py-0.5 rounded-full font-bold';
-                badgeTabWorkout.innerText = '⚠️ Lưu ý khớp';
+                if (badgeTabInjury) {
+                    badgeTabInjury.className = 'text-[10px] bg-orange-600 text-white px-2 py-0.5 rounded-full font-bold';
+                    badgeTabInjury.innerText = `${selectedInjuries.length} lưu ý`;
+                }
+                if (badgeTabWorkout) {
+                    badgeTabWorkout.className = 'text-[10px] bg-zinc-900 text-white px-2 py-0.5 rounded-full font-bold';
+                    badgeTabWorkout.innerText = '⚠️ Lưu ý khớp';
+                }
             }
 
             renderCurrentDayWorkout();
@@ -1898,19 +2144,73 @@ function initAuthAndPermissions() {
 
         function autoAdjustScheduleRPE() {
             if (selectedInjuries.length === 0) return showToastNotification('Học viên hiện không có chấn thương nào được đánh dấu ở Tab 2!', 'ℹ️');
+            const rpePlan = getEffectiveInjuryRpePlan();
             let updatedCount = 0;
-            Object.keys(weeklyWorkoutPlan).forEach(dayKey => {
-                weeklyWorkoutPlan[dayKey].items.forEach(ex => {
+            Object.keys(weeklyWorkoutPlan || {}).forEach(dayKey => {
+                const items = weeklyWorkoutPlan[dayKey]?.items;
+                if (!Array.isArray(items)) return;
+                items.forEach(ex => {
                     const warns = getExerciseWarnings(ex.id || ex.name);
                     if (warns.length > 0) {
-                        ex.note = `⚠️ Hạ RPE 6.5-7 | Kiểm soát kỹ thuật`;
+                        ex.note = `⚠️ Hạ ${rpePlan.shortCap} (VAS ${rpePlan.maxVas}/10) | Kiểm soát kỹ thuật`;
                         updatedCount++;
                     }
                 });
             });
             renderCurrentDayWorkout();
             saveWorkingDraftToLocal();
-            showToastNotification(`Đã tự động cập nhật RPE an toàn cho ${updatedCount} bài tập thuộc diện cảnh báo!`, '⚡');
+            showToastNotification(`Đã tự động cập nhật ${rpePlan.shortCap} an toàn cho ${updatedCount} bài tập thuộc diện cảnh báo!`, '⚡');
+        }
+
+        function autoSwapUnsafeExercisesInSchedule() {
+            if (!isCurrentUserAdmin()) {
+                return showToastNotification('🔒 Chỉ tài khoản Admin mới được phép thay đổi bài tập trong lịch cố định của học viên!', '🔒');
+            }
+            if (selectedInjuries.length === 0) {
+                return showToastNotification('Chưa có chấn thương nào được chọn ở Tab 2 để thay thế bài tập!', 'ℹ️');
+            }
+            let swappedCount = 0;
+            const swapDetails = [];
+            Object.keys(weeklyWorkoutPlan || {}).forEach(dayKey => {
+                const items = weeklyWorkoutPlan[dayKey]?.items;
+                if (!Array.isArray(items)) return;
+                items.forEach((ex, idx) => {
+                    let targetSwapId = null;
+                    for (const injId of selectedInjuries) {
+                        const cond = INJURY_CONDITIONS.find(c => c.id === injId);
+                        if (cond && cond.safeSwaps && cond.safeSwaps[ex.id]) {
+                            targetSwapId = cond.safeSwaps[ex.id];
+                            break;
+                        }
+                    }
+                    if (targetSwapId && targetSwapId !== ex.id) {
+                        const swapEx = EXERCISE_LIBRARY.find(e => e.id === targetSwapId);
+                        if (swapEx) {
+                            const oldName = ex.name;
+                            items[idx] = {
+                                ...ex,
+                                id: swapEx.id,
+                                name: swapEx.name,
+                                muscle: swapEx.muscle || ex.muscle,
+                                note: `🔄 Đổi an toàn từ "${oldName.split('(')[0].trim()}" • RPE 7`
+                            };
+                            swappedCount++;
+                            swapDetails.push(`${oldName.split('(')[0].trim()} ➔ ${swapEx.name.split('(')[0].trim()}`);
+                        }
+                    }
+                });
+            });
+            if (swappedCount === 0) {
+                return showToastNotification('Lịch tập hiện tại không có bài chống chỉ định nào cần đổi tự động!', '✅');
+            }
+            recordStudentAuditLog('injury_swap', `Đổi 1 chạm ${swappedCount} bài an toàn: ${swapDetails.slice(0, 3).join(', ')}`);
+            renderCurrentDayWorkout();
+            renderDaySelector();
+            saveWorkingDraftToLocal();
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                pushAllDataToCloud(false, { changedSections: ['workout', 'nutrition'] }).catch(() => {});
+            }
+            showToastNotification(`🔄 Đã thay thế 1 chạm ${swappedCount} bài tập nguy hiểm sang phương án an toàn & lưu cố định!`, '✅');
         }
 
         // =========================================================================
@@ -2206,7 +2506,7 @@ function initAuthAndPermissions() {
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-[11px]">
                         <span class="text-slate-500">Đề xuất: <strong class="text-slate-800">${ex.defaultSets}x${ex.defaultReps}</strong></span>
-                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-blue-600 hover:bg-blue-600' : 'bg-blue-600 hover:bg-blue-600'} text-white font-bold rounded-lg transition">
+                        <button onclick="addExerciseFromLibrary('${ex.id}')" class="px-2.5 py-1.5 ${isFlagged ? 'bg-orange-600 hover:bg-orange-600' : 'bg-orange-600 hover:bg-orange-600'} text-white font-bold rounded-lg transition">
                             + Thêm vào ngày chọn
                         </button>
                     </div>
@@ -2577,7 +2877,7 @@ function initAuthAndPermissions() {
                 let html = '';
                 for (let i = 1; i <= totalCups; i++) {
                     const isFilled = i <= waterCupsConsumed;
-                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-blue-600 text-white border-zinc-900 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-zinc-300'} hover:bg-blue-700" title="Cốc ${i} (${i * 250}ml)">
+                    html += `<button type="button" onclick="toggleWaterCup(${i})" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold flex items-center gap-0.5 transition active:scale-90 ${isFilled ? 'bg-orange-600 text-white border-zinc-900 shadow-sm' : 'bg-white text-slate-400 border-slate-200 hover:border-zinc-300'} hover:bg-orange-700" title="Cốc ${i} (${i * 250}ml)">
                         <span>${isFilled ? '🥤' : '🥛'}</span>
                         <span class="text-[9px]">${i}</span>
                     </button>`;
@@ -3554,7 +3854,7 @@ function initAuthAndPermissions() {
 
                         <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN (MEAL CHECK-OFF) -->
                         <div class="pt-2 border-t border-slate-200/70 no-print">
-                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-blue-600 text-white hover:bg-blue-600' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
+                            <button type="button" onclick="toggleMealChecked(${idx})" class="w-full py-1.5 px-3 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow-2xs ${isMealDone ? 'bg-orange-600 text-white hover:bg-orange-600' : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'}">
                                 <span>${isMealDone ? '✅ ĐÃ ĂN BỮA NÀY' : '⚪ TÍCH KHI ĂN XONG BỮA NÀY'}</span>
                             </button>
                         </div>
@@ -3871,6 +4171,8 @@ function initAuthAndPermissions() {
                 plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
                 isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
                 selectedInjuries: selectedInjuries,
+                injuryAssessments: JSON.parse(JSON.stringify(injuryAssessments || {})),
+                painHistoryLogs: JSON.parse(JSON.stringify(painHistoryLogs || [])),
                 clinicalNotes: document.getElementById('clinicalNotes').value,
                 rmBench: document.getElementById('rmBench')?.value || 110,
                 rmSquat: document.getElementById('rmSquat')?.value || 120,
@@ -3964,6 +4266,8 @@ function initAuthAndPermissions() {
             if (typeof renderDeloadModeUI === 'function') renderDeloadModeUI();
 
             selectedInjuries = Array.isArray(p.selectedInjuries) ? p.selectedInjuries : [];
+            injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? JSON.parse(JSON.stringify(p.injuryAssessments)) : {};
+            painHistoryLogs = Array.isArray(p.painHistoryLogs) ? JSON.parse(JSON.stringify(p.painHistoryLogs)) : [];
             document.getElementById('clinicalNotes').value = p.clinicalNotes || '';
             if (p.rmBench !== undefined && document.getElementById('rmBench')) document.getElementById('rmBench').value = p.rmBench;
             if (p.rmSquat !== undefined && document.getElementById('rmSquat')) document.getElementById('rmSquat').value = p.rmSquat;
@@ -4342,8 +4646,8 @@ function loadSelectedProfile() {
                         if (adherenceScore >= 75) {
                             plateauActionHtml = `
                                 <div class="mt-2.5 pt-2 border-t border-zinc-200 flex flex-wrap items-center gap-2 no-print">
-                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95 hover:bg-blue-700">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
-                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
+                                    <button type="button" onclick="applyPlateauAdjustment(-150)" class="px-3 py-1.5 bg-orange-600 dark:bg-orange-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95 hover:bg-orange-700">⚡ Áp dụng giảm 150 kcal Tinh bột</button>
+                                    ${goalVal > 0 ? `<button type="button" onclick="applyPlateauAdjustment(150)" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5 text-xs active:scale-95">⚡ Áp dụng tăng +150 kcal Tinh bột</button>` : ''}
                                     <span class="text-[11px] text-black font-semibold">✓ Tuân thủ đạt ${adherenceScore}% (Đủ điều kiện hiệu chỉnh 1-Click)</span>
                                 </div>
                             `;
@@ -5442,7 +5746,7 @@ function loadSelectedProfile() {
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-lg transition">
+                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-lg transition">
                             📂 Nạp dữ liệu
                         </button>
                         <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold rounded-lg transition">
@@ -6301,7 +6605,7 @@ function loadSelectedProfile() {
                         const safeKey = String(k).replace(/'/g, "\\'");
                         return `<span class="bg-white border border-zinc-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
                             <span><strong>${shortName}:</strong> Đỉnh <span class="text-zinc-900 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
-                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-blue-600 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
+                            <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-orange-600 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
                         </span>`;
                     }).join('');
                 } else {
@@ -6342,7 +6646,7 @@ function loadSelectedProfile() {
                         ${exButtonsHtml}
                     </div>
                     <div class="flex items-center gap-2 self-end sm:self-center">
-                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-blue-600 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
+                        <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-orange-600 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
                         <span class="text-[11px] bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
                         <span class="text-xs bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
                     </div>
@@ -6629,7 +6933,7 @@ function loadSelectedProfile() {
                     }
 
                     const swapBtnHtml = (swapId && canEditWorkout)
-                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-600 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
                         : '';
 
                     const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
@@ -6642,13 +6946,13 @@ function loadSelectedProfile() {
 
                     const gymActionButtonsHtml = `
                         ${deloadBadgeHtml}
-                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
+                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-600 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
                         <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
                         <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
                         <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
                         ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Đổi nhanh sang bài khác cùng nhóm cơ">🔀 Đổi bài (Máy bận)</button>` : ''}
                         ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
-                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-blue-600 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print hover:bg-blue-700" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
+                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-orange-600 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print hover:bg-orange-700" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
                         ${swapBtnHtml}
                     `;
 
@@ -6726,7 +7030,7 @@ function loadSelectedProfile() {
                         <td class="py-2.5 px-2 align-top text-center">
                             <div class="flex flex-col items-center gap-1">
                                 <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-blue-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-right no-print">
@@ -6783,7 +7087,7 @@ function loadSelectedProfile() {
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-blue-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
+                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
@@ -7624,7 +7928,7 @@ function loadSelectedProfile() {
                                     <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-zinc-500 border border-slate-700 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
                                         📹
                                     </button>
-                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-blue-600 hover:bg-blue-600 text-slate-950' : 'bg-blue-600 hover:bg-blue-600 text-white'}">
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-md ${isDone ? 'bg-orange-600 hover:bg-orange-600 text-slate-950' : 'bg-orange-600 hover:bg-orange-600 text-white'}">
                                         ${isDone ? '✅ Đã xong hiệp (Bấm để hủy)' : '⬜ Hoàn thành Hiệp ' + (sIdx + 1)}
                                     </button>
                                 </div>
@@ -7632,21 +7936,21 @@ function loadSelectedProfile() {
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <!-- Chỉnh số KG tạ to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-blue-700">-2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-orange-700">-2.5</button>
                                     <div class="text-center flex-1 min-w-0">
                                         <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Mức tạ (KG)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-blue-700">+2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-sm transition flex-shrink-0 hover:bg-orange-700">+2.5</button>
                                 </div>
                                 <!-- Chỉnh số REPS to rõ -->
                                 <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-base transition flex-shrink-0 hover:bg-blue-700">-1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-base transition flex-shrink-0 hover:bg-orange-700">-1</button>
                                     <div class="text-center flex-1 min-w-0">
                                         <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="w-full bg-transparent text-center font-black text-xl sm:text-2xl text-zinc-500 focus:outline-none" />
                                         <div class="text-[10px] font-bold text-slate-400 uppercase -mt-1">Số lần (REPS)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-blue-600 text-white font-black text-base transition flex-shrink-0 hover:bg-blue-700">+1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-orange-600 text-white font-black text-base transition flex-shrink-0 hover:bg-orange-700">+1</button>
                                 </div>
                             </div>
                         </div>
@@ -8069,6 +8373,7 @@ function loadSelectedProfile() {
         // KHỞI CHẠY ỨNG DỤNG KHI TẢI TRANG
         // =========================================================================
         window.onload = async function() {
+            if (typeof syncAppVersionBadges === 'function') syncAppVersionBadges();
             const logDateEl = document.getElementById('logDate');
             if (logDateEl) logDateEl.valueAsDate = new Date();
             await hydrateFromIndexedDBOnStartup();
@@ -8518,67 +8823,68 @@ function loadSelectedProfile() {
         const SUB_TAB_CONFIG = {
             nutrition: {
                 items: [
-                    { key: 'n1', num: '1.1', icon: '📏', label: 'Chỉ số TDEE', labelEn: 'Body & TDEE', ids: ['cardBodyMetrics'] },
-                    { key: 'n2', num: '1.2', icon: '🎯', label: 'Mục tiêu Macro', labelEn: 'Macro Targets', ids: ['cardMacroSliders', 'cardMacroTargetSummary'] },
-                    { key: 'n3', num: '1.3', icon: '🥗', label: 'Chọn Thực phẩm', labelEn: 'Food Builder', ids: ['cardFoodBuilder'] },
-                    { key: 'n4', num: '1.4', icon: '🍽️', label: 'Thực đơn Bữa', labelEn: 'Meal Plan', ids: ['cardMealByMealPlan'] }
+                    { key: 'n4', num: '', icon: '', label: 'Thực đơn & Macro', labelEn: 'Meal Plan & Macro', ids: ['cardMacroTargetSummary', 'cardMealByMealPlan'] },
+                    { key: 'n3', num: '', icon: '', label: 'Tùy chỉnh Thực phẩm', labelEn: 'Food Builder', ids: ['cardFoodBuilder'] },
+                    { key: 'n2', num: '', icon: '', label: 'Tỷ lệ Macro', labelEn: 'Macro Ratios', ids: ['cardMacroSliders', 'cardMacroTargetSummary'] },
+                    { key: 'n1', num: '', icon: '', label: 'Chỉ số TDEE', labelEn: 'Body & TDEE', ids: ['cardBodyMetrics'] }
                 ],
                 grids: [['nutritionLeftTechCol', 'nutritionRightMainCol']]
             },
             injury: {
                 items: [
-                    { key: 'i1', num: '2.1', icon: '🩺', label: 'Sàng lọc', labelEn: 'Screening', ids: ['injuryCheckboxContainer'] },
-                    { key: 'i2', num: '2.2', icon: '📝', label: 'Ghi chú & RPE', labelEn: 'Clinical & RPE', ids: ['injuryNotesRpeBlock'] },
-                    { key: 'i3', num: '2.3', icon: '⚠️', label: 'Bài cần lưu ý', labelEn: 'Flagged Exercises', ids: ['injuryAffectedBlock'] }
+                    { key: 'i1', num: '', icon: '', label: 'Sàng lọc VAS', labelEn: 'VAS Screening', ids: ['injuryCheckboxContainer', 'injuryNotesRpeBlock'] },
+                    { key: 'i4', num: '', icon: '', label: 'Prehab Phục hồi', labelEn: 'Prehab Drills', ids: ['injuryPrehabProtocolBlock'] },
+                    { key: 'i3', num: '', icon: '', label: 'Bài cần lưu ý', labelEn: 'Flagged Exercises', ids: ['injuryAffectedBlock'] },
+                    { key: 'i5', num: '', icon: '', label: 'Nhật ký đau', labelEn: 'Pain Trend Log', ids: ['painTrendLogBlock'] }
                 ],
                 grids: []
             },
             workout: {
                 items: [
-                    { key: 'w1', num: '3.1', icon: '🏋️', label: 'Lịch tập', labelEn: 'Schedule', ids: ['activeInjuryBannerWorkout', 'cardWorkoutSchedule'] },
-                    { key: 'w2', num: '3.2', icon: '🧮', label: 'Tính 1RM', labelEn: '1RM Calc', ids: ['card1RMCalculator'], autoOpen: ['card1RMCalculator'] },
-                    { key: 'w3', num: '3.3', icon: '📊', label: 'Volume Tuần', labelEn: 'Volume Radar', ids: ['weeklyVolumeMiniDashboard'], autoOpen: ['weeklyVolumeMiniDashboard'] },
-                    { key: 'w4', num: '3.4', icon: '🏆', label: 'Lịch sử & PR', labelEn: 'History & PR', ids: ['cardWorkoutSessionHistory'], autoOpen: ['cardWorkoutSessionHistory'] },
-                    { key: 'w5', num: '3.5', icon: '📚', label: () => `Thư viện (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, labelEn: () => `Library (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, ids: ['cardExerciseLibrary'], autoOpen: ['cardExerciseLibrary'] }
+                    { key: 'w1', num: '', icon: '', label: 'Lịch tập', labelEn: 'Schedule', ids: ['activeInjuryBannerWorkout', 'cardWorkoutSchedule'] },
+                    { key: 'w2', num: '', icon: '', label: 'Tính 1RM', labelEn: '1RM Calc', ids: ['card1RMCalculator'], autoOpen: ['card1RMCalculator'] },
+                    { key: 'w3', num: '', icon: '', label: 'Volume Tuần', labelEn: 'Volume Radar', ids: ['weeklyVolumeMiniDashboard'], autoOpen: ['weeklyVolumeMiniDashboard'] },
+                    { key: 'w4', num: '', icon: '', label: 'Lịch sử & PR', labelEn: 'History & PR', ids: ['cardWorkoutSessionHistory'], autoOpen: ['cardWorkoutSessionHistory'] },
+                    { key: 'w5', num: '', icon: '', label: () => `Thư viện (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, labelEn: () => `Library (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, ids: ['cardExerciseLibrary'], autoOpen: ['cardExerciseLibrary'] }
                 ],
                 grids: []
             },
             cost: {
                 items: [
-                    { key: 'c1', num: '4.1', icon: '📸', label: 'Check-in', labelEn: 'Check-in', ids: ['cardCheckinBeforeAfter'] },
-                    { key: 'c2', num: '4.2', icon: '📉', label: 'Cân nặng', labelEn: 'Weight Chart', ids: ['cardWeightTracker'] },
-                    { key: 'c3', num: '4.3', icon: '📏', label: 'Số đo 3 vòng', labelEn: 'Measurements', ids: ['cardBodyMeasurements'] },
-                    { key: 'c4', num: '4.4', icon: '🛒', label: 'Chi phí 7 ngày', labelEn: '7-Day Cost', ids: ['cardShoppingCost'] },
-                    { key: 'c5', num: '4.5', icon: '🏷️', label: 'Đơn giá', labelEn: 'Unit Prices', ids: ['cardPriceEditor'], autoOpen: ['cardPriceEditor'] }
+                    { key: 'c2', num: '', icon: '', label: 'Cân nặng', labelEn: 'Weight Chart', ids: ['cardWeightTracker'] },
+                    { key: 'c1', num: '', icon: '', label: 'Ảnh Check-in', labelEn: 'Check-in', ids: ['cardCheckinBeforeAfter'] },
+                    { key: 'c3', num: '', icon: '', label: 'Số đo 3 vòng', labelEn: 'Measurements', ids: ['cardBodyMeasurements'] },
+                    { key: 'c4', num: '', icon: '', label: 'Chi phí 7 ngày', labelEn: '7-Day Cost', ids: ['cardShoppingCost'] },
+                    { key: 'c5', num: '', icon: '', label: 'Đơn giá', labelEn: 'Unit Prices', ids: ['cardPriceEditor'], autoOpen: ['cardPriceEditor'] }
                 ],
                 grids: [['costLeftCol', 'costRightCol']]
             },
             settings: {
                 items: [
-                    { key: 's1', num: '5.1', icon: '☁️', label: 'Đồng bộ Cloud', labelEn: 'Cloud Sync', ids: ['cardCloudSync'] },
-                    { key: 's2', num: '5.2', icon: '🛡️', label: 'Phân quyền', labelEn: 'Permissions', ids: ['cardPermissionsMatrix'] },
-                    { key: 's3', num: '5.3', icon: '👥', label: 'Tài khoản', labelEn: 'Accounts', ids: ['cardAccountsManager'] },
-                    { key: 's4', num: '5.4', icon: '📜', label: 'Nhật ký', labelEn: 'Audit Logs', ids: ['cardAuditLogs'] }
+                    { key: 's1', num: '', icon: '', label: 'Đồng bộ Cloud', labelEn: 'Cloud Sync', ids: ['cardCloudSync'] },
+                    { key: 's3', num: '', icon: '', label: 'Tài khoản', labelEn: 'Accounts', ids: ['cardAccountsManager'] },
+                    { key: 's2', num: '', icon: '', label: 'Phân quyền', labelEn: 'Permissions', ids: ['cardPermissionsMatrix'] },
+                    { key: 's4', num: '', icon: '', label: 'Nhật ký', labelEn: 'Audit Logs', ids: ['cardAuditLogs'] }
                 ],
                 grids: [['cardPermissionsMatrix', 'cardAccountsManager']]
             },
             analytics: {
                 items: [
-                    { key: 'a1', num: '6.1', icon: '👑', label: 'Điều hành & Ca dạy', labelEn: 'Command & Agenda', ids: ['cardPtCommandCenter'] },
-                    { key: 'a2', num: '6.2', icon: '🍩', label: 'Vòng đời Gói', labelEn: 'Package Lifecycle', ids: ['biPanel1PackageLifecycle'] },
-                    { key: 'a3', num: '6.3', icon: '💰', label: 'Tài chính & Burn', labelEn: 'Finance & Burn', ids: ['biPanel2RevenueBurnRate'] },
-                    { key: 'a4', num: '6.4', icon: '📅', label: 'Ma trận Kỷ luật', labelEn: 'Adherence Matrix', ids: ['biPanel3AdherenceMatrix'] },
-                    { key: 'a5', num: '6.5', icon: '🏆', label: 'Bảng vàng PR', labelEn: 'PR Leaderboard', ids: ['biPanel4PrLeaderboard'] },
-                    { key: 'a6', num: '6.6', icon: '🩺', label: 'Radar Sức khỏe', labelEn: 'Health Watch', ids: ['biPanel5HealthWatch'] },
-                    { key: 'a7', num: '6.7', icon: '⚡', label: 'Live Feed', labelEn: 'Live Feed', ids: ['biPanel6RealtimeFeed'] }
+                    { key: 'a1', num: '', icon: '', label: 'Điều hành & Ca dạy', labelEn: 'Command & Agenda', ids: ['cardPtCommandCenter'] },
+                    { key: 'a2', num: '', icon: '', label: 'Vòng đời Gói', labelEn: 'Package Lifecycle', ids: ['biPanel1PackageLifecycle'] },
+                    { key: 'a3', num: '', icon: '', label: 'Tài chính', labelEn: 'Finance & Burn', ids: ['biPanel2RevenueBurnRate'] },
+                    { key: 'a4', num: '', icon: '', label: 'Kỷ luật 7 ngày', labelEn: 'Adherence Matrix', ids: ['biPanel3AdherenceMatrix'] },
+                    { key: 'a5', num: '', icon: '', label: 'Bảng vàng PR', labelEn: 'PR Leaderboard', ids: ['biPanel4PrLeaderboard'] },
+                    { key: 'a6', num: '', icon: '', label: 'Radar Sức khỏe', labelEn: 'Health Watch', ids: ['biPanel5HealthWatch'] },
+                    { key: 'a7', num: '', icon: '', label: 'Hoạt động', labelEn: 'Live Feed', ids: ['biPanel6RealtimeFeed'] }
                 ],
                 grids: []
             }
         };
 
         let activeSubTabs = (() => {
-            const defaults = { nutrition: 'n1', injury: 'i1', workout: 'w1', cost: 'c1', settings: 's1', analytics: 'a1' };
-            try { return { ...defaults, ...(JSON.parse(localStorage.getItem('macro_subtabs_v11b') || '{}')) }; }
+            const defaults = { nutrition: 'n4', injury: 'i1', workout: 'w1', cost: 'c2', settings: 's1', analytics: 'a1' };
+            try { return { ...defaults, ...(JSON.parse(localStorage.getItem('macro_subtabs_v125') || '{}')) }; }
             catch (e) { return defaults; }
         })();
 
@@ -8589,15 +8895,14 @@ function loadSelectedProfile() {
                 if (!bar) return;
                 const cfg = SUB_TAB_CONFIG[tab];
                 bar.innerHTML = `
-                    <div class="subtab-scroller flex gap-1.5 overflow-x-auto whitespace-nowrap snap-x bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm" role="tablist">
+                    <div class="subtab-scroller flex gap-1 overflow-x-auto whitespace-nowrap snap-x bg-white border border-slate-200 rounded-xl p-1 shadow-xs" role="tablist">
                         ${cfg.items.map(it => {
                             const rawLabel = (isEn && it.labelEn) ? it.labelEn : it.label;
                             const label = typeof rawLabel === 'function' ? rawLabel() : rawLabel;
                             return `
                             <button type="button" role="tab" id="subTabBtn_${it.key}" onclick="switchSubTab('${tab}', '${it.key}')"
-                                class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 border border-transparent hover:bg-zinc-50 transition flex items-center justify-center gap-1.5 whitespace-nowrap">
-                                <span class="subtab-num text-[10px] font-extrabold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md">${it.num}</span>
-                                <span>${it.icon} ${label}</span>
+                                class="subtab-btn snap-start flex-shrink-0 sm:flex-1 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 border border-transparent hover:bg-slate-100 transition flex items-center justify-center whitespace-nowrap">
+                                <span>${label}</span>
                             </button>`;
                         }).join('')}
                     </div>`;
@@ -8711,7 +9016,7 @@ function loadSelectedProfile() {
         function switchSubTab(tab, key, opts = {}) {
             if (!SUB_TAB_CONFIG[tab]) return;
             activeSubTabs[tab] = key;
-            try { localStorage.setItem('macro_subtabs_v11b', JSON.stringify(activeSubTabs)); } catch (e) {}
+            try { localStorage.setItem('macro_subtabs_v125', JSON.stringify(activeSubTabs)); } catch (e) {}
             applySubTab(tab);
 
             // Biểu đồ Chart.js vẽ khi đang bị ẩn sẽ có kích thước 0 → vẽ lại khi mở tab con 4.2
@@ -10571,8 +10876,8 @@ function loadSelectedProfile() {
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-600 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
-                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-blue-600 hover:bg-blue-600 hover:text-white text-black dark:text-zinc-100 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
+                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-600 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
+                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 dark:bg-orange-600 hover:bg-orange-600 hover:text-white text-black dark:text-zinc-100 text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
                     </div>
                 </div>
             `;

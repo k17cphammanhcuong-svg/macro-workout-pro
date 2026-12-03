@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Macro & Workout Pro v12.0 - Offline-First PWA</title>
+    <title>Macro &amp; Workout Pro v12.5.0 - Offline-First PWA</title>
     <!-- === PWA META TAGS & MANIFEST === -->
-    <meta name="theme-color" content="#2563eb">
+    <meta name="theme-color" content="#ea580c">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Macro & Workout Pro">
@@ -29,7 +29,7 @@
                     🏋️
                 </div>
                 <div class="flex items-center justify-center gap-1.5">
-                    <span class="bg-zinc-100 text-black text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v12.0 CLOUD</span>
+                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v12.5.0 CLOUD</span>
                     <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Local Mode</span>
                 </div>
                 <h1 class="text-2xl font-extrabold text-slate-800">Đăng Nhập Hệ Thống</h1>
@@ -55,7 +55,7 @@
                         <p class="text-[11px] text-slate-600">Dán URL Firebase hoặc Google Script do PT cung cấp để tự động tải tài khoản & giáo án về điện thoại:</p>
                         <input type="url" id="loginCloudUrlInput" placeholder="https://...firebaseio.com hoặc script.google.com/..." class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
                         <input type="text" id="loginFirebaseApiKeyInput" placeholder="Firebase Web API Key (AIzaSy...) - Bắt buộc cho Auth /users/{uid}" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
-                        <button type="button" onclick="saveAndPullCloudFromLogin()" class="w-full py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-lg transition">
+                        <button type="button" onclick="saveAndPullCloudFromLogin()" class="w-full py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-lg transition">
                             🔄 Lưu kết nối & Tải dữ liệu Cloud ngay
                         </button>
                     </div>
@@ -73,7 +73,7 @@
             <div class="pt-3 border-t border-slate-100 text-center space-y-2">
             <p class="text-[11px] text-slate-400">Hoặc nạp tệp dữ liệu (.json) trực tiếp từ thiết bị:</p>
             <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer transition">
-                <span>📤 Nạp file Data (.json)</span>
+                <span>Nạp file Data (.json)</span>
                 <input type="file" accept=".json" onchange="importFullBackupJSON(event)" class="hidden">
             </label>
         </div>
@@ -97,7 +97,7 @@
         <button type="button" onclick="dismissPwaBanner()" class="text-slate-400 hover:text-white font-bold text-xs p-1">✕</button>
     </div>
     <div id="pwaInstallActionContainer" class="flex items-center gap-2 pt-1">
-        <button type="button" id="btnTriggerPwaInstall" onclick="triggerPwaInstallPrompt()" class="flex-1 py-2 px-3 bg-blue-600 hover:bg-blue-600 text-white text-xs font-extrabold rounded-xl shadow transition">
+        <button type="button" id="btnTriggerPwaInstall" onclick="triggerPwaInstallPrompt()" class="flex-1 py-2 px-3 bg-orange-600 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl shadow transition">
             📲 Cài đặt ngay
         </button>
         <button type="button" onclick="openIosInstallGuideModal()" class="py-2 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 transition">
@@ -133,7 +133,7 @@
                 <span>Nhấn <strong>Thêm (Add)</strong> ở góc trên bên phải là ứng dụng sẽ xuất hiện ngoài màn hình chính như app native!</span>
             </p>
         </div>
-        <button type="button" onclick="closeIosInstallGuideModal()" class="w-full py-3 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-xl transition text-xs shadow">
+        <button type="button" onclick="closeIosInstallGuideModal()" class="w-full py-3 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-xl transition text-xs shadow">
             Đã hiểu, đóng hướng dẫn
         </button>
     </div>
@@ -144,239 +144,241 @@
     <!-- ========================================================================= -->
     <div id="mainAppContainer" class="hidden max-w-7xl mx-auto p-3 md:p-6 space-y-5 pb-20">
         
-        <!-- KHUNG GỘP: TIÊU ĐỀ + NÚT CÔNG CỤ GỌN (🧰 MENU) + THANH CHỌN HỌC VIÊN -->
-        <div class="bg-white p-3.5 md:p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3 print-card">
-            <!-- Hàng 1: Thương hiệu + 2 nút chính (Copy Zalo & Đồng bộ) + 🧰 Menu thả xuống -->
+        <!-- HEADER TINH GỌN 1 HÀNG (CLEAN STUDIO v12.5.0) -->
+        <div class="bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 space-y-2.5 print-card">
+            <!-- Hàng duy nhất luôn hiển thị: Logo + Chọn học viên + Lưu + Đồng bộ + Menu -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="bg-zinc-900 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider">PRO v11</span>
-                    <h1 class="text-base md:text-lg font-extrabold text-slate-800 tracking-tight">Macro &amp; Workout</h1>
-                    <span id="currentUserRoleBadge" class="bg-zinc-50 text-black border border-zinc-200 text-[11px] font-bold px-2 py-0.5 rounded-md">👑 Admin</span>
-                    <span id="headerCloudStatus" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-semibold">☁️ Chưa kết nối</span>
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="headerAppVersionBadge" data-app-version="pro" class="bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v12.5.0</span>
+                    <h1 class="text-sm md:text-base font-extrabold text-slate-800 tracking-tight truncate">Macro &amp; Workout</h1>
                 </div>
 
-                <!-- Cụm công cụ rút gọn: Copy Zalo, Đồng bộ, Ngôn ngữ VI/EN & 🧰 Menu -->
-                <div class="flex items-center gap-2 no-print">
-                    <button id="btnCopyZalo" onclick="copyZaloSummary()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1">
-                        📋 <span data-i18n="hdr_copy_zalo">Copy Zalo</span>
+                <!-- Chọn học viên nhanh + 3 hành động cốt lõi -->
+                <div class="flex flex-wrap items-center gap-1.5 no-print">
+                    <div id="profileSelectorGroup" class="flex items-center gap-1.5">
+                        <select id="profileList" onchange="loadSelectedProfile()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none min-w-[155px] max-w-[210px]">
+                            <option value="">-- Chọn học viên --</option>
+                        </select>
+                        <button type="button" id="btnToggleStudentDrawer" onclick="document.getElementById('studentDetailsDrawer').classList.toggle('hidden')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition whitespace-nowrap" title="Mở thông tin hồ sơ, Gói Coaching & Streak">
+                            Hồ sơ ▾
+                        </button>
+                    </div>
+
+                    <button id="btnExitMemberDemoPreview" type="button" onclick="quickToggleRoleDemo()" class="hidden px-2.5 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-black border border-zinc-300 text-xs font-extrabold rounded-xl transition flex items-center gap-1" title="Thoát chế độ xem thử Học viên">
+                        Quay lại Admin
                     </button>
 
-                    <button id="btnExitMemberDemoPreview" type="button" onclick="quickToggleRoleDemo()" class="hidden px-2.5 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-black border border-zinc-300 text-xs font-extrabold rounded-xl transition shadow-xs flex items-center gap-1" title="Thoát chế độ xem thử Học viên và quay lại góc nhìn Admin">
-                        👑 Quay lại Admin
+                    <button id="btnSaveProfile" onclick="saveProfile()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl transition whitespace-nowrap shadow-sm">
+                        <span data-i18n="hdr_save_btn">Lưu</span>
                     </button>
 
-                    <button id="btnCloudSyncNow" onclick="syncWithCloudNow()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl transition shadow-sm flex items-center gap-1" title="Đồng bộ dữ liệu đám mây">
-                        ☁️ <span data-i18n="hdr_cloud_sync">Đồng bộ</span>
+                    <button id="btnCloudSyncNow" onclick="syncWithCloudNow()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center gap-1" title="Đồng bộ dữ liệu đám mây">
+                        <span data-i18n="hdr_cloud_sync">Đồng bộ</span>
                     </button>
 
-                    <button id="btnLangToggle" type="button" onclick="toggleAppLanguage()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-zinc-50 text-slate-800 border border-slate-300 text-xs font-extrabold rounded-xl transition shadow-xs flex items-center gap-1" title="Chuyển đổi ngôn ngữ Tiếng Việt ⇄ English">
-                        🌐 <span id="headerLangBtnLabel">VI</span>
-                    </button>
-
-                    <!-- Nút 🧰 Menu gom gọn các công cụ phụ -->
+                    <!-- Nút Menu gom gọn công cụ phụ -->
                     <details id="headerToolsDropdown" class="relative">
-                        <summary class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer select-none flex items-center gap-1.5">
-                            <span data-i18n="hdr_menu_btn">🧰 Menu</span>
+                        <summary class="px-3 py-1.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer select-none flex items-center gap-1.5">
+                            <span data-i18n="hdr_menu_btn">Menu</span>
                             <span class="details-chevron text-[10px] transition-transform duration-200">▼</span>
                         </summary>
 
                         <div class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 space-y-1 text-xs">
                             <button type="button" onclick="openGymFocusMode(0); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl bg-zinc-50 hover:bg-zinc-100 text-black font-extrabold flex items-center justify-between transition">
-                                <span data-i18n="menu_focus_mode">🔥 Chế độ Đang tập (Gym)</span>
-                                <span class="text-[10px] bg-zinc-900 text-white px-1.5 py-0.5 rounded font-bold">Focus</span>
+                                <span data-i18n="menu_focus_mode">Chế độ Đang tập (Gym)</span>
+                                <span class="text-[10px] bg-orange-600 text-white px-1.5 py-0.5 rounded font-bold">Focus</span>
                             </button>
 
-                            <button type="button" onclick="openFitnessCardModal(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-zinc-50 text-slate-700 font-bold flex items-center justify-between transition">
-                                <span data-i18n="menu_checkin_card">📸 Thẻ Check-in</span>
+                            <button type="button" id="btnCopyZalo" onclick="copyZaloSummary(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-between transition">
+                                <span data-i18n="hdr_copy_zalo">Copy báo cáo Zalo</span>
+                            </button>
+
+                            <button type="button" onclick="openFitnessCardModal(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-between transition">
+                                <span data-i18n="menu_checkin_card">Thẻ Check-in</span>
                                 <span class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-semibold">PNG</span>
                             </button>
 
-                            <button type="button" id="btnQuickRoleSwitch" onclick="quickToggleRoleDemo(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-zinc-50 text-black font-semibold flex items-center gap-2 transition">
-                                🔄 Xem góc nhìn: Học viên
+                            <button type="button" id="btnQuickRoleSwitch" onclick="quickToggleRoleDemo(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-black font-semibold flex items-center gap-2 transition">
+                                Xem góc nhìn: Học viên
                             </button>
 
                             <button type="button" id="btnMenuLangToggle" onclick="toggleAppLanguage(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-between transition">
-                                <span data-i18n="menu_lang_switch">🌐 Ngôn ngữ / Language</span>
+                                <span data-i18n="menu_lang_switch">Ngôn ngữ / Language</span>
                                 <span id="menuLangBadgeText" class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-extrabold">Tiếng Việt</span>
                             </button>
 
                             <button type="button" id="btnDarkModeToggle" onclick="toggleDarkMode(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-between transition">
-                                <span data-i18n="menu_dark_mode">🌙 Giao diện Sáng / Tối</span>
+                                <span data-i18n="menu_dark_mode">Giao diện Sáng / Tối</span>
                                 <span id="darkModeBtnText" class="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">Dark Mode</span>
                             </button>
 
                             <div id="headerMenuTechDivider" class="border-t border-slate-100 my-1"></div>
 
                             <button type="button" id="btnMenuExportCsv" onclick="exportCSV(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-2 transition">
-                                <span data-i18n="menu_export_csv">📊 Xuất file Excel (.csv)</span>
+                                <span data-i18n="menu_export_csv">Xuất file Excel (.csv)</span>
                             </button>
 
-                            <button type="button" id="btnMenuPrintPdf" onclick="document.getElementById('headerToolsDropdown').removeAttribute('open'); printCleanStudentHandoutPDF();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-zinc-50 text-black font-bold flex items-center justify-between transition">
-                                <span data-i18n="menu_print_pdf">🖨️ In Phiếu Học viên (PDF)</span>
-                                <span class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-bold">2 Trang A4</span>
+                            <button type="button" id="btnMenuPrintPdf" onclick="document.getElementById('headerToolsDropdown').removeAttribute('open'); printCleanStudentHandoutPDF();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-black font-bold flex items-center justify-between transition">
+                                <span data-i18n="menu_print_pdf">In Phiếu Học viên (PDF)</span>
+                                <span class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-bold">A4</span>
                             </button>
 
                             <button type="button" id="btnExportBackup" onclick="exportFullBackupJSON(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-2 transition">
-                                <span data-i18n="menu_export_json">📥 Sao lưu JSON</span>
+                                <span data-i18n="menu_export_json">Sao lưu JSON</span>
                             </button>
 
                             <label id="btnImportBackup" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center gap-2 transition cursor-pointer">
-                                <span data-i18n="menu_import_json">📤 Khôi phục JSON</span>
+                                <span data-i18n="menu_import_json">Khôi phục JSON</span>
                                 <input type="file" accept=".json" onchange="importFullBackupJSON(event); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="hidden">
                             </label>
 
-                            <button type="button" id="btnMenuCloudCompare" onclick="checkCloudVsLocalDiscrepancy(false, true); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-zinc-50 rounded-xl flex items-center gap-2 transition">
-                                <span>⚖️ Đối chiếu Cloud & Máy</span>
+                            <button type="button" id="btnMenuCloudCompare" onclick="checkCloudVsLocalDiscrepancy(false, true); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl flex items-center gap-2 transition">
+                                <span>Đối chiếu Cloud &amp; Máy</span>
                             </button>
                             <button type="button" id="btnOpenDataManager" onclick="openDataManagerModal(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-between transition">
-                                <span data-i18n="menu_data_vault">🗂️ Kho dữ liệu</span>
+                                <span data-i18n="menu_data_vault">Kho dữ liệu</span>
                                 <span class="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded-full font-bold" id="savedProfilesCountBadge">0</span>
                             </button>
 
                             <div class="border-t border-slate-100 my-1"></div>
 
-                            <button type="button" onclick="logoutUser()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-zinc-50 text-zinc-900 font-bold flex items-center gap-2 transition">
-                                <span data-i18n="menu_logout">🚪 Đăng xuất</span>
+                            <button type="button" onclick="logoutUser()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-zinc-900 font-bold flex items-center gap-2 transition">
+                                <span data-i18n="menu_logout">Đăng xuất</span>
                             </button>
                         </div>
                     </details>
                 </div>
             </div>
 
-            <!-- Hàng 2: Thanh Học viên & Trạng thái Gói Coaching (Gộp chung vào khung Header) -->
-            <div id="profileManagerBar" class="pt-2.5 border-t border-slate-100 flex flex-col gap-2 no-print">
-                <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5 flex-1">
-                        <span class="text-xs font-bold text-slate-600 whitespace-nowrap" data-i18n="hdr_student_label">👤 Học viên:</span>
-                        <input type="text" id="clientName" placeholder="Tên học viên (VD: Anh Minh - Giảm mỡ)..." class="flex-1 min-w-[160px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs md:text-sm focus:bg-white focus:border-zinc-900 outline-none">
-                        <!-- HUY HIỆU CHUỖI NGÀY KỶ LUẬT (STREAK BADGE) CẠNH TÊN HỌC VIÊN -->
-                        <span id="studentStreakBadge" onclick="showStreakDetailsModal()" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-800 text-white font-black text-xs shadow-sm flex items-center gap-1.5 cursor-pointer whitespace-nowrap" title="Bấm xem Chuỗi ngày kỷ luật liên tiếp (Uống đủ nước & hoàn thành tập luyện)">
-                            🔥 Chuỗi 0 ngày
-                        </span>
-
-                        <!-- Badge Trạng thái Gói Coaching cạnh ô #clientName -->
-                        <button type="button" id="ptPackageStatusBadge" onclick="togglePtPackageEditorPanel()" class="px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition whitespace-nowrap bg-zinc-50 text-black border-zinc-200 hover:bg-zinc-100" title="Bấm để chỉnh sửa Gói Coaching & Điểm danh buổi tập">
-                            <span id="ptPackageBadgeText">🎟️ Gói Coaching: --/-- buổi</span>
-                            <span id="ptPackagePaymentPill" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-bold">Đã TT</span>
-                        </button>
-
-                        <!-- Nút Copy tin nhắn nhắc gia hạn Zalo (Hiển thị khi còn <= 3 buổi) -->
-                        <button type="button" id="btnCopyPtRenewalZalo" onclick="copyPtPackageRenewalZaloMessage()" class="hidden px-2.5 py-1.5 bg-blue-600 dark:bg-blue-600 text-white text-[11px] font-extrabold rounded-xl shadow-sm transition whitespace-nowrap flex items-center gap-1 hover:bg-blue-700">
-                            <span>📋 Copy tin nhắn nhắc gia hạn Zalo</span>
-                        </button>
-
-                        <button id="btnSaveProfile" onclick="saveProfile()" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl transition whitespace-nowrap shadow-sm">
-                            <span data-i18n="hdr_save_btn">💾 Lưu</span>
-                        </button>
-                    </div>
-
-                    <div id="profileSelectorGroup" class="flex items-center gap-1.5">
-                        <select id="profileList" onchange="loadSelectedProfile()" class="flex-1 lg:flex-none bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-700 font-semibold outline-none min-w-[175px]">
-                            <option value="">-- Chọn học viên đã lưu --</option>
-                        </select>
-                        <button id="btnResetCurrentForm" onclick="openConfirmModal('reset_form')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition whitespace-nowrap" title="Tạo hồ sơ mới">
-                            <span data-i18n="hdr_new_btn">🧹 Mới</span>
-                        </button>
-                        <button id="btnDeleteProfile" onclick="deleteProfile()" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 text-xs font-semibold rounded-xl transition whitespace-nowrap" title="Xóa hồ sơ đang chọn">
-                            <span data-i18n="hdr_delete_btn">🗑️ Xóa</span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Khung quản lý nhanh Gói Coaching (Mở khi bấm vào Badge Gói Coaching) -->
-                <div id="ptPackageEditorPanel" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-2.5">
-                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                        <div class="flex items-center gap-2">
-                            <span class="font-extrabold text-slate-800">🎟️ Quản lý Gói Coaching 1-1 &amp; Điểm danh tự động</span>
-                            <span id="ptPackageRemainingDetailText" class="text-[11px] font-bold text-zinc-900">(Đang tải...)</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="copyPtPackageRenewalZaloMessage()" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-black border border-zinc-300 font-bold rounded-lg text-[11px] transition">
-                                📋 Copy báo cáo &amp; nhắc gia hạn Zalo
+            <!-- Ngăn kéo Thông tin Hồ sơ học viên (Mặc định thu gọn, mở khi bấm "Hồ sơ ▾") -->
+            <div id="studentDetailsDrawer" class="hidden pt-2.5 border-t border-slate-100 space-y-2.5 no-print">
+                <div id="profileManagerBar" class="flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2 flex-1">
+                            <span class="text-xs font-bold text-slate-600 whitespace-nowrap" data-i18n="hdr_student_label">Học viên:</span>
+                            <input type="text" id="clientName" placeholder="Tên học viên (VD: Anh Minh - Giảm mỡ)..." class="flex-1 min-w-[160px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs md:text-sm focus:bg-white outline-none">
+                            <span id="studentStreakBadge" onclick="showStreakDetailsModal()" class="px-2.5 py-1.5 rounded-xl bg-zinc-900 dark:bg-zinc-800 text-white font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap" title="Chuỗi ngày kỷ luật">
+                                🔥 Chuỗi 0 ngày
+                            </span>
+                            <button type="button" id="ptPackageStatusBadge" onclick="togglePtPackageEditorPanel()" class="px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap bg-slate-50 text-black border-slate-200 hover:bg-slate-100" title="Chỉnh sửa Gói Coaching & Điểm danh">
+                                <span id="ptPackageBadgeText">Gói Coaching: --/-- buổi</span>
+                                <span id="ptPackagePaymentPill" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-white font-bold">Đã TT</span>
                             </button>
-                            <button type="button" onclick="togglePtPackageEditorPanel()" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-[11px]">Đóng ✕</button>
+                            <button type="button" id="btnCopyPtRenewalZalo" onclick="copyPtPackageRenewalZaloMessage()" class="hidden px-2.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-bold rounded-xl transition whitespace-nowrap">
+                                Copy nhắc gia hạn Zalo
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span id="currentUserRoleBadge" class="bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-1 rounded-lg">Admin</span>
+                            <span id="headerCloudStatus" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-1 rounded-lg font-semibold">Chưa kết nối</span>
+                            <button id="btnLangToggle" type="button" onclick="toggleAppLanguage()" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition">
+                                <span id="headerLangBtnLabel">VI</span>
+                            </button>
+                            <button id="btnResetCurrentForm" onclick="openConfirmModal('reset_form')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition" title="Tạo hồ sơ mới">
+                                <span data-i18n="hdr_new_btn">Mới</span>
+                            </button>
+                            <button id="btnDeleteProfile" onclick="deleteProfile()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-zinc-900 text-xs font-semibold rounded-lg transition" title="Xóa hồ sơ đang chọn">
+                                <span data-i18n="hdr_delete_btn">Xóa</span>
+                            </button>
                         </div>
                     </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Đã tập (Buổi)</label>
-                            <div class="flex items-center gap-1">
-                                <button type="button" onclick="adjustPtPackageSessions('usedSessions', -1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">-</button>
-                                <input type="number" id="ptPkgUsedSessions" min="0" value="18" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
-                                <button type="button" onclick="adjustPtPackageSessions('usedSessions', 1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">+</button>
+
+                    <!-- Khung quản lý nhanh Gói Coaching -->
+                    <div id="ptPackageEditorPanel" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-extrabold text-slate-800">Quản lý Gói Coaching 1-1</span>
+                                <span id="ptPackageRemainingDetailText" class="text-[11px] font-bold text-zinc-900">(Đang tải...)</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="copyPtPackageRenewalZaloMessage()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-black border border-slate-200 font-bold rounded-lg text-[11px] transition">
+                                    Copy báo cáo Zalo
+                                </button>
+                                <button type="button" onclick="togglePtPackageEditorPanel()" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg text-[11px]">Đóng ✕</button>
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tổng gói (Buổi)</label>
-                            <div class="flex items-center gap-1">
-                                <button type="button" onclick="adjustPtPackageSessions('totalSessions', -1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">-</button>
-                                <input type="number" id="ptPkgTotalSessions" min="1" value="24" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
-                                <button type="button" onclick="adjustPtPackageSessions('totalSessions', 1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">+</button>
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Đã tập (Buổi)</label>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="adjustPtPackageSessions('usedSessions', -1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">-</button>
+                                    <input type="number" id="ptPkgUsedSessions" min="0" value="18" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
+                                    <button type="button" onclick="adjustPtPackageSessions('usedSessions', 1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">+</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Tổng gói (Buổi)</label>
+                                <div class="flex items-center gap-1">
+                                    <button type="button" onclick="adjustPtPackageSessions('totalSessions', -1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">-</button>
+                                    <input type="number" id="ptPkgTotalSessions" min="1" value="24" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
+                                    <button type="button" onclick="adjustPtPackageSessions('totalSessions', 1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">+</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Ngày bắt đầu</label>
+                                <input type="date" id="ptPkgStartDate" value="2026-10-01" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hạn sử dụng</label>
+                                <input type="date" id="ptPkgExpiryDate" value="2026-12-31" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                            </div>
+                            <div class="col-span-2 sm:col-span-1">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Thanh toán</label>
+                                <select id="ptPkgPaymentStatus" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-bold text-slate-700">
+                                    <option value="paid">Đã thanh toán</option>
+                                    <option value="installment">Trả góp / Cọc</option>
+                                    <option value="unpaid">Chưa thanh toán</option>
+                                </select>
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Ngày bắt đầu</label>
-                            <input type="date" id="ptPkgStartDate" value="2026-10-01" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                            <div>
+                                <strong>Điểm danh (<span id="ptPkgAttendanceCount">2</span> ngày):</strong>
+                                <span id="ptPkgAttendanceLogText" class="text-slate-500">2026-11-02, 2026-11-04</span>
+                            </div>
+                            <span class="text-[10px] text-slate-400 italic">* Tự động +1 buổi khi lưu buổi tập</span>
                         </div>
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hạn sử dụng</label>
-                            <input type="date" id="ptPkgExpiryDate" value="2026-12-31" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
-                        </div>
-                        <div class="col-span-2 sm:col-span-1">
-                            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Thanh toán</label>
-                            <select id="ptPkgPaymentStatus" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-bold text-slate-700">
-                                <option value="paid">✅ Đã thanh toán</option>
-                                <option value="installment">⏳ Trả góp / Cọc</option>
-                                <option value="unpaid">⚠️ Chưa thanh toán</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
-                        <div>
-                            📅 <strong>Nhật ký điểm danh (<span id="ptPkgAttendanceCount">2</span> ngày):</strong>
-                            <span id="ptPkgAttendanceLogText" class="text-slate-500">2026-11-02, 2026-11-04</span>
-                        </div>
-                        <span class="text-[10px] text-slate-400 italic">* Tự động cộng +1 buổi (tối đa 1 lần/ngày) khi bấm "💾 Lưu buổi tập"</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- THANH ĐIỀU HƯỚNG TAB CHÍNH (NGAY DƯỚI KHUNG HEADER) -->
-        <div id="mainTabsBar" class="hidden md:flex overflow-x-auto whitespace-nowrap gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200 no-print scrollbar-none">
-            <button id="btnTab_today" onclick="switchMainTab('today')" class="py-2 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-transparent tab-active flex-shrink-0">
-                <span data-i18n="tab_today">🏠 Hôm Nay</span>
-                <span id="badgeTabToday" data-i18n="badge_today" class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full font-extrabold">Tiến độ</span>
+        <!-- THANH ĐIỀU HƯỚNG 5 TAB TINH GỌN (HÔM NAY · DINH DƯỠNG · LỊCH TẬP · TIẾN ĐỘ · QUẢN TRỊ PT) -->
+        <div id="mainTabsBar" class="hidden md:flex items-center gap-1.5 bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200 no-print">
+            <button id="btnTab_today" onclick="switchMainTab('today')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 border border-transparent tab-active">
+                <span data-i18n="tab_today">Hôm Nay</span>
+                <span id="badgeTabToday" data-i18n="badge_today" class="hidden">Tiến độ</span>
             </button>
 
-            <button id="btnTab_nutrition" onclick="switchMainTab('nutrition')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_nutrition">🥗 Dinh Dưỡng</span>
-                <span id="badgeTabNutrition" class="text-[10px] bg-black/20 px-2 py-0.5 rounded-full">0 kcal</span>
+            <button id="btnTab_nutrition" onclick="switchMainTab('nutrition')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent">
+                <span data-i18n="tab_nutrition">Dinh Dưỡng</span>
+                <span id="badgeTabNutrition" class="hidden">0 kcal</span>
             </button>
 
-            <button id="btnTab_injury" onclick="switchMainTab('injury')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_injury">🩺 Chấn Thương</span>
-                <span id="badgeTabInjury" class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full">An toàn</span>
+            <button id="btnTab_workout" onclick="switchMainTab('workout')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent">
+                <span data-i18n="tab_workout">Lịch Tập</span>
+                <span id="badgeTabWorkout" class="hidden">7 ngày</span>
             </button>
 
-            <button id="btnTab_workout" onclick="switchMainTab('workout')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_workout">🏋️ Lịch Tập</span>
-                <span id="badgeTabWorkout" class="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">7 ngày</span>
+            <!-- Tab ẩn giữ tương thích route Chấn Thương (truy cập qua nút chuyển nhanh trong Lịch Tập) -->
+            <button id="btnTab_injury" onclick="switchMainTab('injury')" class="hidden">
+                <span data-i18n="tab_injury">Chấn Thương</span>
+                <span id="badgeTabInjury" class="hidden">An toàn</span>
             </button>
 
-            <button id="btnTab_cost" onclick="switchMainTab('cost')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_cost">📈 Tiến Độ</span>
-                <span id="badgeTabCost" class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full">0đ</span>
+            <button id="btnTab_cost" onclick="switchMainTab('cost')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent">
+                <span data-i18n="tab_cost">Tiến Độ</span>
+                <span id="badgeTabCost" class="hidden">0đ</span>
             </button>
 
-            <button id="btnTab_settings" onclick="switchMainTab('settings')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_settings">⚙️ Cài Đặt</span>
-                <span class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full">Admin</span>
+            <button id="btnTab_analytics" onclick="switchMainTab('analytics')" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent">
+                <span data-i18n="tab_analytics">Quản Trị PT</span>
+                <span id="badgeTabAnalytics" data-i18n="badge_analytics" class="hidden">7 Bảng</span>
             </button>
 
-            <button id="btnTab_analytics" onclick="switchMainTab('analytics')" class="py-2 px-3.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 border border-transparent flex-shrink-0">
-                <span data-i18n="tab_analytics">📊 Quản Trị PT</span>
-                <span id="badgeTabAnalytics" data-i18n="badge_analytics" class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full font-extrabold">7 Bảng</span>
+            <!-- Tab ẩn giữ tương thích route Cài Đặt (truy cập qua nút chuyển nhanh trong Quản Trị PT) -->
+            <button id="btnTab_settings" onclick="switchMainTab('settings')" class="hidden">
+                <span data-i18n="tab_settings">Cài Đặt</span>
             </button>
         </div>
 
@@ -484,7 +486,7 @@
                     <!-- Cụm công cụ chuyển đổi khung giờ & bật/tắt Simple Mode / Từ điển thuật ngữ -->
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                         <div class="inline-flex items-center bg-white border border-slate-200 rounded-xl p-0.5 shadow-sm" title="Chuyển chế độ ưu tiên theo khung giờ trong ngày">
-                            <button type="button" id="btnSlot_auto" onclick="setMemberGreetingTimeSlot('auto')" data-i18n="slot_auto" class="px-2 py-1 rounded-lg font-bold text-[10px] bg-blue-600 text-white transition hover:bg-blue-700">🕒 Tự động</button>
+                            <button type="button" id="btnSlot_auto" onclick="setMemberGreetingTimeSlot('auto')" data-i18n="slot_auto" class="px-2 py-1 rounded-lg font-bold text-[10px] bg-orange-600 text-white transition hover:bg-orange-700">🕒 Tự động</button>
                             <button type="button" id="btnSlot_morning" onclick="setMemberGreetingTimeSlot('morning')" data-i18n="slot_morning" class="px-2 py-1 rounded-lg font-bold text-[10px] text-slate-600 hover:bg-slate-100 transition">🌅 Sáng/Trưa</button>
                             <button type="button" id="btnSlot_evening" onclick="setMemberGreetingTimeSlot('evening')" data-i18n="slot_evening" class="px-2 py-1 rounded-xl font-bold text-[10px] text-slate-600 hover:bg-slate-100 transition">🌇 Chiều/Tối</button>
                         </div>
@@ -568,7 +570,7 @@
                         <div class="flex justify-between items-center gap-2">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700">
-                                    🔥 Tỷ lệ mỡ (% Body Fat) / LBM
+                                    Tỷ lệ mỡ (% Body Fat) / LBM
                                     <button type="button" onclick="openTermTooltip(event, 'LBM')" class="term-info-badge" title="Chạm để xem giải thích LBM (Katch-McArdle)">ⓘ</button>
                                 </label>
                                 <span id="bfFormulaStatusBadge" class="text-[10px] text-slate-500 font-medium">Trống = Công thức Mifflin-St Jeor</span>
@@ -610,7 +612,7 @@
                                 </div>
                                 <div class="flex items-center justify-between bg-zinc-50 border border-zinc-200 px-2.5 py-1.5 rounded-lg">
                                     <span class="text-[11px] text-slate-700">Ước tính US Navy: <strong id="navyEstimatedBfText" class="text-black text-xs">--%</strong></span>
-                                    <button type="button" onclick="applyNavyBodyFatToInput()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-600 text-white text-[11px] font-bold rounded-md shadow-sm transition">
+                                    <button type="button" onclick="applyNavyBodyFatToInput()" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-600 text-white text-[11px] font-bold rounded-md shadow-sm transition">
                                         ✓ Áp dụng % Mỡ
                                     </button>
                                 </div>
@@ -621,7 +623,7 @@
                     <div class="bg-slate-50 border border-slate-200 p-3.5 rounded-xl space-y-2">
                         <div class="flex justify-between items-center gap-2">
                             <div>
-                                <label class="block text-xs font-bold text-slate-800">🎯 Cân nặng mục tiêu (kg)</label>
+                                <label class="block text-xs font-bold text-slate-800">Cân nặng mục tiêu (kg)</label>
                                 <span class="text-[11px] text-slate-500">Dự báo thời gian hoàn thành</span>
                             </div>
                             <input type="number" id="targetWeight" value="68" min="30" max="200" step="0.5" oninput="onTargetWeightChange()" class="w-24 bg-white border border-zinc-300 rounded-lg p-2 text-center text-sm font-extrabold text-zinc-900 outline-none">
@@ -794,7 +796,7 @@
                             <p class="text-xs text-slate-500">Tự động quy đổi khối lượng Sống &amp; Chín, hỗ trợ đổi món tương đương &amp; ước lượng Bàn tay / Chén bát</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" id="btnOpenCustomFoodBank" onclick="openCustomFoodModal()" class="px-3 py-1 bg-blue-600 hover:bg-blue-600 text-white rounded-xl text-[11px] font-extrabold transition shadow-sm no-print flex items-center gap-1" title="Mở Kho Thực Phẩm Tự Tạo (Custom Food Bank)">
+                            <button type="button" id="btnOpenCustomFoodBank" onclick="openCustomFoodModal()" class="px-3 py-1 bg-orange-600 hover:bg-orange-600 text-white rounded-xl text-[11px] font-extrabold transition shadow-sm no-print flex items-center gap-1" title="Mở Kho Thực Phẩm Tự Tạo (Custom Food Bank)">
                                 <span>+ Tự thêm món ăn</span>
                                 <span id="customFoodCountBadge" class="hidden bg-white/20 text-white px-1.5 py-0.2 rounded-full text-[10px]">0</span>
                             </button>
@@ -838,7 +840,7 @@
                             </p>
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                                 <div class="sm:col-span-4">
-                                    <label class="block text-[10px] font-bold text-black uppercase mb-1">🎯 Bữa ăn ngoài / Bị lố:</label>
+                                    <label class="block text-[10px] font-bold text-black uppercase mb-1">Bữa ăn ngoài / Bị lố:</label>
                                     <select id="socialMealTargetSlot" onchange="onSocialMealChange()" class="w-full bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1.5 text-xs font-black text-black outline-none focus:border-zinc-900">
                                         <option value="dinner" selected>🌙 Tối nay đi tiệc / Nhậu (Dành bụng: Cắt Carb/Fat bữa Sáng &amp; Trưa)</option>
                                         <option value="lunch">☀️ Trưa nay liên hoan / Tiếp khách (Cắt Carb/Fat bữa Sáng &amp; Tối)</option>
@@ -1217,16 +1219,20 @@
         <!-- ========================================================================= -->
         <!-- TAB 2: BỆNH LÝ & CHẤN THƯƠNG                                              -->
         <!-- ========================================================================= -->
-        <div id="tabContent_injury" class="hidden space-y-6 print-only-show">
+        <div id="tabContent_injury" class="hidden space-y-5 print-only-show">
+            <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-xs no-print">
+                <button type="button" onclick="switchMainTab('workout')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Lịch Tập</button>
+                <button type="button" onclick="switchMainTab('injury')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-orange-600 text-white shadow-xs transition">Chấn Thương &amp; Phục Hồi</button>
+            </div>
             <div id="subTabBar_injury" class="subtab-bar no-print"></div>
             <div id="cardInjuryScreening" class="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5 print-card">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-slate-100 pb-4">
                     <div>
                         <h2 class="text-lg md:text-xl font-extrabold text-slate-800 flex items-center gap-1.5 flex-wrap">
-                            <span>🩺 Sàng Lọc Chấn Thương &amp; Giới Hạn RPE</span>
+                            <span>Sàng Lọc Chấn Thương Lâm Sàng, VAS &amp; Phục Hồi</span>
                             <button type="button" onclick="openTermTooltip(event, 'RPE')" class="term-info-badge no-print" title="Chạm để xem RPE là gì">ⓘ</button>
                         </h2>
-                        <p class="text-xs text-slate-500 mt-1">Đánh dấu tình trạng của học viên để tự động hạ trần RPE và Báo Đỏ (🚨) các bài tập rủi ro</p>
+                        <p class="text-xs text-slate-500 mt-1">12 nhóm chấn thương phòng gym • Chấm điểm đau VAS (1–10) &amp; Giai đoạn hồi phục để tự tính RPE trần, sinh phác đồ Prehab &amp; đổi bài an toàn</p>
                     </div>
                     <span id="injuryStatusBadge" class="text-xs font-bold px-3.5 py-1.5 rounded-full bg-zinc-100 text-black border border-zinc-300">
                         ✅ Thể trạng bình thường
@@ -1236,28 +1242,72 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs" id="injuryCheckboxContainer"></div>
 
                 <div id="injuryNotesRpeBlock" class="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2 items-stretch">
-                    <div class="lg:col-span-7 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                        <label class="block text-xs font-bold text-slate-700 uppercase">📝 Ghi chú lâm sàng &amp; Chỉ định PT:</label>
-                        <textarea id="clinicalNotes" rows="3" placeholder="VD: Thoát vị đĩa đệm L4-L5 nhẹ, hạn chế gập lưng dưới tải nặng..." oninput="onInjuryChange()" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800 outline-none"></textarea>
+                    <div class="lg:col-span-6 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase">Ghi chú lâm sàng &amp; Chỉ định PT:</label>
+                        <textarea id="clinicalNotes" rows="3" placeholder="VD: Thoát vị đĩa đệm L4-L5 nhẹ, đau khi gập sâu >90°, ưu tiên bài đơn chi..." oninput="onInjuryChange()" class="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs text-slate-800 outline-none"></textarea>
                     </div>
-                    <div class="lg:col-span-5 bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex flex-col justify-between gap-3">
+                    <div class="lg:col-span-6 bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex flex-col justify-between gap-3">
                         <div>
                             <div class="text-xs font-bold text-black uppercase flex items-center gap-1">
-                                <span>🎯 Ngưỡng RPE Đề Xuất:</span>
+                                <span>🎯 Ngưỡng RPE Trần (Tính theo VAS &amp; Giai đoạn):</span>
                                 <button type="button" onclick="openTermTooltip(event, 'RPE')" class="term-info-badge no-print" title="Chạm để xem RPE là gì">ⓘ</button>
                             </div>
                             <div id="rpeGuidelineText" class="text-lg font-extrabold text-zinc-900 mt-1 cursor-pointer" onclick="openTermTooltip(event, 'RPE')">RPE 8 - 9 (Tiêu chuẩn)</div>
-                            <p class="text-[11px] text-slate-600 mt-1">Tự động giới hạn trần RPE và gợi ý đổi bài tập thay thế an toàn.</p>
+                            <p id="rpeVasHintText" class="text-[11px] text-slate-600 mt-1">Tự động giới hạn trần RPE và gợi ý đổi bài tập thay thế an toàn.</p>
                         </div>
-                        <button id="btnApplySafeRpeTab2" onclick="autoAdjustScheduleRPE(); switchMainTab('workout');" class="w-full py-2.5 px-3 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition shadow no-print">
-                            ⚡ Áp dụng RPE an toàn ➔
-                        </button>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 no-print">
+                            <button id="btnApplySafeRpeTab2" onclick="autoAdjustScheduleRPE(); switchMainTab('workout');" class="w-full py-2.5 px-3 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg transition shadow">
+                                ⚡ Áp dụng RPE an toàn
+                            </button>
+                            <button id="btnAutoSwapUnsafeTab2" onclick="autoSwapUnsafeExercisesInSchedule()" class="w-full py-2.5 px-3 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg transition shadow">
+                                🔄 Đổi 1 chạm bài nguy hiểm
+                            </button>
+                        </div>
                     </div>
                 </div>
 
+                <!-- PHÁC ĐỒ PREHAB / KHỞI ĐỘNG PHỤC HỒI 5-10 PHÚT -->
+                <div id="injuryPrehabProtocolBlock" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-zinc-900">Phác đồ Prehab / Khởi động Phục hồi (5–10 phút trước buổi tập)</h3>
+                        <span id="prehabCountBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-200 text-zinc-800">0 bài</span>
+                    </div>
+                    <div id="injuryPrehabProtocolList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs"></div>
+                </div>
+
+                <!-- BÀI TẬP CẦN LƯU Ý THEO HỒ SƠ HIỆN TẠI -->
                 <div id="injuryAffectedBlock" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                    <h3 class="text-sm font-bold text-zinc-900">📋 Bài tập cần lưu ý theo hồ sơ hiện tại:</h3>
+                    <h3 class="text-sm font-bold text-zinc-900">Bài tập cần lưu ý &amp; Gợi ý thay thế theo hồ sơ hiện tại:</h3>
                     <div id="injuryAffectedExercisesPreview" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- NHẬT KÝ THEO DÕI ĐIỂM ĐAU THEO TUẦN (PAIN TREND LOG) -->
+                <div id="painTrendLogBlock" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-zinc-900">Nhật ký Theo dõi Điểm Đau VAS theo Tuần</h3>
+                        <span id="painTrendDeltaBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-zinc-200 text-zinc-800">Chưa có lịch sử đau</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 no-print">
+                        <input id="painLogDate" type="date" class="sm:col-span-3 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
+                        <input id="painLogArea" type="text" placeholder="Vùng đau (VD: Lưng dưới L4-L5)" class="sm:col-span-3 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
+                        <select id="painLogVas" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold outline-none">
+                            <option value="1">VAS 1/10 (Rất nhẹ)</option>
+                            <option value="2">VAS 2/10 (Nhẹ)</option>
+                            <option value="3">VAS 3/10 (Nhẹ)</option>
+                            <option value="4">VAS 4/10 (Trung bình)</option>
+                            <option value="5" selected>VAS 5/10 (Trung bình)</option>
+                            <option value="6">VAS 6/10 (Khá đau)</option>
+                            <option value="7">VAS 7/10 (Đau nhiều)</option>
+                            <option value="8">VAS 8/10 (Đau mạnh)</option>
+                            <option value="9">VAS 9/10 (Cấp tính)</option>
+                            <option value="10">VAS 10/10 (Dừng tập)</option>
+                        </select>
+                        <input id="painLogNote" type="text" placeholder="Ghi chú (VD: Hết đau khi Squat)" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
+                        <button type="button" onclick="addPainHistoryEntry()" class="sm:col-span-2 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg px-3 py-1.5 transition">
+                            ➕ Ghi nhận
+                        </button>
+                    </div>
+                    <div id="painHistoryLogList" class="space-y-1.5 text-xs"></div>
                 </div>
             </div>
         </div>
@@ -1265,7 +1315,11 @@
         <!-- ========================================================================= -->
         <!-- TAB 3: GIÁO ÁN BÀI TẬP & TÍNH TẠ 1RM                                      -->
         <!-- ========================================================================= -->
-        <div id="tabContent_workout" class="hidden space-y-6 print-only-show">
+        <div id="tabContent_workout" class="hidden space-y-5 print-only-show">
+            <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-xs no-print">
+                <button type="button" onclick="switchMainTab('workout')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-orange-600 text-white shadow-xs transition">Lịch Tập</button>
+                <button type="button" onclick="switchMainTab('injury')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Chấn Thương &amp; Phục Hồi</button>
+            </div>
             <div id="subTabBar_workout" class="subtab-bar no-print"></div>
             <!-- ========================================================================= -->
             <!-- MINI-DASHBOARD TỔNG HỢP VOLUME 7 NGÀY & CẢNH BÁO QUÁ TẢI (>22 SETS/TUẦN)   -->
@@ -1302,7 +1356,7 @@
                     <div id="weeklyOverreachingAlertBox" class="hidden bg-zinc-50 border-2 border-zinc-900 p-3.5 rounded-xl text-xs text-black space-y-1.5 danger-pulse">
                         <div class="font-extrabold text-black flex items-center justify-between gap-2">
                             <span>🚨 CẢNH BÁO QUÁ TẢI (&gt; 22 SETS/TUẦN)!</span>
-                            <button type="button" onclick="autoBalanceOverreachingVolume()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-600 text-white text-[11px] font-bold rounded-lg shadow transition no-print">
+                            <button type="button" onclick="autoBalanceOverreachingVolume()" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-600 text-white text-[11px] font-bold rounded-lg shadow transition no-print">
                                 ✂️ Giảm Sets an toàn (≤ 20)
                             </button>
                         </div>
@@ -1317,7 +1371,7 @@
             <div id="activeInjuryBannerWorkout" class="hidden bg-zinc-50 border-2 border-zinc-900 p-4 rounded-2xl space-y-2 print-card">
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <h3 class="text-sm font-extrabold text-black">🚨 CẢNH BÁO AN TOÀN TỪ HỒ SƠ CHẤN THƯƠNG</h3>
-                    <button id="btnAutoAdjustRpeBanner" onclick="autoAdjustScheduleRPE()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition shadow no-print">
+                    <button id="btnAutoAdjustRpeBanner" onclick="autoAdjustScheduleRPE()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition shadow no-print">
                         ⚡ Chuẩn hóa RPE 6.5-7
                     </button>
                 </div>
@@ -1329,7 +1383,7 @@
                 <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3 hover:bg-slate-50/80 rounded-2xl transition">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-1 flex-wrap">
-                            <span>⚡ Bảng tính 1RM, Lắp Bánh Tạ &amp; Hiệp Khởi Động</span>
+                            <span>Bảng tính 1RM, Lắp Bánh Tạ &amp; Hiệp Khởi Động</span>
                             <button type="button" onclick="event.preventDefault(); openTermTooltip(event, '1RM');" class="term-info-badge no-print" title="Chạm để xem 1RM là gì">ⓘ</button>
                         </h3>
                         <p class="text-xs text-slate-500">Tự động điền mức tạ vào lịch tập • Tính số bánh tạ lắp mỗi bên đòn &amp; gợi ý hiệp khởi động</p>
@@ -1356,7 +1410,7 @@
                             <input type="number" id="rmDeadlift" value="165" oninput="on1RMInputChange()" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
                             <span>kg</span>
                         </div>
-                        <button type="button" onclick="autoFillWeightsFrom1RM()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-xl shadow-sm transition no-print">
+                        <button type="button" onclick="autoFillWeightsFrom1RM()" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-xl shadow-sm transition no-print">
                             🏋️ Tự điền mức tạ 1RM
                         </button>
                     </div>
@@ -1378,16 +1432,27 @@
                         🔥 Bắt đầu buổi tập
                     </button>
                 </div>
-                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-slate-100 pb-3">
+                <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 pb-3">
                     <div>
-                        <h2 class="text-lg font-extrabold text-slate-800">🏋️ Lịch Tập 7 Ngày &amp; Trợ Lý Sàn Tập</h2>
-                        <p id="workoutScheduleHeaderSub" class="text-xs text-slate-500">Hỗ trợ đổi bài khi máy bận (🔀), ghép cặp Superset (🔗), gợi ý tăng tạ Progressive Overload &amp; lưu lịch sử buổi tập</p>
+                        <h2 class="text-lg font-extrabold text-slate-800">Lịch Tập Theo Buổi</h2>
+                        <p id="workoutScheduleHeaderSub" class="hidden">Hỗ trợ đổi bài, ghép cặp Superset &amp; lưu lịch sử buổi tập</p>
                     </div>
+                    <button type="button" onclick="const d = document.getElementById('workoutConfigDrawer'); if (d) d.open = !d.open;" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition no-print">
+                        ⚙ Thiết lập giáo án ▾
+                    </button>
+                </div>
+
+                <details id="workoutConfigDrawer" class="rounded-xl bg-slate-50 border border-slate-200 no-print">
+                    <summary class="px-3.5 py-2.5 text-xs font-bold text-slate-700 cursor-pointer select-none flex items-center justify-between">
+                        <span>Đổi giáo án (FST-7, PPL...), Công tác, Deload, Chu kỳ &amp; Bio-Feedback</span>
+                        <span class="details-chevron text-[10px] transition-transform duration-200">▼</span>
+                    </summary>
+                    <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-200/80 space-y-3">
                     <div id="workoutTemplateButtons" class="flex flex-wrap items-center gap-2 no-print">
                         <span class="text-xs text-slate-500 font-semibold">Mẫu nhanh:</span>
-                        <button onclick="applyWorkoutTemplate('ppl')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition">PPL</button>
-                        <button onclick="applyWorkoutTemplate('ul')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition">Upper / Lower</button>
-                        <button onclick="applyWorkoutTemplate('fullbody')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition">Full Body</button>
+                        <button onclick="applyWorkoutTemplate('ppl')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg transition">PPL</button>
+                        <button onclick="applyWorkoutTemplate('ul')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg transition">Upper / Lower</button>
+                        <button onclick="applyWorkoutTemplate('fullbody')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg transition">Full Body</button>
 <!-- BỘ CHỌN 13 GIÁO ÁN CHUYÊN SÂU THEO MỤC TIÊU -->
 <select id="excelWorkoutTemplateSelect" onchange="if(this.value) { applyWorkoutTemplate(this.value); }" class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold rounded-lg outline-none transition cursor-pointer shadow-sm">
     <option value="">📂 + 13 Giáo án chuyên sâu theo mục tiêu...</option>
@@ -1419,7 +1484,6 @@
                             <span>🌿 Tuần Giảm Tải (Deload): TẮT</span>
                         </button>
                     </div>
-                </div>
 
                 <!-- BANNER CHẾ ĐỘ ĐI CÔNG TÁC / KHÁCH SẠN / TẬP TẠI NHÀ -->
                 <div id="travelWorkoutModeBanner" class="hidden bg-zinc-50 dark:bg-zinc-900 border-2 border-zinc-300 p-3.5 rounded-xl text-xs space-y-1 shadow-sm no-print">
@@ -1515,7 +1579,7 @@
 
                     <div class="px-3.5 pb-3.5 pt-3 border-t border-slate-200/80 space-y-2.5">
                         <div class="flex justify-end">
-                            <button type="button" id="btnAutoRegulateSession" onclick="toggleDailyAutoRegulation()" class="hidden px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-[11px] shadow-sm transition">
+                            <button type="button" id="btnAutoRegulateSession" onclick="toggleDailyAutoRegulation()" class="hidden px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-[11px] shadow-sm transition">
                                 🛡️ Bật Giảm Tải 1 Buổi (-1 Hiệp &amp; RPE 7)
                             </button>
                         </div>
@@ -1525,7 +1589,7 @@
                             <div class="bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-1.5">
                                 <span class="font-bold text-slate-700 text-[11px] whitespace-nowrap">💪 Đau cơ (DOMS):</span>
                                 <div class="flex items-center gap-1">
-                                    <button type="button" id="bioDoms_good" onclick="setBioReadinessFactor('doms', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-blue-600 text-white transition hover:bg-blue-700">😊 Êm ái</button>
+                                    <button type="button" id="bioDoms_good" onclick="setBioReadinessFactor('doms', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-orange-600 text-white transition hover:bg-orange-700">😊 Êm ái</button>
                                     <button type="button" id="bioDoms_mid" onclick="setBioReadinessFactor('doms', 'mid')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">😐 Hơi mỏi</button>
                                     <button type="button" id="bioDoms_low" onclick="setBioReadinessFactor('doms', 'low')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">😣 Đau căng</button>
                                 </div>
@@ -1534,7 +1598,7 @@
                             <div class="bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-1.5">
                                 <span class="font-bold text-slate-700 text-[11px] whitespace-nowrap">😴 Giấc ngủ:</span>
                                 <div class="flex items-center gap-1">
-                                    <button type="button" id="bioSleep_good" onclick="setBioReadinessFactor('sleep', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-blue-600 text-white transition hover:bg-blue-700">😴 &gt;7h Sâu</button>
+                                    <button type="button" id="bioSleep_good" onclick="setBioReadinessFactor('sleep', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-orange-600 text-white transition hover:bg-orange-700">😴 &gt;7h Sâu</button>
                                     <button type="button" id="bioSleep_mid" onclick="setBioReadinessFactor('sleep', 'mid')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">🥱 5-6h</button>
                                     <button type="button" id="bioSleep_low" onclick="setBioReadinessFactor('sleep', 'low')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">😵 &lt;5h Thiếu ngủ</button>
                                 </div>
@@ -1543,7 +1607,7 @@
                             <div class="bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-1.5">
                                 <span class="font-bold text-slate-700 text-[11px] whitespace-nowrap">⚡ Năng lượng:</span>
                                 <div class="flex items-center gap-1">
-                                    <button type="button" id="bioEnergy_good" onclick="setBioReadinessFactor('energy', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-blue-600 text-white transition hover:bg-blue-700">⚡ Sung sức</button>
+                                    <button type="button" id="bioEnergy_good" onclick="setBioReadinessFactor('energy', 'good')" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-orange-600 text-white transition hover:bg-orange-700">⚡ Sung sức</button>
                                     <button type="button" id="bioEnergy_mid" onclick="setBioReadinessFactor('energy', 'mid')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">🔋 Vừa phải</button>
                                     <button type="button" id="bioEnergy_low" onclick="setBioReadinessFactor('energy', 'low')" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">🪫 Mệt rã rời</button>
                                 </div>
@@ -1554,7 +1618,7 @@
                             <div id="bioReadinessAutoRegText">
                                 ⚠️ <strong>Phát hiện cơ thể thiếu ngủ / mệt mỏi:</strong> Hệ thống khuyên bật <strong>Giảm tải 1 buổi (Auto-Regulation)</strong>: giữ nguyên bài tập nhưng giảm 1 hiệp mỗi bài và lùi trần RPE xuống 7 để bảo vệ thần kinh &amp; khớp!
                             </div>
-                            <button type="button" onclick="applyOneClickBioAutoRegulation()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-lg whitespace-nowrap shadow-2xs">
+                            <button type="button" onclick="applyOneClickBioAutoRegulation()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-lg whitespace-nowrap shadow-2xs">
                                 ⚡ Áp dụng Giảm 1 Hiệp &amp; RPE 7 ngay
                             </button>
                         </div>
@@ -1562,22 +1626,24 @@
                 </details>
 
                 <!-- BỘ ĐIỀU KHIỂN CHẾ ĐỘ PHÂN BỔ LỊCH TẬP (PERIODIZATION SPLIT CONTROLLER) -->
-                <div id="workoutPeriodizationBar" class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 p-3 bg-zinc-900 border border-slate-200 rounded-2xl text-xs no-print">
+                <div id="workoutPeriodizationBar" class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5 p-3 bg-white border border-slate-200 rounded-xl text-xs no-print">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="font-extrabold text-slate-800 flex items-center gap-1.5">
-                            <span>🗓️</span> Phân bổ chu kỳ:
+                            Phân bổ chu kỳ:
                         </span>
-                        <button type="button" id="btnToggleSplitMode" onclick="toggleWorkoutSplitMode()" class="px-3 py-1.5 rounded-xl font-bold bg-white border border-slate-300 text-slate-800 hover:border-zinc-900 transition shadow-2xs flex items-center gap-1.5" title="Chuyển đổi giữa Lịch 7 ngày cố định Thứ 2 - CN và Lịch Xoay Vòng theo Buổi Day 1... Day N">
-                            <span id="splitModeIndicatorText">📅 Lịch Thứ 2 – CN (Cố định 7 ngày)</span>
-                            <span class="text-[10px] text-zinc-900 font-extrabold bg-zinc-50 px-2 py-0.5 rounded-md">⇄ Đổi Chế Độ</span>
+                        <button type="button" id="btnToggleSplitMode" onclick="toggleWorkoutSplitMode()" class="px-3 py-1.5 rounded-xl font-bold bg-slate-50 border border-slate-200 text-slate-800 hover:border-zinc-900 transition flex items-center gap-1.5" title="Chuyển đổi giữa Lịch 7 ngày cố định Thứ 2 - CN và Lịch Xoay Vòng theo Buổi Day 1... Day N">
+                            <span id="splitModeIndicatorText">Lịch Thứ 2 – CN (7 ngày)</span>
+                            <span class="text-[10px] text-orange-600 font-extrabold bg-white px-2 py-0.5 rounded-md">Đổi</span>
                         </button>
                     </div>
                     <div id="rollingSplitControlGroup" class="hidden flex items-center gap-2">
-                        <span class="text-[10px] font-extrabold text-black bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md uppercase">🔄 Lịch Xoay Vòng (Nghỉ không lo mất bài)</span>
-                        <button type="button" onclick="addRollingDay()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-lg text-[11px] transition shadow-2xs" title="Thêm 1 buổi tập vào chu kỳ xoay vòng">+ Thêm Buổi</button>
+                        <span class="text-[10px] font-extrabold text-black bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md uppercase">Lịch Xoay Vòng</span>
+                        <button type="button" onclick="addRollingDay()" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-lg text-[11px] transition" title="Thêm 1 buổi tập vào chu kỳ xoay vòng">+ Thêm Buổi</button>
                         <button type="button" onclick="removeRollingDay()" class="px-2.5 py-1 bg-slate-200 hover:bg-zinc-100 text-slate-700 hover:text-black font-bold rounded-lg text-[11px] transition" title="Bớt buổi cuối cùng">- Bớt Buổi</button>
                     </div>
                 </div>
+                    </div>
+                </details>
 
                 <div id="daySelectorBar" class="grid grid-cols-4 sm:grid-cols-7 gap-2 no-print"></div>
 <!-- KHUNG HIỂN THỊ THÔNG TIN BỔ TRỢ CỦA GIÁO ÁN EXCEL (WARM-UP / GHI CHÚ KỸ THUẬT) -->
@@ -1600,7 +1666,7 @@
                         </div>
                         <!-- CỤM NÚT TINH GỌN: 2 NÚT CHÍNH NỔI BẬT + MENU BA CHẤM (⋯) CHO MOBILE -->
                         <div class="flex items-center gap-1.5 text-xs text-slate-600 no-print flex-wrap">
-                            <button type="button" onclick="openGymFocusMode(0)" class="flex-1 sm:flex-none px-3.5 py-2 bg-blue-600 dark:bg-blue-600 text-white rounded-xl font-extrabold shadow-md transition flex items-center justify-center gap-1.5 animate-pulse hover:bg-blue-700" title="Mở giao diện Đang tập tại Gym: Phóng to bài tập, nút chỉnh tạ +/- cực lớn & đồng hồ nghỉ tại chỗ">
+                            <button type="button" onclick="openGymFocusMode(0)" class="flex-1 sm:flex-none px-3.5 py-2 bg-orange-600 dark:bg-orange-600 text-white rounded-xl font-extrabold shadow-md transition flex items-center justify-center gap-1.5 animate-pulse hover:bg-orange-700" title="Mở giao diện Đang tập tại Gym: Phóng to bài tập, nút chỉnh tạ +/- cực lớn & đồng hồ nghỉ tại chỗ">
                                 🔥 Bắt đầu buổi tập
                             </button>
                             <button type="button" onclick="completeAndSaveCurrentWorkoutSession()" class="flex-1 sm:flex-none px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold shadow-sm transition flex items-center justify-center gap-1" title="Lưu kết quả các hiệp đã tập vào Nhật ký Lịch sử & Kỷ lục cá nhân (PR)">
@@ -1672,7 +1738,7 @@
                             <option value="Vai">Vai</option>
                             <option value="Tay & Core">Tay & Core</option>
                         </select>
-                        <button onclick="addCustomTypedExercise()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition">
+                        <button onclick="addCustomTypedExercise()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition">
                             + Thêm bài
                         </button>
                     </div>
@@ -1716,7 +1782,7 @@
                     <div id="workoutPrRecordsBar" class="hidden bg-zinc-50 border border-zinc-200 p-3 rounded-xl space-y-1.5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="font-extrabold text-black text-[11px] uppercase">🏆 Kỷ lục Mức tạ &amp; Biểu đồ tiến bộ theo từng bài (Bấm "📈 Xem biểu đồ tiến bộ"):</span>
-                            <button type="button" onclick="openExerciseProgressionModal()" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-600 text-white rounded-lg text-[11px] font-extrabold shadow-2xs transition flex items-center gap-1">
+                            <button type="button" onclick="openExerciseProgressionModal()" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-600 text-white rounded-lg text-[11px] font-extrabold shadow-2xs transition flex items-center gap-1">
                                 📈 Xem biểu đồ tiến bộ
                             </button>
                         </div>
@@ -1740,7 +1806,7 @@
             <details id="cardExerciseLibrary" class="group bg-white rounded-2xl shadow-sm border border-slate-200 no-print">
                 <summary class="p-4 md:p-5 cursor-pointer select-none flex items-center justify-between gap-3 hover:bg-slate-50/80 rounded-2xl transition">
                     <div>
-                        <h2 class="text-base md:text-lg font-extrabold text-slate-800">📚 Thư Viện Bài Tập Chuẩn Y Khoa (<span class="js-ex-lib-count">...</span> Bài Tập Thực Chiến, Tempo &amp; RIR)</h2>
+                        <h2 class="text-base md:text-lg font-extrabold text-slate-800">Thư Viện Bài Tập Chuẩn Y Khoa (<span class="js-ex-lib-count">...</span> Bài Tập Thực Chiến, Tempo &amp; RIR)</h2>
                         <p class="text-xs text-slate-500">Chạm để mở danh sách <span class="js-ex-lib-count">...</span> bài tập phân loại theo nhóm cơ và thêm nhanh vào lịch tập</p>
                     </div>
                     <span class="text-xs font-bold text-zinc-900 bg-zinc-50 border border-zinc-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 flex-shrink-0">
@@ -1751,8 +1817,8 @@
 
                 <div class="p-4 md:p-5 pt-3 border-t border-slate-100 space-y-4">
                     <div class="flex flex-wrap gap-1.5 text-xs">
-                        <button onclick="filterExercises('all')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700">Tất cả (<span class="js-ex-lib-count">...</span>)</button>
-                        <button onclick="filterExercises('flagged')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold hover:bg-blue-700">🚨 Bài Báo Đỏ</button>
+                        <button onclick="filterExercises('all')" class="px-3 py-1.5 rounded-lg bg-orange-600 text-white font-bold hover:bg-orange-700">Tất cả (<span class="js-ex-lib-count">...</span>)</button>
+                        <button onclick="filterExercises('flagged')" class="px-3 py-1.5 rounded-lg bg-orange-600 text-white font-bold hover:bg-orange-700">🚨 Bài Báo Đỏ</button>
                         <button onclick="filterExercises('chest')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-zinc-100 text-slate-700 font-semibold">Ngực</button>
                         <button onclick="filterExercises('back')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-zinc-100 text-slate-700 font-semibold">Lưng - Xô</button>
                         <button onclick="filterExercises('legs')" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-zinc-100 text-slate-700 font-semibold">Chân - Mông</button>
@@ -1779,12 +1845,12 @@
                             <div>
                                 <div class="flex items-center gap-2">
                                     <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Trend Analytics</span>
-                                    <h2 class="text-base md:text-lg font-extrabold text-slate-800">📈 Biểu Đồ Cân Nặng &amp; Xu Hướng Thực (Moving Average)</h2>
+                                    <h2 class="text-base md:text-lg font-extrabold text-slate-800">Biểu Đồ Cân Nặng &amp; Xu Hướng Thực (Moving Average)</h2>
                                 </div>
                                 <p class="text-xs text-slate-500 mt-0.5">Loại bỏ nhiễu tích nước hàng ngày bằng đường Trung bình trượt &amp; tự động đánh giá tốc độ tiến độ</p>
                             </div>
                             <div class="flex items-center gap-2 no-print">
-                                <button type="button" onclick="openFitnessCardModal()" class="px-2.5 py-1 bg-blue-600 dark:bg-blue-600 text-white text-xs font-bold rounded-lg shadow transition flex items-center gap-1 hover:bg-blue-700">
+                                <button type="button" onclick="openFitnessCardModal()" class="px-2.5 py-1 bg-orange-600 dark:bg-orange-600 text-white text-xs font-bold rounded-lg shadow transition flex items-center gap-1 hover:bg-orange-700">
                                     📸 Thẻ Check-in
                                 </button>
                                 <button id="btnClearWeightLogs" onclick="clearWeightLogs()" class="text-xs text-slate-400 hover:text-zinc-900 font-semibold">Xóa tất cả</button>
@@ -1802,7 +1868,7 @@
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
                                 <input type="date" id="logDate" class="sm:col-span-4 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs outline-none">
                                 <input type="number" id="logWeight" placeholder="Số kg mới (VD: 71.2)" step="0.1" class="sm:col-span-5 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-extrabold text-slate-800 outline-none">
-                                <button onclick="addWeightLog()" class="sm:col-span-3 px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg transition whitespace-nowrap">
+                                <button onclick="addWeightLog()" class="sm:col-span-3 px-4 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-lg transition whitespace-nowrap">
                                     + Ghi nhận kg
                                 </button>
                             </div>
@@ -1835,11 +1901,11 @@
                     <details id="cardShoppingCost" class="group bg-white rounded-2xl shadow-sm border border-slate-200 print-card" open>
                         <summary class="p-4 sm:p-5 cursor-pointer select-none flex flex-wrap justify-between items-center gap-2 hover:bg-slate-50/80 rounded-2xl transition">
                             <div>
-                                <h2 class="text-base md:text-lg font-extrabold text-slate-800">💰 Chi phí Thực phẩm &amp; Danh sách Đi chợ 7 Ngày</h2>
+                                <h2 class="text-base md:text-lg font-extrabold text-slate-800">Chi phí Thực phẩm &amp; Danh sách Đi chợ 7 Ngày</h2>
                                 <p class="text-xs text-slate-500">Tổng hợp khối lượng thực phẩm sống cần mua cho cả tuần</p>
                             </div>
                             <div class="flex items-center gap-2 flex-shrink-0 no-print">
-                                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); copyWeeklyShoppingListToZalo();" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1">
+                                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); copyWeeklyShoppingListToZalo();" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1">
                                     🛒 Copy Đi chợ 7 ngày
                                 </button>
                                 <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
@@ -1889,7 +1955,7 @@
                     <details id="cardPriceEditor" class="group bg-white rounded-2xl shadow-sm border border-slate-200 no-print">
                         <summary class="p-4 cursor-pointer select-none flex items-center justify-between gap-3 hover:bg-slate-50/80 rounded-2xl transition">
                             <div>
-                                <h3 class="text-sm font-bold text-slate-800">🏷️ Bảng sửa đơn giá thực phẩm (VNĐ)</h3>
+                                <h3 class="text-sm font-bold text-slate-800">Bảng sửa đơn giá thực phẩm (VNĐ)</h3>
                                 <p class="text-xs text-slate-500">Chạm để điều chỉnh đơn giá thực phẩm theo chợ địa phương</p>
                             </div>
                             <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg flex items-center gap-1.5 flex-shrink-0">
@@ -1910,7 +1976,7 @@
                         <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                             <div>
                                 <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Body Recomp</span>
-                                <h2 class="text-base md:text-lg font-extrabold text-slate-800 mt-0.5">📏 Theo Dõi Số Đo 3 Vòng &amp; Chu Vi Cơ</h2>
+                                <h2 class="text-base md:text-lg font-extrabold text-slate-800 mt-0.5">Theo Dõi Số Đo 3 Vòng &amp; Chu Vi Cơ</h2>
                                 <p class="text-xs text-slate-500">Đánh giá giảm mỡ bụng &amp; tăng cơ ngay cả khi cân nặng giữ nguyên</p>
                             </div>
                             <button type="button" onclick="clearBodyMeasurementLogs()" class="text-xs text-slate-400 hover:text-zinc-900 no-print">Xóa số đo</button>
@@ -1973,10 +2039,10 @@
                         <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                             <div>
                                 <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">Weekly Check-in</span>
-                                <h2 class="text-base md:text-lg font-extrabold text-slate-800 mt-0.5">📸 So Sánh Before ⇄ After &amp; Điểm Tuân Thủ</h2>
+                                <h2 class="text-base md:text-lg font-extrabold text-slate-800 mt-0.5">So Sánh Before ⇄ After &amp; Điểm Tuân Thủ</h2>
                                 <p class="text-xs text-slate-500">Ghép ảnh đối chiếu vóc dáng &amp; xuất báo cáo Check-in tuần gửi PT</p>
                             </div>
-                            <button type="button" onclick="copyWeeklyCheckinReportToZalo()" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow-sm transition no-print flex items-center gap-1">
+                            <button type="button" onclick="copyWeeklyCheckinReportToZalo()" class="px-2.5 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow-sm transition no-print flex items-center gap-1">
                                 📋 Copy Báo cáo Tuần
                             </button>
                         </div>
@@ -1990,15 +2056,15 @@
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <label class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 cursor-pointer">
                                     <input type="checkbox" id="chkAdhereMacro" checked onchange="updateWeeklyAdherenceScore()" class="accent-zinc-900 w-4 h-4">
-                                    <span>🥗 Ăn đúng Macro &amp; Đạm (±5%)</span>
+                                    <span>Ăn đúng Macro &amp; Đạm (±5%)</span>
                                 </label>
                                 <label class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 cursor-pointer">
                                     <input type="checkbox" id="chkAdhereWorkout" checked onchange="updateWeeklyAdherenceScore()" class="accent-zinc-900 w-4 h-4">
-                                    <span>🏋️ Tập đủ buổi theo giáo án</span>
+                                    <span>Tập đủ buổi theo giáo án</span>
                                 </label>
                                 <label class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 cursor-pointer">
                                     <input type="checkbox" id="chkAdhereWater" checked onchange="updateWeeklyAdherenceScore()" class="accent-zinc-900 w-4 h-4">
-                                    <span>💧 Uống đủ nước (2.5 - 3.5L)</span>
+                                    <span>Uống đủ nước (2.5 - 3.5L)</span>
                                 </label>
                                 <label class="flex items-center gap-2 bg-white p-2 rounded-lg border border-slate-200 cursor-pointer">
                                     <input type="checkbox" id="chkAdhereSleep" checked onchange="updateWeeklyAdherenceScore()" class="accent-zinc-900 w-4 h-4">
@@ -2010,7 +2076,7 @@
                             <div class="mt-2.5 p-3 bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 rounded-xl space-y-1.5">
                                 <div class="flex items-center justify-between">
                                     <label class="text-xs font-extrabold text-black flex items-center gap-1.5">
-                                        <span>📌</span> Lời dặn &amp; Nhận xét của Coach (Ghim trực tiếp lên màn hình Học viên):
+                                        <span></span> Lời dặn &amp; Nhận xét của Coach (Ghim trực tiếp lên màn hình Học viên):
                                     </label>
                                     <span class="text-[10px] font-bold text-black bg-zinc-200 px-2 py-0.5 rounded-full">Phản hồi 2 chiều</span>
                                 </div>
@@ -2075,7 +2141,11 @@
         <!-- ========================================================================= -->
         <!-- TAB 5: CÀI ĐẶT, PHÂN QUYỀN & ĐỒNG BỘ ĐÁM MÂY (FIREBASE / GOOGLE SHEETS)    -->
         <!-- ========================================================================= -->
-        <div id="tabContent_settings" class="hidden space-y-6 no-print">
+        <div id="tabContent_settings" class="hidden space-y-5 no-print">
+            <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
+                <button type="button" onclick="switchMainTab('analytics')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Quản Trị PT</button>
+                <button type="button" onclick="switchMainTab('settings')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-orange-600 text-white shadow-xs transition">Cài Đặt &amp; Cloud</button>
+            </div>
             <div id="subTabBar_settings" class="subtab-bar no-print"></div>
 
             <!-- KHỐI ĐỒNG BỘ ĐÁM MÂY TRỰC TUYẾN (FIREBASE AUTH + SECURITY RULES) -->
@@ -2084,15 +2154,15 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <span class="bg-zinc-900 text-white text-xs font-bold px-2.5 py-1 rounded">CLOUD SYNC & AUTH</span>
-                            <h2 class="text-lg font-extrabold text-black">☁️ Đồng Bộ Bảo Mật Theo Nhánh /users/{uid} (Firebase Auth + Security Rules)</h2>
+                            <h2 class="text-lg font-extrabold text-black">Đồng Bộ Bảo Mật Theo Nhánh /users/{uid} (Firebase Auth + Security Rules)</h2>
                         </div>
                         <p class="text-xs text-slate-500 mt-1">Mỗi học viên chỉ có quyền đọc/ghi đúng nhánh <code>/users/{uid}</code> của họ; chỉ UID của Admin mới đọc được toàn bộ.</p>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button onclick="pushAllDataToCloud(true)" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow transition">
+                        <button onclick="pushAllDataToCloud(true)" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow transition">
                             ⬆️ Đẩy dữ liệu lên Cloud
                         </button>
-                        <button onclick="pullAllDataFromCloud(true)" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow transition">
+                        <button onclick="pullAllDataFromCloud(true)" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow transition">
                             ⬇️ Tải dữ liệu từ Cloud về
                         </button>
                     </div>
@@ -2104,7 +2174,7 @@
                             <label class="block font-bold text-slate-700 mb-1">🔗 Đường dẫn Endpoint Đám mây (Firebase Realtime DB URL):</label>
                             <div class="flex gap-2">
                                 <input type="url" id="cloudEndpointInput" placeholder="VD: https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app" class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-zinc-900">
-                                <button onclick="saveCloudEndpointConfig()" class="px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-xl transition whitespace-nowrap">
+                                <button onclick="saveCloudEndpointConfig()" class="px-4 py-2 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-xl transition whitespace-nowrap">
                                     Lưu kết nối
                                 </button>
                                 <button type="button" onclick="resetToFixedDefaultCloud()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold rounded-xl transition whitespace-nowrap" title="Đặt lại URL cố định mặc định">
@@ -2151,7 +2221,7 @@
                 <div id="googleAppsScriptGuide" class="hidden bg-slate-900 text-slate-100 p-4 rounded-xl space-y-3 text-xs">
                     <div class="flex justify-between items-center">
                         <h4 class="font-bold text-zinc-500">🛡️ Cấu hình Firebase Realtime Database Security Rules (Chuẩn Bảo Mật /users/{uid})</h4>
-                        <button type="button" onclick="copyFirebaseSecurityRulesJson()" class="px-3 py-1 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-lg text-[11px]">📋 Copy Security Rules</button>
+                        <button type="button" onclick="copyFirebaseSecurityRulesJson()" class="px-3 py-1 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-lg text-[11px]">📋 Copy Security Rules</button>
                     </div>
                     <pre id="firebaseSecurityRulesCodeBlock" class="bg-black/60 p-3 rounded-xl text-[11px] text-zinc-500 overflow-x-auto leading-relaxed">{
   "rules": {
@@ -2186,7 +2256,7 @@
                     <div>
                         <div class="flex items-center gap-2">
                             <span class="bg-zinc-900 text-white text-xs font-bold px-2.5 py-1 rounded">AUDIT TRAIL</span>
-                            <h2 class="text-lg font-extrabold text-slate-800">📜 Lịch Sử Chỉnh Sửa Dữ Liệu Học Viên</h2>
+                            <h2 class="text-lg font-extrabold text-slate-800">Lịch Sử Chỉnh Sửa Dữ Liệu Học Viên</h2>
                             <span id="auditLogsCountBadge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-zinc-100 text-black">0 bản ghi</span>
                         </div>
                         <p class="text-xs text-slate-500 mt-1">Ghi nhận chi tiết thời gian, người thực hiện (PT hoặc Học viên) và các biến đổi về chỉ số thể trạng, mức tạ 1RM, giáo án và ghi chú.</p>
@@ -2228,7 +2298,7 @@
                 <!-- Ma trận Phân quyền RBAC -->
                 <div id="cardPermissionsMatrix" class="lg:col-span-6 bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-zinc-200 space-y-4">
                     <div class="border-b border-zinc-200 pb-3">
-                        <h2 class="text-lg font-extrabold text-zinc-900">🛡️ Ma Trận Phân Phối Quyền Thành Viên (RBAC)</h2>
+                        <h2 class="text-lg font-extrabold text-zinc-900">Ma Trận Phân Phối Quyền Thành Viên (RBAC)</h2>
                         <p class="text-xs text-slate-500 mt-1">Khi học viên đăng nhập, các công cụ của Admin đã bị ẩn hoàn toàn. Bạn có thể bật/tắt thêm các quyền chi tiết dưới đây:</p>
                     </div>
 
@@ -2238,7 +2308,7 @@
                 <!-- Quản lý Tài khoản Đăng nhập -->
                 <div id="cardAccountsManager" class="lg:col-span-6 bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-zinc-200 space-y-4">
                     <div class="border-b border-zinc-200 pb-3">
-                        <h2 class="text-lg font-extrabold text-zinc-900">👥 Quản Lý Tài Khoản Admin & Học Viên</h2>
+                        <h2 class="text-lg font-extrabold text-zinc-900">Quản Lý Tài Khoản Admin & Học Viên</h2>
                         <p class="text-xs text-slate-500 mt-1">Quản lý và cấp quyền truy cập bảo mật cho các tài khoản Học viên và Quản trị viên (PT). Dữ liệu tài khoản được mã hóa và đồng bộ với hệ thống Cloud.</p>
                     </div>
 
@@ -2257,7 +2327,7 @@
                             <select id="newAccAssignedProfile" class="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none">
                                 <option value="">-- Gắn cố định với Hồ sơ Học viên --</option>
                             </select>
-                            <button onclick="createNewUserAccount()" class="px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white font-bold rounded-lg shadow transition">
+                            <button onclick="createNewUserAccount()" class="px-4 py-2 bg-orange-600 hover:bg-orange-600 text-white font-bold rounded-lg shadow transition">
                                 + Thêm Tài Khoản
                             </button>
                         </div>
@@ -2284,20 +2354,23 @@
         <!-- ========================================================================= -->
         <!-- TAB 6: PT ANALYTICS & COMMAND HUB (7 SUB-TABS CHUYÊN SÂU)                 -->
         <!-- ========================================================================= -->
-        <div id="tabContent_analytics" class="hidden space-y-6 no-print">
+        <div id="tabContent_analytics" class="hidden space-y-5 no-print">
+            <div class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
+                <button type="button" onclick="switchMainTab('analytics')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-orange-600 text-white shadow-xs transition">Quản Trị PT</button>
+                <button type="button" onclick="switchMainTab('settings')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Cài Đặt &amp; Cloud</button>
+            </div>
             <!-- Header Tổng quan PT Hub & BI Analytics -->
-            <div class="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
                 <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="bg-zinc-900 text-white text-xs font-black px-2.5 py-1 rounded-lg uppercase tracking-wider">TAB 6 • PT COMMAND &amp; BI ANALYTICS</span>
-                        <h2 data-i18n="analytics_main_title" class="text-lg md:text-xl font-black text-slate-900">📊 Trung Tâm Điều Hành &amp; Phân Tích Huấn Luyện (7 Sub-tabs)</h2>
+                        <h2 data-i18n="analytics_main_title" class="text-lg font-extrabold text-slate-900">Trung Tâm Quản Trị PT</h2>
                     </div>
                     <p data-i18n="analytics_main_subtitle" class="text-xs text-slate-500 mt-1">
                         Điều hành &amp; Ca dạy • Vòng đời Gói tập • Tài chính &amp; Burn Rate • Ma trận Kỷ luật 7 ngày • Bảng Vàng PR • Radar Sức khỏe • Live Feed
                     </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button id="btnAnalyticsSyncRefresh" type="button" onclick="syncAndRefreshPtAnalytics()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-extrabold rounded-xl shadow transition flex items-center gap-1.5">
+                    <button id="btnAnalyticsSyncRefresh" type="button" onclick="syncAndRefreshPtAnalytics()" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl shadow transition flex items-center gap-1.5">
                         🔄 <span data-i18n="btn_sync_refresh">Đồng bộ &amp; Làm mới</span>
                     </button>
                 </div>
@@ -2316,7 +2389,7 @@
                             <div class="flex items-center gap-2">
                                 <span class="bg-zinc-900 dark:bg-zinc-800 text-white text-xs font-black px-2.5 py-1 rounded shadow-sm">PT COMMAND CENTER</span>
                                 <h2 class="text-lg md:text-xl font-black text-slate-900 flex items-center gap-1.5">
-                                    <span data-i18n="pt_cmd_title">👑 Điều Hành, Ca Dạy Hôm Nay &amp; Bảng Roster Học Viên</span>
+                                    <span data-i18n="pt_cmd_title">Điều Hành, Ca Dạy Hôm Nay &amp; Bảng Roster Học Viên</span>
                                 </h2>
                             </div>
                             <p data-i18n="pt_cmd_subtitle" class="text-xs text-slate-600 mt-1">
@@ -2327,7 +2400,7 @@
                             <button type="button" onclick="syncAndRefreshPtAnalytics()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 transition flex items-center gap-1 shadow-xs">
                                 🔄 <span data-i18n="btn_refresh_short">Làm mới</span>
                             </button>
-                            <button type="button" onclick="openAddPtAgendaSlotModal()" class="px-3.5 py-2 bg-blue-600 dark:bg-blue-600 text-white text-xs font-extrabold rounded-xl shadow transition flex items-center gap-1.5 hover:bg-blue-700">
+                            <button type="button" onclick="openAddPtAgendaSlotModal()" class="px-3.5 py-2 bg-orange-600 dark:bg-orange-600 text-white text-xs font-extrabold rounded-xl shadow transition flex items-center gap-1.5 hover:bg-orange-700">
                                 <span data-i18n="btn_add_slot">➕ Thêm ca dạy hôm nay</span>
                             </button>
                         </div>
@@ -2439,7 +2512,7 @@
                     <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                         <div>
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.2 • PACKAGE LIFECYCLE</span>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">🍩 Quản Trị Gói &amp; Vòng Đời Khách Hàng</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Quản Trị Gói &amp; Vòng Đời Khách Hàng</h3>
                             <p class="text-xs text-slate-500">Phân loại Active / Sắp hết (&lt;3 buổi) / Đã hết hạn / Bảo lưu &amp; Khóa App tự động</p>
                         </div>
                         <label class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-black bg-zinc-50 border border-zinc-200 px-2.5 py-1 rounded-xl cursor-pointer">
@@ -2467,7 +2540,7 @@
                     <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                         <div>
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.3 • REVENUE &amp; BURN RATE</span>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">💰 Báo Cáo Tài Chính &amp; Dự Báo Ngày Thu Tiền</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Báo Cáo Tài Chính &amp; Dự Báo Ngày Thu Tiền</h3>
                             <p class="text-xs text-slate-500">Tổng thu tháng này vs. Công nợ trả góp &amp; Dự báo dòng tiền theo tốc độ tập (Burn Rate)</p>
                         </div>
                     </div>
@@ -2496,7 +2569,7 @@
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
                         <div>
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.4 • 7-DAY ADHERENCE MATRIX</span>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">📅 Ma Trận Tuân Thủ Kỷ Luật Toàn Học Viên (7 Ngày Thứ 2 ➔ CN)</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Ma Trận Tuân Thủ Kỷ Luật Toàn Học Viên (7 Ngày Thứ 2 ➔ CN)</h3>
                             <p class="text-xs text-slate-500">Nhìn lướt qua để phát hiện ngay ai đang hoàn thành 100% (Xanh), ai ăn lệch Macro (Vàng) và ai nghỉ tập/ăn lố (Đỏ)</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
@@ -2531,10 +2604,10 @@
                     <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                         <div>
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.5 • GAMIFICATION LEADERBOARD</span>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">🏆 Bảng Vàng Vinh Danh Tonnage &amp; Kỷ Lục PR</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Bảng Vàng Vinh Danh Tonnage &amp; Kỷ Lục PR</h3>
                             <p class="text-xs text-slate-500">Top 3 học viên tổng khối lượng tạ lớn nhất tuần &amp; phá kỷ lục 1RM</p>
                         </div>
-                        <button type="button" onclick="shareBiLeaderboardToGroup()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-[11px] font-extrabold rounded-xl shadow transition flex items-center gap-1">
+                        <button type="button" onclick="shareBiLeaderboardToGroup()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-[11px] font-extrabold rounded-xl shadow transition flex items-center gap-1">
                             📸 Copy Bảng Vinh Danh Gửi Group
                         </button>
                     </div>
@@ -2552,7 +2625,7 @@
                     <div class="flex justify-between items-start border-b border-slate-100 pb-3">
                         <div>
                             <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-zinc-100 text-black">PANEL 6.6 • HEALTH &amp; RECOVERY WATCH</span>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">🩺 Radar Sức Khỏe &amp; Báo Động Đỏ Bio-Feedback</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Radar Sức Khỏe &amp; Báo Động Đỏ Bio-Feedback</h3>
                             <p class="text-xs text-slate-500">Tự động lọc học viên Thiếu ngủ &lt;5h, DOMS căng thẳng hoặc đau khớp để gửi lời khuyên giảm tải</p>
                         </div>
                         <span id="biRedAlertCountBadge" class="px-2.5 py-1 rounded-full bg-zinc-900 text-white text-[11px] font-black">0 Báo động</span>
@@ -2562,7 +2635,7 @@
                     <div id="biQuickZaloCareBox" class="hidden p-3 rounded-2xl bg-slate-50 border border-slate-300 space-y-2 text-xs">
                         <div class="flex items-center justify-between">
                             <span id="biQuickZaloTargetLabel" class="font-extrabold text-slate-800">💬 Tin nhắn Zalo khuyên giảm tải cho Học viên:</span>
-                            <button type="button" onclick="copyBiZaloRecoveryCareMsg()" class="px-3 py-1 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-lg text-[11px]">📋 Copy &amp; Gửi Zalo</button>
+                            <button type="button" onclick="copyBiZaloRecoveryCareMsg()" class="px-3 py-1 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-lg text-[11px]">📋 Copy &amp; Gửi Zalo</button>
                         </div>
                         <textarea id="biQuickZaloCareTextarea" rows="3" class="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs font-semibold text-slate-800 outline-none"></textarea>
                     </div>
@@ -2576,11 +2649,11 @@
                                 <span class="w-2.5 h-2.5 rounded-full bg-zinc-900 animate-ping"></span>
                                 <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.7 • REAL-TIME ACTIVITY FEED</span>
                             </div>
-                            <h3 class="text-base font-extrabold text-slate-800 mt-1">⚡ Nhật Ký Hoạt Động Thời Gian Thực (Live Sàn Tập &amp; Dinh Dưỡng)</h3>
+                            <h3 class="text-base font-extrabold text-slate-800 mt-1">Nhật Ký Hoạt Động Thời Gian Thực (Live Sàn Tập &amp; Dinh Dưỡng)</h3>
                             <p class="text-xs text-slate-500">Theo dõi trực tiếp học viên nào vừa ăn xong bữa, vừa bắt đầu bài Squat hay vừa kết thúc buổi tập mà không cần mở từng hồ sơ</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                            <button type="button" onclick="filterBiActivityFeed('all')" id="btnFeedFilter_all" class="px-3 py-1.5 rounded-xl font-extrabold bg-blue-600 text-white text-[11px] hover:bg-blue-700">Tất cả</button>
+                            <button type="button" onclick="filterBiActivityFeed('all')" id="btnFeedFilter_all" class="px-3 py-1.5 rounded-xl font-extrabold bg-orange-600 text-white text-[11px] hover:bg-orange-700">Tất cả</button>
                             <button type="button" onclick="filterBiActivityFeed('workout')" id="btnFeedFilter_workout" class="px-3 py-1.5 rounded-xl font-bold bg-slate-100 text-slate-700 text-[11px]">🏋️ Tập luyện</button>
                             <button type="button" onclick="filterBiActivityFeed('nutrition')" id="btnFeedFilter_nutrition" class="px-3 py-1.5 rounded-xl font-bold bg-slate-100 text-slate-700 text-[11px]">🥗 Bữa ăn &amp; Nước</button>
                             <button type="button" onclick="simulateRealtimeStudentEvent()" class="px-3 py-1.5 rounded-xl font-bold bg-zinc-50 text-black border border-zinc-200 text-[11px]">⚡ + Đẩy sự kiện Live mẫu</button>
@@ -2612,7 +2685,7 @@
                     </div>
                     <div>
                         <h3 id="reconcileModalTitle" class="text-base sm:text-lg font-extrabold text-zinc-900 dark:text-zinc-200">
-                            ⚖️ Bảng Đối Chiếu Sai Lệch Dữ Liệu (Cloud vs. Máy Cục Bộ)
+                            Bảng Đối Chiếu Sai Lệch Dữ Liệu (Cloud vs. Máy Cục Bộ)
                         </h3>
                         <p id="reconcileModalSubtitle" class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                             Phát hiện sự chênh lệch giữa dữ liệu trên Cloud Database và dữ liệu đang lưu trên thiết bị. Vui lòng chọn dữ liệu cần đồng bộ:
@@ -2691,13 +2764,13 @@
                     ❌ Bỏ qua (Giữ nguyên hiện tại)
                 </button>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="executeReconciliationAction('cloud_wins')" class="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
+                    <button type="button" onclick="executeReconciliationAction('cloud_wins')" class="px-3.5 py-2.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
                         <span>☁️ Sử dụng dữ liệu Cloud (Kéo về máy)</span>
                     </button>
-                    <button type="button" onclick="executeReconciliationAction('local_wins')" class="px-3.5 py-2.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
+                    <button type="button" onclick="executeReconciliationAction('local_wins')" class="px-3.5 py-2.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
                         <span>💻 Sử dụng dữ liệu Trên Máy (Đẩy lên Cloud)</span>
                     </button>
-                    <button type="button" onclick="executeReconciliationAction('smart_merge')" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
+                    <button type="button" onclick="executeReconciliationAction('smart_merge')" class="px-4 py-2.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-xs shadow-md shadow-zinc-900/10 transition flex items-center gap-1.5 active:scale-95">
                         <span>🔀 Hợp nhất thông minh 2 chiều (Khuyên dùng)</span>
                     </button>
                 </div>
@@ -2709,7 +2782,7 @@
         <div class="bg-white rounded-3xl shadow-2xl border border-zinc-200 max-w-2xl w-full p-5 md:p-6 space-y-4 max-h-[90vh] flex flex-col">
             <div class="flex justify-between items-center border-b border-zinc-200 pb-3">
                 <div>
-                    <h3 class="text-lg font-extrabold text-zinc-900">🗂️ Trung Tâm Quản Lý Lưu & Xóa Dữ Liệu Hiện Có</h3>
+                    <h3 class="text-lg font-extrabold text-zinc-900">Trung Tâm Quản Lý Lưu & Xóa Dữ Liệu Hiện Có</h3>
                     <p class="text-xs text-slate-500">Lưu bản ghi hiện tại, nạp lại, xóa từng hồ sơ học viên hoặc dọn sạch bộ nhớ</p>
                 </div>
                 <button onclick="closeDataManagerModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-zinc-100 text-slate-500 hover:text-zinc-900 font-bold transition">✕</button>
@@ -2722,7 +2795,7 @@
                     <div id="modalCurrentDraftInfo" class="text-slate-600 mt-0.5">Chưa đặt tên hồ sơ</div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button onclick="quickSaveCurrentData(true)" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow transition whitespace-nowrap">
+                    <button onclick="quickSaveCurrentData(true)" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow transition whitespace-nowrap">
                         💾 Lưu dữ liệu hiện tại
                     </button>
                     <button onclick="openConfirmModal('reset_form')" class="px-3 py-2 bg-white hover:bg-zinc-50 text-black border border-zinc-300 text-xs font-bold rounded-xl transition whitespace-nowrap">
@@ -2748,7 +2821,7 @@
                     ⚠️ Xóa sạch toàn bộ dữ liệu gốc (Reset App)
                 </button>
                 <div class="flex items-center gap-2">
-                    <button onclick="exportFullBackupJSON()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow transition">
+                    <button onclick="exportFullBackupJSON()" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow transition">
                         📥 Tải file Sao lưu (.json)
                     </button>
                     <button onclick="closeDataManagerModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition">
@@ -2773,7 +2846,7 @@
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button onclick="closeConfirmModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">Hủy bỏ</button>
-                <button id="btnConfirmModalExecute" class="px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-xl shadow transition">Đồng ý Xóa</button>
+                <button id="btnConfirmModalExecute" class="px-4 py-2 bg-orange-600 hover:bg-orange-600 text-white text-xs font-bold rounded-xl shadow transition">Đồng ý Xóa</button>
             </div>
         </div>
     </div>
@@ -2807,8 +2880,8 @@
         <div class="grid grid-cols-4 gap-1.5 text-[11px] font-bold">
             <button type="button" onclick="adjustRestTimer(-15)" class="py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-200 border border-slate-700">-15s</button>
             <button type="button" onclick="adjustRestTimer(15)" class="py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-200 border border-slate-700">+15s</button>
-            <button type="button" id="btnTogglePauseRestTimer" onclick="togglePauseRestTimer()" class="py-1.5 bg-blue-600 hover:bg-blue-600 rounded-lg text-white">Tạm dừng</button>
-            <button type="button" onclick="skipRestTimer()" class="py-1.5 bg-blue-600 hover:bg-blue-600 rounded-lg text-white">Xong</button>
+            <button type="button" id="btnTogglePauseRestTimer" onclick="togglePauseRestTimer()" class="py-1.5 bg-orange-600 hover:bg-orange-600 rounded-lg text-white">Tạm dừng</button>
+            <button type="button" onclick="skipRestTimer()" class="py-1.5 bg-orange-600 hover:bg-orange-600 rounded-lg text-white">Xong</button>
         </div>
     </div>
 
@@ -2838,7 +2911,7 @@
 
             <!-- Các nút mở nhanh YouTube Shorts / GIF Hướng dẫn thực tế & Thu nhỏ PIP -->
             <div class="flex flex-col sm:flex-row gap-2 pt-1">
-                <button type="button" onclick="minimizeDemoToFloatingPip()" class="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-600 text-white text-xs font-extrabold rounded-xl shadow text-center flex items-center justify-center gap-1.5 transition">
+                <button type="button" onclick="minimizeDemoToFloatingPip()" class="flex-1 py-2.5 px-4 bg-orange-600 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl shadow text-center flex items-center justify-center gap-1.5 transition">
                     <span>📺 Thu nhỏ Góc màn hình (PIP Mode)</span>
                 </button>
                 <a id="demoModalYoutubeShortsLink" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 px-4 bg-zinc-900 hover:bg-zinc-900 text-white text-xs font-extrabold rounded-xl shadow text-center flex items-center justify-center gap-1.5 transition">
@@ -2867,7 +2940,7 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div class="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">🏋️ Tổng mức tạ mục tiêu (kg):</label>
+                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tổng mức tạ mục tiêu (kg):</label>
                     <div class="flex items-center gap-1.5">
                         <button type="button" onclick="adjustPlateTargetWeight(-2.5)" class="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg font-extrabold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">-2.5</button>
                         <input type="number" id="plateTargetWeightInput" value="80" step="2.5" min="0" oninput="renderPlateWarmupCalculation()" class="w-full bg-white dark:bg-slate-950 border border-zinc-300 dark:border-zinc-600 rounded-lg px-3 py-1.5 text-center text-base font-extrabold text-zinc-900 dark:text-zinc-200 outline-none">
@@ -2875,7 +2948,7 @@
                     </div>
                 </div>
                 <div class="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">📏 Trọng lượng thanh đòn / máy:</label>
+                    <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Trọng lượng thanh đòn / máy:</label>
                     <select id="plateBarWeightSelect" onchange="renderPlateWarmupCalculation()" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 font-bold text-slate-800 dark:text-slate-200 outline-none">
                         <option value="20">Thanh đòn chuẩn Olympic (20 kg)</option>
                         <option value="15">Thanh đòn Nữ / Nhỏ (15 kg)</option>
@@ -3008,8 +3081,8 @@
                 <div class="grid grid-cols-4 gap-2 text-xs font-extrabold">
                     <button type="button" onclick="adjustRestTimer(-15)" class="py-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 rounded-xl transition">-15 giây</button>
                     <button type="button" onclick="adjustRestTimer(15)" class="py-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 rounded-xl transition">+15 giây</button>
-                    <button type="button" id="btnFocusInlinePauseTimer" onclick="toggleFocusInlineTimer()" class="py-2.5 bg-blue-600 hover:bg-blue-600 active:scale-95 text-white rounded-xl transition">▶️ Bắt đầu</button>
-                    <button type="button" onclick="skipRestTimer()" class="py-2.5 bg-blue-600 hover:bg-blue-600 active:scale-95 text-white rounded-xl transition">⏭️ Bỏ qua</button>
+                    <button type="button" id="btnFocusInlinePauseTimer" onclick="toggleFocusInlineTimer()" class="py-2.5 bg-orange-600 hover:bg-orange-600 active:scale-95 text-white rounded-xl transition">▶️ Bắt đầu</button>
+                    <button type="button" onclick="skipRestTimer()" class="py-2.5 bg-orange-600 hover:bg-orange-600 active:scale-95 text-white rounded-xl transition">⏭️ Bỏ qua</button>
                 </div>
             </div>
 
@@ -3018,7 +3091,7 @@
                 <div class="flex flex-wrap justify-between items-center gap-2 px-1">
                     <span class="text-xs font-extrabold text-slate-300 uppercase tracking-wider">🏋️ Nhập tạ &amp; Tích hoàn thành hiệp:</span>
                     <div class="flex items-center gap-1.5">
-                        <button type="button" id="btnVoiceLogNextSet" onclick="startVoiceSetInput()" class="text-xs font-extrabold text-white bg-blue-600 hover:bg-blue-600 px-3 py-1 rounded-lg shadow-sm flex items-center gap-1 transition" title="Đọc giọng nói VD: '60 ký 10 cái' để tự điền kg, reps và tích xong hiệp">
+                        <button type="button" id="btnVoiceLogNextSet" onclick="startVoiceSetInput()" class="text-xs font-extrabold text-white bg-orange-600 hover:bg-orange-600 px-3 py-1 rounded-lg shadow-sm flex items-center gap-1 transition" title="Đọc giọng nói VD: '60 ký 10 cái' để tự điền kg, reps và tích xong hiệp">
                             🎙️ Nói kết quả ("60 ký 10 cái")
                         </button>
                         <button type="button" onclick="copySet1InFocusMode()" class="text-xs font-bold text-slate-300 hover:text-white bg-slate-900 border border-slate-700 px-2.5 py-1 rounded-lg">
@@ -3040,10 +3113,10 @@
                 <button type="button" id="btnFocusPrevEx" onclick="navigateFocusExercise(-1)" class="col-span-4 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-extrabold rounded-2xl text-xs sm:text-sm border border-slate-700 transition">
                     ◀ Bài trước
                 </button>
-                <button type="button" onclick="completeAndSaveFromFocusMode()" class="col-span-4 py-3 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-lg transition">
+                <button type="button" onclick="completeAndSaveFromFocusMode()" class="col-span-4 py-3 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-lg transition">
                     💾 Lưu buổi tập
                 </button>
-                <button type="button" id="btnFocusNextEx" onclick="navigateFocusExercise(1)" class="col-span-4 py-3 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-lg transition">
+                <button type="button" id="btnFocusNextEx" onclick="navigateFocusExercise(1)" class="col-span-4 py-3 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-lg transition">
                     Bài tiếp ▶
                 </button>
             </div>
@@ -3076,7 +3149,7 @@
             <div class="flex items-center justify-between gap-2 text-xs bg-slate-800/70 px-3 py-2 rounded-xl border border-slate-700">
                 <span class="text-slate-300 font-semibold">🎨 Chủ đề thẻ:</span>
                 <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="setFitnessCardTheme('dark_fire')" id="btnTheme_dark_fire" class="px-2.5 py-1 rounded-lg font-bold bg-blue-600 text-white text-[11px] transition hover:bg-blue-700">🔥 Dark Gym</button>
+                    <button type="button" onclick="setFitnessCardTheme('dark_fire')" id="btnTheme_dark_fire" class="px-2.5 py-1 rounded-lg font-bold bg-orange-600 text-white text-[11px] transition hover:bg-orange-700">🔥 Dark Gym</button>
                     <button type="button" onclick="setFitnessCardTheme('cyber_neon')" id="btnTheme_cyber_neon" class="px-2.5 py-1 rounded-lg font-bold bg-slate-700 text-slate-300 hover:bg-slate-600 text-[11px] transition">⚡ Cyber Neon</button>
                     <button type="button" onclick="setFitnessCardTheme('clean_light')" id="btnTheme_clean_light" class="px-2.5 py-1 rounded-lg font-bold bg-slate-700 text-slate-300 hover:bg-slate-600 text-[11px] transition">☀️ Clean Sport</button>
                 </div>
@@ -3174,17 +3247,17 @@
                     <!-- 4. Footer Chữ ký thương hiệu & Động lực -->
                     <div class="pt-1 flex items-center justify-between text-[10px] relative z-10" style="color: #94a3b8;">
                         <span class="font-bold" style="color: #fdba74;">🔥 Kỷ luật tạo nên Sức mạnh!</span>
-                        <span id="fcRpeSafetyTag" class="font-semibold">Chuẩn cá nhân hóa v12.0</span>
+                        <span id="fcRpeSafetyTag" data-app-version="safety" class="font-semibold">Chuẩn cá nhân hóa v12.5.0</span>
                     </div>
                 </div>
             </div>
 
             <!-- Nút bấm Tải Ảnh & Chia sẻ nhanh (1 Chạm) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800">
-                <button type="button" id="btnDownloadFitnessCard" onclick="downloadFitnessCardImage()" class="w-full py-3 px-4 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-xl shadow-lg text-xs flex items-center justify-center gap-2 transition hover:bg-blue-700">
+                <button type="button" id="btnDownloadFitnessCard" onclick="downloadFitnessCardImage()" class="w-full py-3 px-4 bg-orange-600 dark:bg-orange-600 text-white font-extrabold rounded-xl shadow-lg text-xs flex items-center justify-center gap-2 transition hover:bg-orange-700">
                     <span>📥 Tải Ảnh Thẻ Đẹp (.PNG)</span>
                 </button>
-                <button type="button" id="btnShareFitnessCardNative" onclick="shareFitnessCardNative()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow-lg text-xs flex items-center justify-center gap-2 transition">
+                <button type="button" id="btnShareFitnessCardNative" onclick="shareFitnessCardNative()" class="w-full py-3 px-4 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl shadow-lg text-xs flex items-center justify-center gap-2 transition">
                     <span>📲 Chia sẻ ngay (Zalo / FB)</span>
                 </button>
             </div>
@@ -3224,7 +3297,7 @@
             </div>
             <div id="glossaryModalCardsContainer" class="p-4 md:p-5 overflow-y-auto space-y-3 text-xs"></div>
             <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
-                <button type="button" onclick="closeGlossaryOverviewModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-xs shadow-sm transition">Đã hiểu, đóng cửa sổ</button>
+                <button type="button" onclick="closeGlossaryOverviewModal()" class="px-4 py-2 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-xs shadow-sm transition">Đã hiểu, đóng cửa sổ</button>
             </div>
         </div>
     </div>
@@ -3301,28 +3374,28 @@
                             <label class="p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 bg-white dark:bg-slate-900 border-zinc-900 shadow-sm hover:border-zinc-900">
                                 <input type="radio" name="intakeGoalRadio" value="cut" checked class="mt-0.5 accent-zinc-900">
                                 <div>
-                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">⚡ Giảm Mỡ &amp; Siết Nét (Cut)</strong>
+                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">Giảm Mỡ &amp; Siết Nét (Cut)</strong>
                                     <span class="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Thâm hụt calo an toàn -20%, lượng đạm cao bảo tồn cơ bắp tối đa.</span>
                                 </div>
                             </label>
                             <label class="p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-zinc-300">
                                 <input type="radio" name="intakeGoalRadio" value="bulk" class="mt-0.5 accent-zinc-900">
                                 <div>
-                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">🏋️ Tăng Cơ Bắp Tối Đa (Bulk)</strong>
+                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">Tăng Cơ Bắp Tối Đa (Bulk)</strong>
                                     <span class="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Thặng dư +10% calo sạch (Lean Bulk), gia tăng cơ nạc hạn chế tích mỡ.</span>
                                 </div>
                             </label>
                             <label class="p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-zinc-300">
                                 <input type="radio" name="intakeGoalRadio" value="recomp" class="mt-0.5 accent-zinc-900">
                                 <div>
-                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">⚖️ Tái Tạo Vóc Dáng (Recomp)</strong>
+                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">Tái Tạo Vóc Dáng (Recomp)</strong>
                                     <span class="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Mức Calo duy trì 0%, đốt mỡ và xây dựng cơ bắp đồng thời.</span>
                                 </div>
                             </label>
                             <label class="p-3 rounded-xl border cursor-pointer transition flex items-start gap-2.5 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-zinc-300">
                                 <input type="radio" name="intakeGoalRadio" value="strength" class="mt-0.5 accent-zinc-900">
                                 <div>
-                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">💪 Tăng Thể Lực &amp; Sức Mạnh</strong>
+                                    <strong class="block text-slate-900 dark:text-white font-bold text-xs">Tăng Thể Lực &amp; Sức Mạnh</strong>
                                     <span class="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">Năng lượng dồi dào, tập trung phục hồi thần kinh và gia tăng 1RM.</span>
                                 </div>
                             </label>
@@ -3422,7 +3495,7 @@
                         <button type="button" onclick="closeStudentIntakeModal()" class="w-full sm:w-auto px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl text-xs transition">
                             Để sau (Vào xem ứng dụng)
                         </button>
-                        <button type="submit" id="btnSubmitIntakeSurvey" class="w-full sm:w-auto px-6 py-3 bg-blue-600 dark:bg-blue-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-zinc-900/10 transition flex items-center justify-center gap-2 active:scale-95 hover:bg-blue-700">
+                        <button type="submit" id="btnSubmitIntakeSurvey" class="w-full sm:w-auto px-6 py-3 bg-orange-600 dark:bg-orange-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-zinc-900/10 transition flex items-center justify-center gap-2 active:scale-95 hover:bg-orange-700">
                             <span>🚀 Hoàn Tất Khảo Sát &amp; Thiết Lập Lộ Trình</span>
                         </button>
                     </div>
@@ -3460,16 +3533,16 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">🎯 Nội dung buổi tập / Trọng tâm:</label>
+                    <label class="block font-bold text-slate-700 mb-1">Nội dung buổi tập / Trọng tâm:</label>
                     <input type="text" id="agendaSlotFocus" placeholder="VD: Lower Body &amp; Mông Đùi (RDL)" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-zinc-900">
                 </div>
                 <div>
-                    <label class="block font-bold text-slate-700 mb-1">📝 Ghi chú ca dạy:</label>
+                    <label class="block font-bold text-slate-700 mb-1">Ghi chú ca dạy:</label>
                     <input type="text" id="agendaSlotNote" placeholder="VD: Ca 1:1, chú ý khởi động khớp gối kỹ" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-zinc-900">
                 </div>
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
                     <button type="button" onclick="closeAddPtAgendaSlotModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">Hủy</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 dark:bg-blue-600 text-white font-extrabold shadow transition hover:bg-blue-700">Lưu ca dạy</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-orange-600 dark:bg-orange-600 text-white font-extrabold shadow transition hover:bg-orange-700">Lưu ca dạy</button>
                 </div>
             </form>
         </div>
@@ -3498,7 +3571,7 @@
                 </div>
                 <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
                     <button type="button" onclick="closeQuickCoachNoteModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition">Đóng</button>
-                    <button type="button" onclick="saveQuickCoachNote()" class="px-4 py-2 rounded-xl bg-blue-600 dark:bg-blue-600 text-white font-extrabold shadow transition hover:bg-blue-700">Lưu &amp; Ghim ngay</button>
+                    <button type="button" onclick="saveQuickCoachNote()" class="px-4 py-2 rounded-xl bg-orange-600 dark:bg-orange-600 text-white font-extrabold shadow transition hover:bg-orange-700">Lưu &amp; Ghim ngay</button>
                 </div>
             </div>
         </div>
@@ -3554,7 +3627,7 @@
                     </div>
                 </div>
 
-                <button type="button" onclick="closeStreakDetailsModal()" class="w-full py-2.5 bg-blue-600 dark:bg-blue-600 text-white font-extrabold rounded-xl shadow transition hover:bg-blue-700">
+                <button type="button" onclick="closeStreakDetailsModal()" class="w-full py-2.5 bg-orange-600 dark:bg-orange-600 text-white font-extrabold rounded-xl shadow transition hover:bg-orange-700">
                     Đã hiểu &amp; Giữ vững kỷ luật!
                 </button>
             </div>
@@ -3599,7 +3672,7 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <button type="button" onclick="copyAndSendFormCheckZalo()" class="py-2.5 px-4 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl shadow text-xs flex items-center justify-center gap-1.5 transition">
+                <button type="button" onclick="copyAndSendFormCheckZalo()" class="py-2.5 px-4 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl shadow text-xs flex items-center justify-center gap-1.5 transition">
                     <span>📋 Copy Nhãn &amp; Mở Zalo Gửi PT</span>
                 </button>
                 <button type="button" onclick="shareFormCheckNative()" class="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition">
@@ -3663,7 +3736,7 @@
                 <div class="flex justify-between"><span class="text-slate-400">Gói đề xuất gia hạn:</span><strong class="text-zinc-500">Gói 24 Buổi / 36 Buổi (Ưu đãi học viên cũ)</strong></div>
             </div>
             <div class="flex flex-col sm:flex-row gap-2 pt-2">
-                <button type="button" onclick="copyRenewalRequestFromLockScreen()" class="flex-1 py-3 px-4 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-xs shadow-lg transition">
+                <button type="button" onclick="copyRenewalRequestFromLockScreen()" class="flex-1 py-3 px-4 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-xs shadow-lg transition">
                     💬 Nhắn Zalo Gia Hạn Với Coach
                 </button>
                 <button type="button" onclick="closeExpiredPackageLockOverlay()" class="py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs border border-slate-700 transition">
@@ -3692,7 +3765,7 @@
                         <p class="text-[11px] text-zinc-200/90">Tự động đồng bộ vào các ô chọn Đạm / Tinh bột / Rau củ / Chất béo & Bảng chi phí đi chợ Tab 4</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeCustomFoodModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-blue-600 text-white font-black text-sm transition flex items-center justify-center" title="Đóng">✕</button>
+                <button type="button" onclick="closeCustomFoodModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-orange-600 text-white font-black text-sm transition flex items-center justify-center" title="Đóng">✕</button>
             </div>
 
             <!-- Form Thêm Món Ăn Tự Tạo -->
@@ -3721,15 +3794,15 @@
                     </div>
                     <div class="grid grid-cols-3 gap-2.5">
                         <div>
-                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">🥩 Protein / 100g (g)</label>
+                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">Protein / 100g (g)</label>
                             <input type="number" id="cfProInput" step="0.1" min="0" max="100" value="23" oninput="updateCustomFoodPreviewKcal()" required class="w-full px-2.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">🍚 Carbs / 100g (g)</label>
+                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">Carbs / 100g (g)</label>
                             <input type="number" id="cfCarbInput" step="0.1" min="0" max="100" value="0" oninput="updateCustomFoodPreviewKcal()" required class="w-full px-2.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">🥑 Fat / 100g (g)</label>
+                            <label class="block text-[10px] font-bold text-zinc-900 dark:text-zinc-200 mb-1">Fat / 100g (g)</label>
                             <input type="number" id="cfFatInput" step="0.1" min="0" max="100" value="2" oninput="updateCustomFoodPreviewKcal()" required class="w-full px-2.5 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                         </div>
                     </div>
@@ -3738,12 +3811,12 @@
                 <!-- Hệ số Sống -> Chín & Đơn giá VNĐ/kg -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700">
-                        <label class="block text-[11px] font-extrabold text-black dark:text-zinc-100 mb-1">⚖️ Hệ số quy đổi Sống ➔ Chín</label>
+                        <label class="block text-[11px] font-extrabold text-black dark:text-zinc-100 mb-1">Hệ số quy đổi Sống ➔ Chín</label>
                         <input type="number" id="cfCookedRatioInput" step="0.01" min="0.1" max="10" value="0.75" required class="w-full px-3 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                         <p id="cfCookedRatioHint" class="text-[10px] text-black dark:text-zinc-100/80 mt-1 leading-tight">VD: <strong>0.75</strong> cho thịt/cá (100g sống ➔ 75g chín), <strong>2.5</strong> cho gạo/yến mạch khô (100g khô ➔ 250g chín).</p>
                     </div>
                     <div class="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700">
-                        <label class="block text-[11px] font-extrabold text-black dark:text-zinc-100 mb-1">💰 Đơn giá đi chợ (VNĐ / kg)</label>
+                        <label class="block text-[11px] font-extrabold text-black dark:text-zinc-100 mb-1">Đơn giá đi chợ (VNĐ / kg)</label>
                         <input type="number" id="cfPriceInput" step="1000" min="0" value="150000" required class="w-full px-3 py-1.5 text-xs sm:text-sm font-extrabold rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
                         <p class="text-[10px] text-black dark:text-zinc-100/80 mt-1 leading-tight">Tự động liên kết vào bảng tính Chi phí đi chợ & Đơn giá ở <strong>Tab 4 (Tiến Độ & Chi Phí)</strong>.</p>
                     </div>
@@ -3757,7 +3830,7 @@
                     </label>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="closeCustomFoodModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Đóng</button>
-                        <button type="submit" id="btnSaveCustomFoodSubmit" class="px-4 py-2 rounded-xl bg-blue-600 dark:bg-blue-600 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 hover:bg-blue-700">
+                        <button type="submit" id="btnSaveCustomFoodSubmit" class="px-4 py-2 rounded-xl bg-orange-600 dark:bg-orange-600 text-white text-xs font-black shadow-md transition flex items-center gap-1.5 hover:bg-orange-700">
                             <span>💾 Lưu vào Kho Thực Phẩm</span>
                         </button>
                     </div>
@@ -3793,7 +3866,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                     <select id="progModalExerciseSelect" onchange="renderExerciseProgressionChart(this.value)" class="px-3 py-1.5 rounded-xl bg-slate-800/90 border border-zinc-300 text-white text-xs font-extrabold focus:ring-2 focus:ring-zinc-400 outline-none max-w-[220px] sm:max-w-[280px]"></select>
-                    <button type="button" onclick="closeExerciseProgressionModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-blue-600 text-white font-black text-sm transition flex items-center justify-center" title="Đóng">✕</button>
+                    <button type="button" onclick="closeExerciseProgressionModal()" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-orange-600 text-white font-black text-sm transition flex items-center justify-center" title="Đóng">✕</button>
                 </div>
             </div>
 
@@ -3856,7 +3929,7 @@
     <!-- Toast cập nhật phiên bản Service Worker mới -->
     <div id="swUpdateToastBanner" class="hidden fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[160] bg-slate-900 text-white border-2 border-zinc-900 rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 max-w-[92vw] no-print">
         <span class="text-xs font-bold">🚀 Đã có phiên bản ứng dụng mới!</span>
-        <button type="button" id="btnApplySwUpdateNow" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white text-xs font-extrabold rounded-xl shadow transition whitespace-nowrap">
+        <button type="button" id="btnApplySwUpdateNow" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white text-xs font-extrabold rounded-xl shadow transition whitespace-nowrap">
             Cập nhật ngay
         </button>
         <button type="button" onclick="document.getElementById('swUpdateToastBanner').classList.add('hidden')" class="text-slate-400 hover:text-white text-xs font-bold px-1">✕</button>

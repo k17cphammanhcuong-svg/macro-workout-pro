@@ -1,7 +1,11 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v12.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
-// (TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Bài tập, 13 Giáo án, Thuật ngữ, Song ngữ VI/EN)
+// MACRO & WORKOUT PRO v12.5.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Bài tập, 13 Giáo án, Thuật ngữ, Song ngữ VI/EN)
 // =========================================================================
+
+        const APP_VERSION = 'v12.5.0';
+        const APP_BUILD_DATE = '2026-12-02';
+        const APP_VERSION_TAG = `${APP_VERSION} · Clean Studio`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 
@@ -73,9 +77,15 @@
         const INJURY_CONDITIONS = [
             {
                 id: 'lower_back',
+                region: 'Cột sống',
                 name: 'Đau / Thoát vị đĩa đệm Lưng dưới (L4-L5, S1)',
                 rpeCap: 'RPE 6.5 - 7.5 (Tránh tập tới Failure)',
                 generalAdvice: 'Giữ cột sống trung lập, gồng chặt Core 360 độ, ưu tiên dùng Lifting Straps để tránh lệch trục lưng khi kéo nặng.',
+                prehabProtocol: [
+                    { name: 'McGill Curl-Up', sets: '2 × 10 giây/bên', cue: 'Kê tay dưới thắt lưng, chỉ nhấc đầu-vai nhẹ để kích hoạt Core không gập cột sống.' },
+                    { name: 'Side Plank (Kỳ đà nghiêng)', sets: '2 × 25-30 giây/bên', cue: 'Giữ hông thẳng hàng vai-gối, ổn định cơ vuông thắt lưng (QL).' },
+                    { name: 'Bird-Dog (Chó chim chậm)', sets: '2 × 8 lần/bên', cue: 'Duỗi tay-chân đối diện, giữ lưng phẳng tuyệt đối không võng.' }
+                ],
                 specificWarnings: {
                     deadlift: '🚨 Nén dọc cột sống lớn: Khuyên đổi sang RDL tạ vừa hoặc Seated Cable Row (RPE 6.5-7), dùng Straps.',
                     barbell_squat: '🚨 Áp lực nén thắt lưng: Giữ RPE ≤ 7, tránh cụp mông (Butt Wink), hoặc đổi sang Leg Press.',
@@ -91,9 +101,15 @@
             },
             {
                 id: 'knee_pain',
+                region: 'Khớp chi dưới',
                 name: 'Đau khớp gối / Viêm gân bánh chè / Sụn chêm',
                 rpeCap: 'RPE 7 - 7.5 (Tăng Tempo chậm 3-1-1)',
                 generalAdvice: 'Khởi động kỹ khớp hông & cổ chân, hướng mũi gối trùng hướng mũi chân, hạ tạ chậm 3 giây.',
+                prehabProtocol: [
+                    { name: 'Spanish Squat Isometric (Giữ tĩnh dây kháng lực)', sets: '3 × 30-45 giây', cue: 'Giảm đau gân bánh chè tức thì, giữ cẳng chân thẳng đứng góc 60-70°.' },
+                    { name: 'Terminal Knee Extension (TKE Band)', sets: '2 × 15 lần/chân', cue: 'Kích hoạt cơ đùi trong VMO bảo vệ xương bánh chè.' },
+                    { name: 'Glute Bridge (Đẩy hông kích hoạt mông)', sets: '2 × 15 lần', cue: 'Siết mông 2 giây trên đỉnh để giảm tải cho khớp gối.' }
+                ],
                 specificWarnings: {
                     barbell_squat: '🚨 Lực nén khớp chè-đùi lớn: Dùng Box Squat hoặc giới hạn biên độ không đau, RPE ≤ 7.',
                     leg_press: '🚨 Đặt bàn chân cao hơn trên bàn đạp để chuyển tải sang Mông & Đùi sau, không khóa gối.',
@@ -102,14 +118,20 @@
                 },
                 safeSwaps: {
                     barbell_squat: 'romanian_deadlift',
-                    bulgarian_split_squat: 'romanian_deadlift'
+                    bulgarian_split_squat: 'hip_thrust'
                 }
             },
             {
                 id: 'shoulder_pain',
+                region: 'Khớp chi trên',
                 name: 'Đau khớp vai / Viêm chóp xoay (Rotator Cuff)',
                 rpeCap: 'RPE 7 - 7.5 (Khép khuỷu tay 45 độ)',
                 generalAdvice: 'Luôn khép và hạ xương bả vai, khép góc khuỷu tay 45 độ so với thân người, dùng tay cầm trung tính.',
+                prehabProtocol: [
+                    { name: 'Band External Rotation (Xoay ngoài khớp vai)', sets: '2 × 15 lần/tay', cue: 'Kẹp khăn nhỏ ở khuỷu tay, xoay chậm kích hoạt cơ dưới gai (Infraspinatus).' },
+                    { name: 'Band Pull-Apart (Kéo dây mở ngực)', sets: '2 × 15 lần', cue: 'Hạ vai xa tai, ép nhẹ 2 xương bả vai vào nhau.' },
+                    { name: 'Wall Slide (Trượt tay áp tường)', sets: '2 × 10 lần', cue: 'Giữ lưng dưới và cẳng tay áp sát tường, mở biên độ vai an toàn.' }
+                ],
                 specificWarnings: {
                     bench_press: '🚨 Rủi ro cọ xát khớp vai nếu mở khuỷu tay 90°: Khép khuỷu tay góc 45°, dừng cách ngực 2cm.',
                     incline_db_press: '🚨 Xoay nhẹ cổ tay 45 độ (Neutral Grip), chỉ để ghế dốc 15-30 độ.',
@@ -125,9 +147,15 @@
             },
             {
                 id: 'wrist_elbow',
+                region: 'Khớp chi trên',
                 name: 'Đau cổ tay / Viêm lồi cầu khuỷu tay (Tennis Elbow)',
                 rpeCap: 'RPE 7.5 - 8 (Bắt buộc dùng Straps & EZ-Bar)',
                 generalAdvice: 'Tránh cầm thanh đòn thẳng gây xoắn cổ tay; sử dụng Lifting Straps trong các bài kéo lưng.',
+                prehabProtocol: [
+                    { name: 'Tyler Twist / Eccentric Wrist Extension', sets: '2 × 15 lần/tay', cue: 'Hạ cổ tay chậm 3 giây với tạ nhẹ 1-2kg để phục hồi gân khuỷu.' },
+                    { name: 'Wrist Circles & Forearm Stretch', sets: '2 × 30 giây/tay', cue: 'Giãn nhẹ nhóm gấp-duỗi cẳng tay trước khi cầm tạ.' },
+                    { name: 'Hammer Grip Isometric Hold', sets: '2 × 20 giây', cue: 'Cầm tạ đơn nhẹ tư thế búa giữ tĩnh giảm đau gân.' }
+                ],
                 specificWarnings: {
                     barbell_curl: '🚨 Thanh đòn thẳng gây quá tải cổ tay: Bắt buộc chuyển sang thanh EZ-Bar hoặc tạ đơn.',
                     deadlift: '🚨 Dùng Double Overhand kết hợp Lifting Straps thay vì Mixed Grip.',
@@ -140,10 +168,135 @@
                 }
             },
             {
+                id: 'neck_cervical',
+                region: 'Cột sống',
+                name: 'Đau cổ / Thoái hóa đốt sống cổ (C4–C7, Tech Neck)',
+                rpeCap: 'RPE 7 - 7.5 (Giữ cằm thu nhẹ, không gồng cầu vai)',
+                generalAdvice: 'Tránh các bài đè tạ trực tiếp lên gáy/cổ hoặc nhún vai quá nặng; luôn giữ cổ thẳng trục với cột sống ngực.',
+                prehabProtocol: [
+                    { name: 'Chin Tuck (Thu cằm hai cằm)', sets: '2 × 12 lần (giữ 3s)', cue: 'Kéo nhẹ đầu về sau trên mặt phẳng ngang, giảm chèn ép đĩa đệm cổ.' },
+                    { name: 'Thoracic Extension trên Foam Roller', sets: '2 × 10 lần', cue: 'Mở cột sống ngực để giải phóng áp lực bù trừ lên đốt sống cổ.' },
+                    { name: 'Scapular Depression (Hạ xương bả vai)', sets: '2 × 12 lần', cue: 'Kéo vai xuống xa tai, thả lỏng cơ thang trên (Upper Trap).' }
+                ],
+                specificWarnings: {
+                    barbell_squat: '🚨 Thanh đòn đặt cao dễ đè đốt sống cổ C7: Dùng Safety Bar hoặc chuyển sang Leg Press / Goblet Squat.',
+                    overhead_press: '🚨 Ngửa cổ quá mức khi đẩy qua đầu gây chèn ép C4-C7: Giữ cằm thu nhẹ, ưu tiên ngồi có tựa lưng.',
+                    shrugs: '🚨 Kéo tải nặng cơ thang trên dễ gây co cứng cổ: Tránh Shrug nặng, thay bằng Face Pull.'
+                },
+                safeSwaps: {
+                    barbell_squat: 'leg_press',
+                    overhead_press: 'face_pull'
+                }
+            },
+            {
+                id: 'hip_impingement',
+                region: 'Khớp chi dưới',
+                name: 'Đau khớp háng / Chèn ép khớp háng (FAI / Piriformis)',
+                rpeCap: 'RPE 7 - 7.5 (Không ép gập háng quá sâu)',
+                generalAdvice: 'Điều chỉnh độ rộng chân & góc mở mũi chân (15–30°) sao cho không cấn háng trước; tránh Squat ATG quá sâu.',
+                prehabProtocol: [
+                    { name: '90/90 Hip Switches (Xoay khớp háng 90/90)', sets: '2 × 8 lần/bên', cue: 'Mở biên độ xoay trong và xoay ngoài khớp háng nhẹ nhàng.' },
+                    { name: 'Banded Hip Distraction (Kéo giãn bao khớp háng)', sets: '2 × 45 giây/bên', cue: 'Dùng dây band kéo nhẹ đầu xương đùi tạo không gian khớp.' },
+                    { name: 'Clamshell / Monster Walk với Mini-Band', sets: '2 × 15 lần/bên', cue: 'Kích hoạt cơ mông nhỡ (Glute Medius) ổn định chỏm xương đùi.' }
+                ],
+                specificWarnings: {
+                    barbell_squat: '🚨 Gập háng quá sâu (>110°) gây cấn khớp háng (FAI): Dùng Box Squat song song hoặc đổi sang Hip Thrust.',
+                    leg_press: '🚨 Không hạ bàn đạp quá sâu làm cuộn xương chậu khỏi ghế.',
+                    bulgarian_split_squat: '🚨 Rút ngắn biên độ hạ gối nếu thấy cấn mặt trước háng.'
+                },
+                safeSwaps: {
+                    barbell_squat: 'hip_thrust'
+                }
+            },
+            {
+                id: 'ankle_foot',
+                region: 'Khớp chi dưới',
+                name: 'Đau cổ chân / Bàn chân bẹt / Viêm cân gan chân',
+                rpeCap: 'RPE 7.5 (Kê gót khi Squat, tránh bật nhảy Plyo)',
+                generalAdvice: 'Mang giày đế phẳng ổn định hoặc kê miếng nâng gót 1-2cm khi Squat; tránh nhảy bật tốc độ cao.',
+                prehabProtocol: [
+                    { name: 'Knee-to-Wall Ankle Dorsiflexion', sets: '2 × 12 lần/chân', cue: 'Đẩy gối chạm tường nhưng không nhấc gót, tăng biên độ cổ chân.' },
+                    { name: 'Short Foot Exercise (Vòm bàn chân)', sets: '2 × 10 lần (giữ 5s)', cue: 'Rút nhẹ lòng bàn chân tạo vòm tự nhiên mà không co quắp ngón chân.' },
+                    { name: 'Slow Calf Raise Isometric', sets: '2 × 25 giây', cue: 'Giữ tĩnh bắp chân tăng sức bền gân Achilles & cân gan chân.' }
+                ],
+                specificWarnings: {
+                    barbell_squat: '🚨 Cổ chân cứng làm đổ thân người về trước: Kê gót 1.5–2cm hoặc chuyển sang Leg Press.',
+                    bulgarian_split_squat: '🚨 Nếu đau cổ chân sau khi gác lên ghế, chuyển sang Split Squat 2 chân chạm sàn hoặc Leg Press.'
+                },
+                safeSwaps: {
+                    barbell_squat: 'leg_press'
+                }
+            },
+            {
+                id: 'hamstring_adductor',
+                region: 'Khớp chi dưới',
+                name: 'Căng cơ gân kheo / Cơ háng (Hamstring & Adductor Strain)',
+                rpeCap: 'RPE 6.5 - 7 (Tránh kéo giãn sâu dưới tải nặng)',
+                generalAdvice: 'Hạn chế bài kéo giãn gân kheo tối đa dưới tải nặng (RDL/Stiff-leg sâu); ưu tiên co cơ đồng tâm & giữ tĩnh.',
+                prehabProtocol: [
+                    { name: 'Isometric Hamstring Bridge (Giữ tĩnh gót chân)', sets: '3 × 20-30 giây', cue: 'Đặt gót lên bục thấp, nâng hông nhẹ giữ tĩnh giảm đau gân kheo.' },
+                    { name: 'Copenhagen Plank (Gối kê ghế - bản dễ)', sets: '2 × 20 giây/bên', cue: 'Tăng sức bền cơ khép háng (Adductor) an toàn.' },
+                    { name: 'Glute Kickback chậm không tạ', sets: '2 × 12 lần/bên', cue: 'Tái kích hoạt mông để giảm quá tải bù trừ cho đùi sau.' }
+                ],
+                specificWarnings: {
+                    romanian_deadlift: '🚨 Kéo căng gân kheo dưới tải nặng dễ tái rách sợi cơ: Đổi sang Hip Thrust hoặc Seated Leg Curl nhẹ.',
+                    deadlift: '🚨 Giảm biên độ (Block Pull) hoặc chuyển sang Hip Thrust đến khi hết đau khi căng đùi sau.'
+                },
+                safeSwaps: {
+                    romanian_deadlift: 'hip_thrust',
+                    deadlift: 'hip_thrust'
+                }
+            },
+            {
+                id: 'postpartum_diastasis',
+                region: 'Toàn thân & Nội khoa',
+                name: 'Sau sinh / Tách cơ bụng (Diastasis Recti / Sàn chậu)',
+                rpeCap: 'RPE 6.5 - 7 (Thở ra khi dùng lực, cấm nín thở rặn)',
+                generalAdvice: 'Cấm tuyệt đối gập bụng Sit-up/Crunch, nâng 2 chân nặng, Plank dài nếu bụng bị phồng tam giác (Coning). Luôn thở ra kèm kích hoạt sàn chậu.',
+                prehabProtocol: [
+                    { name: '360° Diaphragmatic Breathing + Kegel', sets: '2 × 10 nhịp thở chậm', cue: 'Hít mở sườn 360°, thở ra nhẹ như thổi nến kèm rút nhẹ sàn chậu.' },
+                    { name: 'Heel Slides (Trượt gót nằm ngửa)', sets: '2 × 10 lần/chân', cue: 'Giữ bụng phẳng không phồng nhọn ở đường giữa (Linea Alba).' },
+                    { name: 'Dead Bug biến thể chạm gót', sets: '2 × 8 lần/bên', cue: 'Thở ra mỗi lần hạ chân, lưng dưới dán nhẹ xuống thảm.' }
+                ],
+                specificWarnings: {
+                    hanging_leg_raise: '🚨 Áp lực ổ bụng cực lớn làm tách rộng đường trắng giữa bụng: CẤM, thay bằng Dead Bug / Bird-Dog.',
+                    plank_ab_wheel: '🚨 Tránh Ab Wheel & Plank nặng nếu thấy bụng phồng nhọn (Coning).',
+                    deadlift: '🚨 Không nín thở Valsalva; thở ra đều khi kéo tạ lên với mức tạ kiểm soát.'
+                },
+                safeSwaps: {
+                    hanging_leg_raise: 'hip_thrust'
+                }
+            },
+            {
+                id: 'scoliosis_posture',
+                region: 'Cột sống',
+                name: 'Vẹo cột sống nhẹ / Lệch vai–hông (Ưu tiên Đơn chi)',
+                rpeCap: 'RPE 7.5 (Ưu tiên tạ đơn / cáp Unilateral từng bên)',
+                generalAdvice: 'Ưu tiên các bài tập từng bên (Dumbbell / Cable 1 tay, 1 chân) để cân bằng 2 bên cơ thể; tập bên yếu trước và lấy số rep bên yếu làm chuẩn.',
+                prehabProtocol: [
+                    { name: 'Dead Hang (Treo xà giãn cột sống)', sets: '2 × 25-30 giây', cue: 'Thả lỏng nhẹ hông giúp giảm nén giữa các đốt sống.' },
+                    { name: 'Suitcase Carry (Xách tạ đơn 1 tay)', sets: '2 × 25m/bên', cue: 'Giữ thân người thẳng đứng không nghiêng, cân bằng cơ lõi 2 bên.' },
+                    { name: 'Single-Arm Band Row', sets: '2 × 12 lần/tay', cue: 'Tập bên yếu trước để đồng bộ cảm nhận cơ xô-lưng giữa.' }
+                ],
+                specificWarnings: {
+                    barbell_squat: '🚨 Thanh đòn dài dễ làm bên khỏe gánh lệch tải: Ưu tiên Bulgarian Split Squat hoặc Leg Press 1 chân.',
+                    barbell_row: '🚨 Chuyển sang Single-Arm Dumbbell Row hoặc Seated Cable Row để cân chỉnh 2 bên lưng.'
+                },
+                safeSwaps: {
+                    barbell_row: 'seated_cable_row'
+                }
+            },
+            {
                 id: 'cardio_bp',
+                region: 'Toàn thân & Nội khoa',
                 name: 'Cao huyết áp / Tiền sử Tim mạch / Tiền đình',
                 rpeCap: 'RPE 6.5 - 7 (Cấm nín thở Valsalva lâu)',
-                generalAdvice: 'Không nín thở rặn quá 2 giây; thở đều liên tục, tránh các bài dốc ngược đầu.',
+                generalAdvice: 'Không nín thở rặn quá 2 giây; thở đều liên tục, tránh các bài dốc ngược đầu, nghỉ tối thiểu 120–150s giữa hiệp nặng.',
+                prehabProtocol: [
+                    { name: 'Đi bộ / Đạp xe nhẹ nâng nhịp tim dần', sets: '5 - 7 phút (Zone 1-2)', cue: 'Làm ấm hệ tim mạch từ từ, tránh tăng huyết áp đột ngột.' },
+                    { name: 'Box Breathing (Thở đều 4-4-4)', sets: '1 - 2 phút', cue: 'Ổn định nhịp tim và tập phản xạ không nín thở khi nâng tạ.' },
+                    { name: 'Xoay khớp toàn thân đứng thẳng', sets: '2 phút', cue: 'Tránh cúi gập đầu xuống thấp đột ngột gây chóng mặt tiền đình.' }
+                ],
                 specificWarnings: {
                     deadlift: '🚨 Tăng huyết áp nội sọ cao nếu nín thở kéo nặng: Giới hạn RPE ≤ 6.5 và thở đều.',
                     barbell_squat: '🚨 Tập mức tạ vừa phải (RPE 6.5-7), kéo dài thời gian nghỉ giữa hiệp lên 150s.',
@@ -155,9 +308,14 @@
             },
             {
                 id: 'digestive_gerd',
+                region: 'Toàn thân & Nội khoa',
                 name: 'Đau dạ dày / Trào ngược dạ dày (GERD)',
                 rpeCap: 'RPE 7.5 - 8 (Tránh tập sát giờ ăn < 90p)',
-                generalAdvice: 'Tránh siết đai lưng cứng quá chặt gây trào ngược; chia nhỏ bữa ăn thành 4-5 bữa.',
+                generalAdvice: 'Tránh siết đai lưng cứng quá chặt gây trào ngược; chia nhỏ bữa ăn thành 4-5 bữa và uống từng ngụm nước nhỏ khi tập.',
+                prehabProtocol: [
+                    { name: 'Khởi động tư thế đứng / ngồi thẳng', sets: '5 phút', cue: 'Tránh nằm phẳng ngay sau khi ăn hoặc uống nhiều nước.' },
+                    { name: 'Thở bụng chậm thả lỏng cơ hoành', sets: '2 × 8 nhịp', cue: 'Giảm áp lực chèn ép cơ thắt thực quản dưới.' }
+                ],
                 specificWarnings: {
                     hanging_leg_raise: '🚨 Gập bụng ngay sau khi uống nhiều nước dễ gây trào ngược: Tập cách bữa ăn ít nhất 90 phút.',
                     plank_ab_wheel: '🚨 Tránh nín thở ép ổ bụng quá mức nếu đang có triệu chứng trào ngược.'

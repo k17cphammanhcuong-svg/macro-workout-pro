@@ -325,7 +325,7 @@
                     </td>
                     <td class="p-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-600 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
+                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-600 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
                                 🏋️ Lịch tập
                             </button>
                             <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-black rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
@@ -707,7 +707,7 @@
                             <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-zinc-900 text-white' : 'bg-zinc-900 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
                             <div class="text-[10px] text-slate-500">Tốc độ tập: ${c.burnRate} buổi/tuần</div>
                         </div>
-                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-zinc-100'} hover:bg-blue-700">
+                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-orange-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-zinc-100'} hover:bg-orange-700">
                             ${c.isLocked ? '🔒 Đang Khóa App' : '🔓 Khóa App Gia Hạn'}
                         </button>
                     </div>
@@ -788,7 +788,7 @@
                             ${cellsHtml}
                             <td class="p-2.5 text-center font-black ${pct >= 80 ? 'text-zinc-900' : (pct >= 50 ? 'text-zinc-900' : 'text-zinc-900')}">${pct}%</td>
                             <td class="p-2.5 text-center">
-                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="px-2.5 py-1 bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 rounded-lg text-[10px] font-extrabold transition">💬 Nhắc kỷ luật</button>
+                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="px-2.5 py-1 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[10px] font-extrabold transition">💬 Nhắc kỷ luật</button>
                             </td>
                         </tr>
                     `;
@@ -854,7 +854,7 @@
                                 </div>
                                 <div class="text-[11px] text-black font-semibold mt-0.5">${escapeHtmlVi(reasons.join(' • '))}</div>
                             </div>
-                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-600 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
+                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
                                 💬 Mở Zalo Khuyên Giảm Tải
                             </button>
                         </div>
