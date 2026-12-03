@@ -1,9 +1,9 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v12.5.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// MACRO & WORKOUT PRO v12.5.1 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Bài tập, 13 Giáo án, Thuật ngữ, Song ngữ VI/EN)
 // =========================================================================
 
-        const APP_VERSION = 'v12.5.0';
+        const APP_VERSION = 'v12.5.1';
         const APP_BUILD_DATE = '2026-12-02';
         const APP_VERSION_TAG = `${APP_VERSION} · Clean Studio`;
 
@@ -1206,13 +1206,13 @@
 
         const I18N_DICT = {
             vi: {
-                tab_today: '🏠 Hôm Nay',
-                tab_nutrition: '🥗 Dinh Dưỡng',
-                tab_injury: '🩺 Chấn Thương',
-                tab_workout: '🏋️ Lịch Tập',
-                tab_cost: '📈 Tiến Độ',
-                tab_settings: '⚙️ Cài Đặt',
-                tab_analytics: '📊 Quản Trị PT',
+                tab_today: 'Hôm Nay',
+                tab_nutrition: 'Dinh Dưỡng',
+                tab_injury: 'Chấn Thương',
+                tab_workout: 'Lịch Tập',
+                tab_cost: 'Tiến Độ',
+                tab_settings: 'Cài Đặt',
+                tab_analytics: 'Quản Trị PT',
                 mob_today: 'Hôm Nay',
                 mob_nutrition: 'Dinh Dưỡng',
                 mob_injury: 'Chấn Thương',
@@ -1230,9 +1230,9 @@
                 badge_analytics: '7 Bảng',
                 hdr_copy_zalo: 'Copy Zalo',
                 hdr_cloud_sync: 'Đồng bộ',
-                hdr_menu_btn: '🧰 Menu',
+                hdr_menu_btn: 'Menu',
                 hdr_student_label: '👤 Học viên:',
-                hdr_save_btn: '💾 Lưu',
+                hdr_save_btn: 'Lưu',
                 hdr_new_btn: '🧹 Mới',
                 hdr_delete_btn: '🗑️ Xóa',
                 menu_focus_mode: '🔥 Chế độ Đang tập (Gym)',
@@ -1260,13 +1260,13 @@
                 btn_add_slot: '➕ Thêm ca dạy hôm nay'
             },
             en: {
-                tab_today: '🏠 Today',
-                tab_nutrition: '🥗 Nutrition',
-                tab_injury: '🩺 Injury',
-                tab_workout: '🏋️ Workout',
-                tab_cost: '📈 Progress',
-                tab_settings: '⚙️ Settings',
-                tab_analytics: '📊 PT Hub',
+                tab_today: 'Today',
+                tab_nutrition: 'Nutrition',
+                tab_injury: 'Injury',
+                tab_workout: 'Workout',
+                tab_cost: 'Progress',
+                tab_settings: 'Settings',
+                tab_analytics: 'PT Hub',
                 mob_today: 'Today',
                 mob_nutrition: 'Nutrition',
                 mob_injury: 'Injury',
@@ -1284,9 +1284,9 @@
                 badge_analytics: '7 Panels',
                 hdr_copy_zalo: 'Copy Zalo',
                 hdr_cloud_sync: 'Cloud Sync',
-                hdr_menu_btn: '🧰 Menu',
+                hdr_menu_btn: 'Menu',
                 hdr_student_label: '👤 Client:',
-                hdr_save_btn: '💾 Save',
+                hdr_save_btn: 'Save',
                 hdr_new_btn: '🧹 New',
                 hdr_delete_btn: '🗑️ Delete',
                 menu_focus_mode: '🔥 Gym Focus Mode',

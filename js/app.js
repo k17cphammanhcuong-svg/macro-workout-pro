@@ -461,7 +461,7 @@ function initAuthAndPermissions() {
                     copyZaloBtn.classList.remove('hidden');
                     expBackupBtn.classList.remove('hidden');
                     impBackupBtn.classList.remove('hidden');
-                    tabSettingsBtn?.classList.remove('hidden');
+                    tabSettingsBtn?.classList.add('hidden');
                     tabAnalyticsBtn?.classList.remove('hidden');
                     sheetSettingsBtn?.classList.remove('hidden');
                     sheetAnalyticsBtn?.classList.remove('hidden');
@@ -1036,14 +1036,10 @@ function initAuthAndPermissions() {
                 btn.classList.toggle('hidden', isMemberMode);
             });
 
-            // Thanh điều hướng Tab chính & Mobile Bottom Nav
-            document.getElementById('btnTab_settings')?.classList.toggle('hidden', isMemberMode);
+            // Thanh điều hướng Tab chính (Cố định tối đa 5 tab: Hôm Nay · Dinh Dưỡng · Lịch Tập · Tiến Độ · Quản Trị PT)
+            document.getElementById('btnTab_settings')?.classList.add('hidden');
+            document.getElementById('btnTab_injury')?.classList.add('hidden');
             document.getElementById('btnTab_analytics')?.classList.toggle('hidden', isMemberMode);
-            const hasInjuries = Array.isArray(selectedInjuries) && selectedInjuries.length > 0;
-            const btnTabInjury = document.getElementById('btnTab_injury');
-            if (btnTabInjury) {
-                btnTabInjury.classList.toggle('hidden', isMemberMode && !hasInjuries);
-            }
 
             const mobileMoreBtn = document.getElementById('btnMobileNavMore');
             const mobileBottomBar = document.getElementById('mobileBottomNavBar');
