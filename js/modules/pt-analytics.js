@@ -7,6 +7,11 @@
     // =========================================================================
     // ENGINE QUẢN TRỊ ĐA HỌC VIÊN & PT COMMAND CENTER (v11.0)
     // =========================================================================
+    function getScopedPtProfiles() {
+        if (typeof getVisibleProfilesForCurrentUser === "function") return getVisibleProfilesForCurrentUser();
+        return typeof getProfiles === "function" ? getProfiles() : {};
+    }
+
     function getDaysSinceWorkoutDate(dateStr) {
         if (!dateStr) return 999;
         try {
@@ -31,7 +36,7 @@
     function getPtAgendaSlotsSafe() {
         const raw = localStorage.getItem('macro_pt_agenda_slots_v11');
         if (!raw) {
-            const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+            const profiles = getScopedPtProfiles();
             const names = Object.keys(profiles);
             if (names.length === 0) {
                 return [];
@@ -107,7 +112,7 @@
     function openAddPtAgendaSlotModal() {
         const modal = document.getElementById('modalAddPtAgendaSlot');
         const sel = document.getElementById('agendaSlotClientSelect');
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const profiles = getScopedPtProfiles();
         const names = Object.keys(profiles);
         if (sel) {
             sel.innerHTML = '<option value="">-- Chọn từ danh sách học viên hiện có --</option>' +
@@ -177,7 +182,7 @@
         if (!modal || !targetInput || !contentInput) return;
 
         targetInput.value = clientName;
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const profiles = getScopedPtProfiles();
         const p = profiles[clientName] || {};
         contentInput.value = p.coachReviewNote || '';
         modal.classList.remove('hidden');
@@ -195,6 +200,10 @@
 
         const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
         if (profiles[targetClient]) {
+            if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(profiles[targetClient], targetClient)) {
+                if (typeof showToastNotification === 'function') showToastNotification('⛔ Bạn chỉ được chỉnh sửa học viên do mình quản lý!', '🔒');
+                return;
+            }
             profiles[targetClient].coachReviewNote = noteText;
             if (typeof saveProfilesSafe === 'function') saveProfilesSafe(profiles);
         }
@@ -230,7 +239,7 @@
         const chipsBar = document.getElementById('ptRosterFilterChips');
         if (!tbody) return;
 
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const profiles = getScopedPtProfiles();
         const names = Object.keys(profiles);
         if (totalBadge) totalBadge.innerText = `${names.length} học viên`;
 
@@ -354,8 +363,10 @@
             const genderText = p.gender === 'female' ? 'Nữ' : 'Nam';
             const ageText = p.age ? `${p.age}t` : '';
             const weightText = p.weight ? `${p.weight}kg` : '';
+            const ownerBadge = (typeof isCurrentUserSuperAdmin === 'function' && isCurrentUserSuperAdmin() && p.ownerPt && p.ownerPt !== 'cuong8000') ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-extrabold">🏋️ PT: ${escapeHtmlVi(p.ownerPt)}</span>` : '';
             const statusTags = [
-                p.athleteTier === 'enhanced' ? `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-extrabold">🟣 Enhanced</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">🟢 Natural</span>`,
+                ownerBadge,
+                p.athleteTier === 'enhanced' ? `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-extrabold">🟣 Pro / High-Volume</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">🟢 Natural</span>`,
                 isInjured ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-[9px] font-extrabold">🩹 ${injuries.length} chấn thương</span>` : '',
                 isFatLoss ? `<span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 text-[9px] font-extrabold">🔥 Giảm mỡ</span>` : ''
             ].filter(Boolean).join(' ');
@@ -402,7 +413,7 @@
     }
 
     function renderPtCommandCenterUI() {
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const profiles = getScopedPtProfiles();
         const names = Object.keys(profiles);
         const now = new Date();
         const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -504,8 +515,11 @@
             const activeName = document.getElementById('clientName')?.value?.trim();
             if (activeName && typeof collectCurrentScreenState === 'function' && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
                 const profiles = getProfiles();
-                profiles[activeName] = collectCurrentScreenState();
-                saveProfilesSafe(profiles);
+                const existingP = profiles[activeName];
+                if (!existingP || typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(existingP, activeName)) {
+                    profiles[activeName] = collectCurrentScreenState();
+                    saveProfilesSafe(profiles);
+                }
                 if (typeof refreshProfileDropdown === 'function') refreshProfileDropdown(activeName);
             }
 
@@ -519,7 +533,7 @@
             if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
             if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
 
-            const totalProfiles = Object.keys(typeof getProfiles === 'function' ? getProfiles() : {}).length;
+            const totalProfiles = Object.keys(getScopedPtProfiles()).length;
             const msg = cloudPulled
                 ? `✅ Đã đồng bộ Cloud & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`
                 : `✅ Đã đồng bộ & làm mới 7 bảng Quản Trị PT (${totalProfiles} hồ sơ thật)!`;
@@ -700,7 +714,7 @@
     }
 
     function getSynthesizedBiClientsDataset() {
-        const rawProfiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+        const rawProfiles = getScopedPtProfiles();
         const names = Object.keys(rawProfiles);
         return names.map(name => computeRealClientMetrics(name, rawProfiles[name] || {}));
     }
@@ -764,7 +778,7 @@
                             <div class="text-[10px] text-slate-500">Tốc độ tập: ${c.burnRate} buổi/tuần</div>
                         </div>
                         <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-orange-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-zinc-100'} hover:bg-orange-700">
-                            ${c.isLocked ? '🔒 Đang Khóa App' : '🔓 Khóa App Gia Hạn'}
+                            ${c.isLocked ? '🔒 Đang Tạm Dừng' : '🔓 Tạm Dừng TK'}
                         </button>
                     </div>
                 `).join('');
@@ -928,23 +942,23 @@
         triggerHapticFeedback('light');
         renderPtAnalyticsBiDashboard();
         if (lockedClientProfilesMap[clientName]) {
-            showToastNotification(`🔒 Đã kích hoạt Khóa App Gia Hạn cho "${clientName}"!`, '🔒');
+            showToastNotification(`🔒 Đã chuyển tài khoản "${clientName}" sang trạng thái tạm dừng (liên hệ HLV kích hoạt).`, '🔒');
         } else {
-            showToastNotification(`🔓 Đã mở khóa ứng dụng cho "${clientName}".`, '🔓');
+            showToastNotification(`🔓 Đã kích hoạt lại tài khoản cho "${clientName}".`, '🔓');
         }
     }
 
     function toggleGlobalAutoLockExpired(isChecked) {
         globalAutoLockExpiredPackages = !!isChecked;
         renderPtAnalyticsBiDashboard();
-        showToastNotification(isChecked ? '🔒 Đã bật tự động khóa App khi học viên hết buổi (0 buổi)!' : 'Đã tắt tự động khóa App.', '🔒');
+        showToastNotification(isChecked ? '🔒 Đã bật tự động tạm dừng tài khoản khi hết số buổi hướng dẫn (0 buổi)!' : 'Đã tắt tự động tạm dừng tài khoản.', '🔒');
     }
 
     function previewExpiredStudentLockScreen(studentName) {
         const clients = getSynthesizedBiClientsDataset();
         const targetName = studentName || (clients.find(c => c.remSess <= 3)?.name) || document.getElementById('clientName')?.value?.trim() || 'Học viên';
         const titleEl = document.getElementById('expiredLockStudentTitle');
-        if (titleEl) titleEl.innerText = `Xin chào ${targetName} • Gói Tập Đã Hết Số Buổi (0/24)`;
+        if (titleEl) titleEl.innerText = `Tài khoản tạm dừng — liên hệ Huấn luyện viên để kích hoạt (${targetName})`;
         document.getElementById('expiredPackageLockOverlay')?.classList.remove('hidden');
     }
 
@@ -953,7 +967,7 @@
     }
 
     function copyRenewalRequestFromLockScreen() {
-        copyTextSafe('Anh Cường ơi, em muốn gia hạn thêm gói tập PT 24 buổi mới để mở khóa tiếp lộ trình ạ!', '💬 Đã copy tin nhắn gia hạn gửi Coach Cường!');
+        copyTextSafe('Chào Huấn luyện viên, tài khoản của mình đang ở trạng thái tạm dừng. Nhờ Huấn luyện viên hỗ trợ kích hoạt lại lộ trình giúp mình nhé!', '💬 Đã copy tin nhắn liên hệ Huấn luyện viên kích hoạt tài khoản!');
     }
 
     function openBiZaloCareForStudent(studentName, mode = 'recovery') {
@@ -1041,7 +1055,7 @@
         } catch (e) {}
 
         // 2. Lấy từ Lịch sử buổi tập (workoutSessionHistory) và Điểm danh (attendanceLog) của các hồ sơ thật
-        const rawProfiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+        const rawProfiles = getScopedPtProfiles();
         Object.keys(rawProfiles).forEach(name => {
             const p = rawProfiles[name] || {};
             if (Array.isArray(p.workoutSessionHistory)) {
@@ -1073,7 +1087,7 @@
     function simulateRealtimeStudentEvent() {
         const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const rawProfiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+        const rawProfiles = getScopedPtProfiles();
         const names = Object.keys(rawProfiles);
         const sName = document.getElementById('clientName')?.value?.trim() || names[0] || 'Học viên';
         realtimeActivityFeedEvents.unshift({

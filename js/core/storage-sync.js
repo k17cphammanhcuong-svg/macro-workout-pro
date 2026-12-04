@@ -42,6 +42,7 @@
             const nowTs = Date.now();
 
             if (!p.clientName && fallbackName) p.clientName = fallbackName;
+            p.ownerPt = String(p.ownerPt || 'cuong8000').trim() || 'cuong8000';
             p.weightLogs = Array.isArray(p.weightLogs) ? p.weightLogs : [];
             p.bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
             p.workoutHistory = Array.isArray(p.workoutHistory) ? p.workoutHistory : [];
@@ -334,10 +335,11 @@
                 'mealTimingMode', 'isHouseholdPortionMode', 'socialMeal1', 'socialMeal2',
                 'socialMealTargetSlot', 'waterCupsConsumed', 'plateauCalorieAdjustment',
                 'isFemaleLutealPhaseActive', 'isFamilyMealPrepMode', 'familyMemberCount',
+                'isFriendlyMealMode', 'mealStylePreset', 'selectedSupplements',
                 'todayCheckedMeals', 'selectedInjuries', 'injuryAssessments', 'painHistoryLogs', 'clinicalNotes'
             ],
             workout: [
-                'isDeloadWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',
+                'isDeloadWeek', 'isExpressWorkoutMode', 'exerciseSetupNotes', 'athleteTier', 'mesocycleWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',
                 'selectedWorkoutProgramKey', 'workoutLockedByAdmin',
                 'workoutSessionHistory', 'exercisePrRecords', 'isTravelWorkoutMode',
                 'workoutSplitMode', 'dailyBioReadiness', 'disciplineStreakLog', 'weeklyAdherenceFlags'
@@ -347,7 +349,7 @@
                 'beforePhotoLabel', 'afterPhotoLabel', 'photoUpdatedAt', 'weeklyCheckinNote', 'coachReviewNote'
             ],
             package: [
-                'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState'
+                'ownerPt', 'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState'
             ]
         };
 
@@ -955,6 +957,9 @@
                                 Object.keys(remoteData.profiles).forEach(pName => {
                                     if (localProfiles[pName]) {
                                         localProfiles[pName] = stripPhotosFromProfile(mergeProfileBySectionTimestamps(localProfiles[pName], remoteData.profiles[pName]));
+                                    } else if (!options.isCleanReplace) {
+                                        // Multi-PT safe: bảo toàn hồ sơ mới của PT/Admin khác trên Cloud
+                                        localProfiles[pName] = normalizeProfileSchema(stripPhotosFromProfile(remoteData.profiles[pName]), pName);
                                     }
                                 });
                             }
@@ -1208,18 +1213,21 @@
                     return;
                 }
                 const currentName = document.getElementById('clientName').value.trim();
+                const isPtOnly = !!(currentUser && currentUser.actualRole === 'pt');
                 let changedSections = ['nutrition', 'workout', 'weightLogs', 'package'];
                 if (currentName) {
                     const profiles = getProfiles();
                     const prevProf = profiles[currentName] || null;
-                    const nextState = collectCurrentScreenState();
-                    changedSections = detectChangedSectionsBetween(prevProf, nextState);
-                    profiles[currentName] = stampChangedProfileSections(prevProf, nextState, changedSections);
-                    saveProfilesSafe(profiles);
+                    if (!prevProf || typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(prevProf, currentName)) {
+                        const nextState = collectCurrentScreenState();
+                        changedSections = detectChangedSectionsBetween(prevProf, nextState);
+                        profiles[currentName] = stampChangedProfileSections(prevProf, nextState, changedSections);
+                        saveProfilesSafe(profiles);
+                    }
                 }
                 const isMemberRole = currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member');
                 await pushAllDataToCloud(true, {
-                    onlyCurrentProfile: isMemberRole,
+                    onlyCurrentProfile: isMemberRole || isPtOnly,
                     clientName: currentName,
                     changedSections
                 });
@@ -1284,36 +1292,54 @@
             }
 
             // Chống gian lận qua DevTools: Kiểm tra vai trò thực tế (actualRole)
-            const isTrueAdmin = (activeUser.actualRole === 'admin');
+            const isTrueSuperAdmin = (activeUser.actualRole === 'admin');
+            const isTrueCoachOrAdmin = (activeUser.actualRole === 'admin' || activeUser.actualRole === 'pt');
 
-            const adminOnlyActions = [
+            const superAdminOnlyActions = [
+                'super_admin',
+                'saveCloudEndpointConfig',
+                'clearStudentAuditLogs',
+                'exportFullBackupJSON',
+                'importFullBackupJSON',
+                'manage_cloud',
+                'manage_pt_accounts',
+                'delete_all_profiles',
+                'factory_reset'
+            ];
+
+            if (superAdminOnlyActions.includes(permissionKey)) {
+                if (!isTrueSuperAdmin) {
+                    if (typeof showToastNotification === 'function') {
+                        showToastNotification('⛔ Quyền bị từ chối: Thao tác hệ thống này chỉ dành riêng cho Quản trị viên tổng (Admin)!', '⛔');
+                    }
+                    throw new Error(`Forbidden: Action "${permissionKey}" requires super-admin privileges`);
+                }
+                return true;
+            }
+
+            const coachAllowedActions = [
                 'admin',
                 'saveProfile',
                 'deleteProfile',
                 'createNewUserAccount',
                 'deleteUserAccount',
-                'saveCloudEndpointConfig',
-                'clearStudentAuditLogs',
-                'exportFullBackupJSON',
-                'importFullBackupJSON',
                 'manage_accounts',
-                'manage_profiles',
-                'manage_cloud'
+                'manage_profiles'
             ];
 
-            if (adminOnlyActions.includes(permissionKey)) {
-                if (!isTrueAdmin) {
+            if (coachAllowedActions.includes(permissionKey)) {
+                if (!isTrueCoachOrAdmin) {
                     if (typeof showToastNotification === 'function') {
-                        showToastNotification('⛔ Quyền bị từ chối: Thao tác này chỉ dành riêng cho Huấn luyện viên (Admin)!', '⛔');
+                        showToastNotification('⛔ Quyền bị từ chối: Thao tác này chỉ dành riêng cho Huấn luyện viên (Admin / PT)!', '⛔');
                     }
-                    throw new Error(`Forbidden: Action "${permissionKey}" requires administrator privileges`);
+                    throw new Error(`Forbidden: Action "${permissionKey}" requires coach or administrator privileges`);
                 }
                 return true;
             }
 
             // Kiểm tra các cờ phân quyền tùy chỉnh của học viên
             if (typeof memberPermissions === 'object' && memberPermissions[permissionKey] !== undefined) {
-                if (isTrueAdmin) return true;
+                if (isTrueCoachOrAdmin) return true;
                 if (!memberPermissions[permissionKey]) {
                     if (typeof showToastNotification === 'function') {
                         showToastNotification(`⛔ Tính năng này đã bị Huấn luyện viên khóa cho tài khoản học viên!`, '🔒');
@@ -1323,7 +1349,7 @@
                 return true;
             }
 
-            if (!isTrueAdmin) {
+            if (!isTrueCoachOrAdmin) {
                 if (typeof showToastNotification === 'function') {
                     showToastNotification('⛔ Bạn không có quyền thực hiện thao tác này!', '⛔');
                 }

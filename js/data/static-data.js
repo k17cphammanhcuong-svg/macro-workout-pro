@@ -1,11 +1,11 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v13.3.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
-// (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án Natural/Enhanced, Thuật ngữ)
+// MACRO & WORKOUT PRO v13.6.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Thực đơn thân thiện & Supplement Tags, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án)
 // =========================================================================
 
-        const APP_VERSION = 'v13.3.0';
-        const APP_BUILD_DATE = '2026-12-03';
-        const APP_VERSION_TAG = `${APP_VERSION} · Clean Studio`;
+        const APP_VERSION = 'v13.6.0';
+        const APP_BUILD_DATE = '2026-12-04';
+        const APP_VERSION_TAG = `${APP_VERSION} · Multi-PT & Password Control`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 
@@ -643,6 +643,205 @@
             cucumber: 'Dưa chuột/Cà chua',
             mushroom: 'Nấm',
             good_fat: 'Dầu oliu/Hạt'
+        };
+
+        // =========================================================================
+        // D1-D4 (v13.4.0): THỰC ĐƠN THÂN THIỆN ĐỜI THƯỜNG & TAG TÙY CHỌN SUPPLEMENT
+        // =========================================================================
+        const FRIENDLY_MEAL_PRESETS = {
+            family_vn: {
+                key: 'family_vn',
+                icon: '🏠',
+                label: 'Cơm nhà VN (3 bữa)',
+                desc: 'Ăn chung mâm cơm gia đình — không cần nấu 2 nồi riêng, ước lượng bằng Bát cơm & Lòng bàn tay.',
+                mealsCount: '3',
+                mealTimingMode: 'even',
+                isFriendlyMealMode: true,
+                isHouseholdPortionMode: true,
+                isFamilyMealPrepMode: true,
+                meatSource1: 'pork_lean',
+                meatSource2: 'tilapia',
+                carbSource1: 'white_rice',
+                carbSource2: 'sweet_potato',
+                vegSource1: 'bok_choy',
+                vegSource2: 'morning_glory',
+                customWholeEggs: 2,
+                customEggWhites: 0
+            },
+            office_busy: {
+                key: 'office_busy',
+                icon: '🏢',
+                label: 'Văn phòng bận (3+1 bữa)',
+                desc: 'Sáng nhanh 5p • Trưa dễ gọi cơm quán/hộp chuẩn Macro • Xế chiều gọn nhẹ • Tối nhẹ bụng.',
+                mealsCount: '4',
+                mealTimingMode: 'afternoon',
+                isFriendlyMealMode: true,
+                isHouseholdPortionMode: true,
+                isFamilyMealPrepMode: false,
+                meatSource1: 'chicken_breast',
+                meatSource2: 'beef_lean',
+                carbSource1: 'white_rice',
+                carbSource2: 'whole_bread',
+                vegSource1: 'broccoli',
+                vegSource2: 'cucumber',
+                customWholeEggs: 2,
+                customEggWhites: 0
+            },
+            eatclean_15m: {
+                key: 'eatclean_15m',
+                icon: '🍳',
+                label: 'Eat Clean 15p (4 bữa)',
+                desc: 'Toàn món áp chảo / luộc / nồi chiên không dầu 15 phút là xong, ít dầu mỡ, ít rửa bát.',
+                mealsCount: '4',
+                mealTimingMode: 'afternoon',
+                isFriendlyMealMode: true,
+                isHouseholdPortionMode: true,
+                isFamilyMealPrepMode: false,
+                meatSource1: 'chicken_breast',
+                meatSource2: 'salmon',
+                carbSource1: 'sweet_potato',
+                carbSource2: 'oats',
+                vegSource1: 'broccoli',
+                vegSource2: 'mushroom',
+                customWholeEggs: 2,
+                customEggWhites: 2
+            },
+            athlete_pro: {
+                key: 'athlete_pro',
+                icon: '🏋️',
+                label: 'VĐV / Cân gram (Chi tiết)',
+                desc: 'Chế độ chuẩn PT/VĐV: hiển thị gram sống/chín tiểu ly & tối ưu Nutrient Timing quanh buổi tập.',
+                mealsCount: '4',
+                mealTimingMode: 'afternoon',
+                isFriendlyMealMode: false,
+                isHouseholdPortionMode: false,
+                isFamilyMealPrepMode: false,
+                meatSource1: 'chicken_breast',
+                meatSource2: 'beef_lean',
+                carbSource1: 'white_rice',
+                carbSource2: 'sweet_potato',
+                vegSource1: 'broccoli',
+                vegSource2: 'bok_choy',
+                customWholeEggs: 2,
+                customEggWhites: 4
+            }
+        };
+
+        const SUPPLEMENT_TAGS_META = {
+            whey_1: {
+                key: 'whey_1',
+                icon: '🥛',
+                label: 'Whey Protein (1 muỗng)',
+                short: 'Whey 1 muỗng',
+                slot: 'workout',
+                wheyScoops: 1,
+                badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+                timingLabel: 'Sau tập / Bữa phụ',
+                tip: 'Pha 1 muỗng (~25g Đạm) với 250ml nước mát — tự động giảm bớt lượng thịt trong ngày cho dễ ăn!'
+            },
+            whey_2: {
+                key: 'whey_2',
+                icon: '🥛',
+                label: 'Whey Protein (2 muỗng)',
+                short: 'Whey 2 muỗng',
+                slot: 'workout_split',
+                wheyScoops: 2,
+                badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                timingLabel: 'Sáng + Sau tập',
+                tip: 'Chia 2 lần (1 muỗng sáng/phụ + 1 muỗng sau tập, ~50g Đạm) — tự trừ 50g Đạm khỏi phần thịt.'
+            },
+            creatine: {
+                key: 'creatine',
+                icon: '⚡',
+                label: 'Creatine 5g/ngày',
+                short: 'Creatine 5g',
+                slot: 'workout',
+                badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+                timingLabel: 'Sau tập / Bữa chính',
+                tip: 'Uống đều 5g Creatine Monohydrate mỗi ngày cùng bữa ăn & uống thêm +500ml nước lọc để tăng sức mạnh.'
+            },
+            omega_d3: {
+                key: 'omega_d3',
+                icon: '🐟',
+                label: 'Omega-3 + Vitamin D3',
+                short: 'Omega-3 + D3',
+                slot: 'breakfast',
+                badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                timingLabel: 'Ngay sau bữa Sáng',
+                tip: 'Uống 1–2 viên dầu cá Omega-3 + 2000 IU D3 ngay sau bữa có chất béo tốt để hấp thu tối đa.'
+            },
+            pre_caffeine: {
+                key: 'pre_caffeine',
+                icon: '☕',
+                label: 'Cà phê đen / Pre-Workout',
+                short: 'Cà phê / Pre',
+                slot: 'preworkout',
+                badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+                timingLabel: 'Trước tập 30 phút',
+                tip: '1 ly cà phê đen không đường hoặc 1/2–1 muỗng Pre trước tập 30p (⚠️ Tránh dùng sau 17h để không mất ngủ).'
+            },
+            electrolytes: {
+                key: 'electrolytes',
+                icon: '💧',
+                label: 'Điện giải / EAA trong tập',
+                short: 'Điện giải / EAA',
+                slot: 'workout',
+                badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+                timingLabel: 'Nhấp trong lúc tập',
+                tip: 'Pha 500–700ml nước + gói điện giải/EAA uống rải đều suốt buổi tập giúp chống chuột rút & giữ sức bền.'
+            }
+        };
+
+        const VIETNAMESE_DISH_SUGGESTIONS = {
+            chicken_breast: [
+                { dish: 'Gà áp chảo tỏi tiêu / Nồi chiên 180°C (12p)', tip: 'Ướp chút tiêu, tỏi băm & xì dầu nhạt — mềm ẩm không bị khô bã.' },
+                { dish: 'Ức gà luộc xé phay chấm muối tiêu chanh', tip: 'Luộc sôi nhỏ lửa 12p rồi ngâm nước nóng 5p giúp thịt cực mềm.' },
+                { dish: 'Gà kho gừng nhạt kiểu cơm nhà ít dầu', tip: 'Rim với gừng sợi + nước mắm nhạt (không đường), cực đưa cơm.' }
+            ],
+            chicken_thigh: [
+                { dish: 'Má đùi gà bỏ da nướng nồi chiên (180°C/15p)', tip: 'Mềm mọng dễ ăn hơn ức gà, chấm tương ớt hoặc xì dầu tỏi.' },
+                { dish: 'Gà rim sả ớt nhạt ít dầu', tip: 'Dùng 1 thìa cà phê dầu ăn, thơm mùi sả ăn rất bắt cơm.' }
+            ],
+            pork_lean: [
+                { dish: 'Thịt thăn heo luộc thái mỏng chấm mắm gừng', tip: 'Nấu chung nồi với gia đình, gắp đúng phần nạc thái mỏng.' },
+                { dish: 'Thịt nạc rang cháy cạnh ít dầu (không đường)', tip: 'Áp chảo xém cạnh rồi rưới 1 thìa nước mắm tỏi ớt thơm lừng.' },
+                { dish: 'Thịt nạc băm hấp nấm / nấu canh rau củ', tip: 'Mềm dễ tiêu, cực hợp bữa tối nhẹ bụng kiểu Việt.' }
+            ],
+            beef_lean: [
+                { dish: 'Bò áp chảo tiêu đen tái vừa (3p/mặt)', tip: 'Áp chảo lửa lớn nhanh tay để thịt ngọt mềm, không bị dai.' },
+                { dish: 'Bò xào hành tây / bông cải ít dầu', tip: 'Xào nhanh với 1 thìa dầu oliu + tỏi đập dập.' },
+                { dish: 'Bò nhúng nước dùng nóng ăn kèm bún/phở', tip: 'Đổi gió cực ngon, dễ tiêu hóa trước hoặc sau tập.' }
+            ],
+            tilapia: [
+                { dish: 'Cá phi-lê hấp gừng hành kiểu cơm nhà', tip: 'Hấp 10p với gừng hành & 1 thìa xì dầu — thanh đạm, 0 dầu mỡ.' },
+                { dish: 'Cá phi-lê nướng nồi chiên sốt chanh tỏi', tip: 'Lót giấy nến nướng 180°C/12p, mặt ngoài hơi xém cực thơm.' },
+                { dish: 'Cá sốt cà chua nhạt ít dầu', tip: 'Sốt từ cà chua tươi băm nhỏ, ăn cùng cơm trắng rất dễ vào.' }
+            ],
+            salmon: [
+                { dish: 'Cá hồi áp chảo da giòn + tiêu chanh', tip: 'Không cần thêm dầu vì cá hồi đã có sẵn Omega-3 tự nhiên.' },
+                { dish: 'Cá hồi nướng nồi chiên không dầu (180°C/10p)', tip: 'Rắc muối hồng + tiêu đen, 10 phút có ngay bữa ăn nhà hàng.' }
+            ],
+            shrimp: [
+                { dish: 'Tôm hấp sả gừng giữ vị ngọt tự nhiên', tip: 'Siêu nhanh 5 phút, đạm sạch dễ tiêu, chấm muối tiêu chanh.' },
+                { dish: 'Tôm rim tỏi nhạt (không đường)', tip: 'Đảo lửa vừa với tỏi băm và chút nước mắm ngon.' }
+            ],
+            duck_breast: [
+                { dish: 'Ức vịt bỏ da áp chảo sốt tiêu đen', tip: 'Bỏ lớp mỡ da, áp chảo lửa vừa giữ độ mềm ngọt như bò.' }
+            ],
+            squid: [
+                { dish: 'Mực hấp gừng sả chấm mắm gừng', tip: 'Hấp nhanh 5–7p giữ độ giòn ngọt, ít béo siêu sạch.' }
+            ],
+            tuna_can: [
+                { dish: 'Salad cá ngừ trộn dưa chuột & cà chua', tip: 'Mở hộp chắt nước, trộn ngay trong 3 phút — cứu cánh dân văn phòng!' }
+            ],
+            tofu: [
+                { dish: 'Đậu phụ non hấp xì dầu hành lá / sốt cà chua', tip: 'Thanh đạm, nhẹ bụng, đạm thực vật dễ tiêu cho bữa tối.' }
+            ],
+            eggs_breakfast: [
+                { dish: 'Trứng ốp la / trứng luộc lòng đào nhanh 5p', tip: 'Dùng chảo chống dính xịt ít dầu, ăn kèm bánh mì nguyên cám hoặc cơm.' },
+                { dish: 'Trứng bác cà chua hành lá kiểu Việt', tip: 'Đánh tan trứng xào nhanh với cà chua chín — mềm ngon cực dễ ăn sáng.' }
+            ],
+            office_lunch_tip: '🏢 Mẹo ăn cơm quán buổi trưa: Chọn món thịt luộc / gà nướng bỏ da / cá hấp, hạn chế đồ chiên rán & dặn quán lấy vừa đúng phần cơm.'
         };
 
         const EXCEL_ADDITIONAL_EXERCISES = [
@@ -1434,11 +1633,11 @@
             },
 
             // =====================================================================
-            // P2 (v13.0.0): 3 GIÁO ÁN CHUYÊN SÂU HỆ ENHANCED (HIGH VOLUME & PRO SPLIT)
+            // P2 (v13.0.0) & Store-Ready (v13.4.1): 3 GIÁO ÁN CHUYÊN SÂU PRO / HIGH-VOLUME (VĐV CHUYÊN NGHIỆP)
             // =====================================================================
             enh_classic_bro_5d: {
-                title: '🟣 [ENHANCED] Classic Pro Bro-Split (5 buổi)',
-                desc: 'Dành cho VĐV hệ Enhanced (phục hồi & tổng hợp đạm cao): Tấn công triệt để 1 nhóm cơ lớn/buổi (16–20 sets/buổi) ở đa góc độ + Drop-set hiệp cuối. ⚠️ Lưu ý nếu Natural muốn dùng: giảm 1 hiệp mỗi bài và không đẩy Drop-set liên tục.',
+                title: '🟣 [PRO / HIGH-VOLUME] Classic Pro Bro-Split (5 buổi)',
+                desc: 'Dành cho VĐV Chuyên Nghiệp (Pro / High-Volume — khả năng phục hồi & chịu tải cao): Tấn công triệt để 1 nhóm cơ lớn/buổi (16–20 sets/buổi) ở đa góc độ + Drop-set hiệp cuối. ⚠️ Người tập phổ thông nếu muốn dùng: giảm 1 hiệp mỗi bài và không đẩy Drop-set liên tục.',
                 warmup: '🔥 Khởi động khớp mục tiêu 6–8 phút + 2–3 hiệp bơm máu làm ấm nhóm cơ chính của ngày.',
                 schedule: {
                     mon: { title: 'Thứ 2: CHEST DAY (Ngực toàn diện — 18 Sets)', items: [
@@ -1487,8 +1686,8 @@
             },
 
             enh_highvol_ppl_6d: {
-                title: '🟣 [ENHANCED] High-Volume PPL Pro (6 buổi)',
-                desc: 'Dành cho VĐV hệ Enhanced chịu tải cao (20–24 sets/nhóm cơ/tuần): Tách biệt Push A (Ngực) / Push B (Vai), Pull A (Độ dày) / Pull B (Độ rộng xô), Legs A (Quads) / Legs B (Hamstrings & Mông). ⚠️ Natural nên giảm xuống bản Natural PPL × UL 5 buổi.',
+                title: '🟣 [PRO / HIGH-VOLUME] High-Volume PPL Pro (6 buổi)',
+                desc: 'Dành cho VĐV Chuyên Nghiệp (Pro / High-Volume — chịu tải 20–24 sets/nhóm cơ/tuần): Tách biệt Push A (Ngực) / Push B (Vai), Pull A (Độ dày) / Pull B (Độ rộng xô), Legs A (Quads) / Legs B (Hamstrings & Mông). ⚠️ Người tập phổ thông nên chuyển sang bản PPL × UL 5 buổi.',
                 warmup: '🔥 Khởi động 5–8p + uống đủ nước/điện giải trong buổi (Intra-workout Carbs + Electrolytes).',
                 schedule: {
                     mon: { title: 'Push A (Ưu tiên Ngực — 19 Sets)', items: [
@@ -1542,8 +1741,8 @@
             },
 
             enh_arnold_split_6d: {
-                title: '🟣 [ENHANCED] Arnold Split Superset (6 buổi — Ngực+Lưng / Vai+Tay / Chân)',
-                desc: 'Giáo án huyền thoại Arnold Schwarzenegger cho VĐV hệ Enhanced: Ghép sẵn các cặp Superset đối kháng (Ngực–Lưng, Tay trước–Tay sau) tích hợp thẳng vào Focus Mode (xong A1 tự nhảy A2 0s nghỉ!). Tối đa độ bơm máu & độ dày toàn thân.',
+                title: '🟣 [PRO / HIGH-VOLUME] Arnold Split Superset (6 buổi — Ngực+Lưng / Vai+Tay / Chân)',
+                desc: 'Giáo án huyền thoại Arnold Schwarzenegger cho VĐV Chuyên Nghiệp (Pro / High-Volume): Ghép sẵn các cặp Superset đối kháng (Ngực–Lưng, Tay trước–Tay sau) tích hợp thẳng vào Focus Mode (xong A1 tự nhảy A2 0s nghỉ!). Tối đa độ bơm máu & độ dày toàn thân.',
                 warmup: '🔥 Khởi động kỹ khớp vai/cùi chỏ/gối 6–8 phút. Trong Focus Mode: bấm Xong hiệp A1 sẽ tự nhảy sang A2 (0s nghỉ), xong A2 mới đếm ngược nghỉ!',
                 schedule: {
                     mon: { title: 'Ngực + Lưng A (Superset Đối Kháng)', items: [
@@ -1600,13 +1799,13 @@
         };
 
         // =========================================================================
-        // P1 (v13.0.0) + M1-M4 (v13.1.0): CẤU HÌNH HỆ TẬP LUYỆN NATURAL ⇄ ENHANCED & PHÂN LOẠI 23 GIÁO ÁN
+        // P1 (v13.0.0) + M1-M4 (v13.1.0) + Store-Ready (v13.4.1): CẤU HÌNH HỆ TẬP LUYỆN NATURAL ⇄ PRO / HIGH-VOLUME & PHÂN LOẠI 23 GIÁO ÁN
         // =========================================================================
         const ATHLETE_TIER_CONFIG = {
             natural: {
                 key: 'natural',
                 badge: '🟢 NATURAL',
-                label: 'Natural (Tập tự nhiên)',
+                label: 'Natural (Phổ thông / Tiêu chuẩn)',
                 optimalMin: 10,
                 optimalMax: 18,
                 nearMrvMax: 20,
@@ -1619,8 +1818,8 @@
             },
             enhanced: {
                 key: 'enhanced',
-                badge: '🟣 ENHANCED',
-                label: 'Enhanced (Cường độ & Phục hồi cao)',
+                badge: '🟣 PRO / HIGH-VOLUME',
+                label: 'Pro / High-Volume (VĐV Chuyên Nghiệp)',
                 optimalMin: 16,
                 optimalMax: 24,
                 nearMrvMax: 28,
@@ -1629,7 +1828,7 @@
                 deloadCycleWeeks: 8,
                 proteinHint: '2.2 – 2.8 g/kg',
                 rirHint: '0 – 1 RIR + Drop-set / Superset',
-                summary: 'Hỗ trợ ngưỡng chịu tải lớn 16–24+ hiệp chính/nhóm cơ/tuần, tối ưu FST-7 / Bro-Split / Arnold Split, nhắc Deload mỗi 7–8 tuần. Bắt buộc duy trì Cardio nhẹ Zone 2 (30p × 3–5 buổi) bảo vệ tim mạch.'
+                summary: 'Dành cho VĐV Chuyên Nghiệp chịu tải lớn 16–24+ hiệp chính/nhóm cơ/tuần, tối ưu FST-7 / Bro-Split / Arnold Split, nhắc Deload mỗi 7–8 tuần. Bắt buộc duy trì Cardio nhẹ Zone 2 (30p × 3–5 buổi) bảo vệ tim mạch.'
             }
         };
 
@@ -1639,18 +1838,18 @@
             nat_ppl_ul_5d:      { tier: 'natural', freq: '5 buổi/tuần (2x/nhóm cơ)', vol: '12–16 sets/tuần', rir: '1–2 RIR', note: '🟢 Chuẩn Natural 5 buổi: Đủ tần suất 2x/tuần với 2 ngày nghỉ trọn vẹn (có thể chèn Cardio nhẹ Zone 2 25p ngày nghỉ).' },
             nat_torso_limbs_4d: { tier: 'natural', freq: '4 buổi/tuần (2x/nhóm cơ)', vol: '12–16 sets/tuần', rir: '1 RIR', note: '🟢 Chuẩn Natural cải thiện Tay/Vai/Cẳng tay: Đẩy nhóm cơ tay lên đầu buổi Limbs khi còn 100% năng lượng.' },
             nat_hit_lowvol_4d:  { tier: 'natural', freq: '4 buổi/tuần (~45p/buổi)', vol: '8–12 sets/tuần', rir: '0–1 RIR', note: '🟢 Chuẩn Natural HIT: Chỉ 2 hiệp chất lượng tối đa/bài (Top Set + Back-off), cực hợp đi kèm 20–30p Đi bộ nhanh Zone 2.' },
-            // 3 giáo án Enhanced mới + FST-7/CBUM
-            cbum_8day:          { tier: 'enhanced', freq: 'Rolling 8 buổi (FST-7)', vol: '18–24 sets/chu kỳ', rir: '0–1 RIR', note: '🟣 Thiết kế cho Enhanced / Pro Bodybuilding (vòng 7 hiệp FST-7 chuẩn Smith/Cable/Leg Press). ⚠️ Natural tập hãy rút xuống 3–4 hiệp & giữ 1–2 RIR.' },
-            enh_classic_bro_5d: { tier: 'enhanced', freq: '5 buổi/tuần + Cardio Zone 2', vol: '18–22 sets/buổi', rir: '0–1 RIR', note: '🟣 Thiết kế cho Enhanced (tích hợp sẵn bài Cẳng tay ngày Arm Day & Đi bộ Zone 2 Thứ 7). ⚠️ Natural tập hãy bớt 1 hiệp mỗi bài.' },
-            enh_highvol_ppl_6d: { tier: 'enhanced', freq: '6 buổi/tuần (2x Volume cao)', vol: '20–24 sets/tuần', rir: '0–1 RIR', note: '🟣 Thiết kế cho Enhanced khai thác tối đa Smith Machine, Cable Crossover, Lat Pulldown & Cẳng tay. ⚠️ Natural ưu tiên chuyển bản 5 buổi.' },
-            enh_arnold_split_6d:{ tier: 'enhanced', freq: '6 buổi/tuần (Superset)', vol: '20–24 sets/tuần', rir: '0–1 RIR', note: '🟣 Thiết kế cho Enhanced: Tích hợp sẵn Superset đối kháng A1–A2 + Cẳng tay trong Focus Mode. ⚠️ Natural giảm từ 4 xuống 3 hiệp mỗi bài.' },
+            // 4 giáo án Pro / High-Volume (VĐV Chuyên Nghiệp) + FST-7/CBUM
+            cbum_8day:          { tier: 'enhanced', freq: 'Rolling 8 buổi (FST-7)', vol: '18–24 sets/chu kỳ', rir: '0–1 RIR', note: '🟣 Thiết kế cho Pro / High-Volume (VĐV Chuyên Nghiệp — vòng 7 hiệp FST-7 chuẩn Smith/Cable/Leg Press). ⚠️ Người tập phổ thông hãy rút xuống 3–4 hiệp & giữ 1–2 RIR.' },
+            enh_classic_bro_5d: { tier: 'enhanced', freq: '5 buổi/tuần + Cardio Zone 2', vol: '18–22 sets/buổi', rir: '0–1 RIR', note: '🟣 Thiết kế cho Pro / High-Volume (VĐV Chuyên Nghiệp — tích hợp sẵn bài Cẳng tay ngày Arm Day & Đi bộ Zone 2 Thứ 7). ⚠️ Người tập phổ thông hãy bớt 1 hiệp mỗi bài.' },
+            enh_highvol_ppl_6d: { tier: 'enhanced', freq: '6 buổi/tuần (2x Volume cao)', vol: '20–24 sets/tuần', rir: '0–1 RIR', note: '🟣 Thiết kế cho Pro / High-Volume (VĐV Chuyên Nghiệp) khai thác tối đa Smith Machine, Cable Crossover, Lat Pulldown & Cẳng tay. ⚠️ Người tập phổ thông ưu tiên chuyển bản 5 buổi.' },
+            enh_arnold_split_6d:{ tier: 'enhanced', freq: '6 buổi/tuần (Superset)', vol: '20–24 sets/tuần', rir: '0–1 RIR', note: '🟣 Thiết kế cho Pro / High-Volume (VĐV Chuyên Nghiệp): Tích hợp sẵn Superset đối kháng A1–A2 + Cẳng tay trong Focus Mode. ⚠️ Người tập phổ thông giảm từ 4 xuống 3 hiệp mỗi bài.' },
             // Các giáo án Hybrid (cả 2 nhóm có ghi chú điều chỉnh)
-            ppl:                { tier: 'hybrid', freq: '6 buổi/tuần (2x/nhóm cơ)', vol: '14–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid chuẩn 7 thiết bị: Natural giữ 3 hiệp/bài (1–2 RIR) & nghỉ đủ 7–8h • Enhanced nâng 4 hiệp + Drop-set hiệp cuối.' },
+            ppl:                { tier: 'hybrid', freq: '6 buổi/tuần (2x/nhóm cơ)', vol: '14–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid chuẩn 7 thiết bị: Phổ thông giữ 3 hiệp/bài (1–2 RIR) & nghỉ đủ 7–8h • VĐV Pro / High-Volume nâng 4 hiệp + Drop-set hiệp cuối.' },
             ul:                 { tier: 'natural', freq: '4 buổi/tuần (2x/nhóm cơ)', vol: '12–16 sets/tuần', rir: '1–2 RIR', note: '🟢 Rất phù hợp cho Natural: Cân bằng Sức mạnh (A) & Phì đại (B), 3 ngày nghỉ/tuần lý tưởng cho Cardio nhẹ LISS.' },
             fullbody:           { tier: 'natural', freq: '3 buổi/tuần (3x/nhóm cơ)', vol: '10–14 sets/tuần', rir: '1–2 RIR', note: '🟢 Tối ưu cho Natural mới hoặc bận rộn: Kích thích tổng hợp đạm 3 lần/tuần.' },
-            powerbuilding_531:  { tier: 'hybrid', freq: '4 buổi/tuần (Wave 5/3/1)', vol: '14–18 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Natural giữ nguyên số hiệp phụ trợ & Deload đúng tuần 4 • Enhanced có thể tăng thêm 1–2 hiệp phụ trợ cô lập & Cẳng tay (Grip).' },
-            hypertrophy_men_lv2:{ tier: 'hybrid', freq: '5 buổi/tuần (Phì đại)', vol: '16–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Natural theo dõi sát điểm Readiness & Deload tuần 6 • Enhanced có thể thêm Drop-set trên Smith/Cable/Leg Ext.' },
-            fullbody_lv3:       { tier: 'hybrid', freq: '5 buổi/tuần (Nâng cao)', vol: '16–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Phù hợp cả Natural kinh nghiệm (>1 năm) lẫn Enhanced giai đoạn giữ nền sức mạnh.' },
+            powerbuilding_531:  { tier: 'hybrid', freq: '4 buổi/tuần (Wave 5/3/1)', vol: '14–18 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Phổ thông giữ nguyên số hiệp phụ trợ & Deload đúng tuần 4 • VĐV Pro / High-Volume có thể tăng thêm 1–2 hiệp phụ trợ cô lập & Cẳng tay (Grip).' },
+            hypertrophy_men_lv2:{ tier: 'hybrid', freq: '5 buổi/tuần (Phì đại)', vol: '16–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Phổ thông theo dõi sát điểm Readiness & Deload tuần 6 • VĐV Pro / High-Volume có thể thêm Drop-set trên Smith/Cable/Leg Ext.' },
+            fullbody_lv3:       { tier: 'hybrid', freq: '5 buổi/tuần (Nâng cao)', vol: '16–20 sets/tuần', rir: '1–2 RIR', note: '🔵 Hybrid: Phù hợp cả người tập kinh nghiệm (>1 năm) lẫn VĐV Pro / High-Volume giai đoạn giữ nền sức mạnh.' },
             fullbody_lower:     { tier: 'natural', freq: '4–5 buổi + Cardio LISS', vol: '12–16 sets/tuần', rir: '1–2 RIR', note: '🟢 Natural cắt mỡ: Kết hợp Superset & Cardio nhẹ Zone 2 (Đi bộ nhanh / Bước bục thấp) giữ cơ tối ưu khi thâm hụt Calo.' },
             home_dumbbell_bw:   { tier: 'natural', freq: '4 buổi tại nhà', vol: '12–15 sets/tuần', rir: '1–2 RIR', note: '🟢 Natural Home Gym: Tập trung Tempo chậm 3-1-1-0 với tạ đơn & bodyweight.' },
             rehab_posture:      { tier: 'natural', freq: '3 buổi phục hồi', vol: '10–12 sets/tuần', rir: '2–3 RIR', note: '🟢 Phục hồi & Sửa dáng: Cường độ êm ái, phù hợp đi kèm Cardio nhẹ Zone 2 & Dead Hang giải nén cột sống.' },
@@ -1658,7 +1857,7 @@
             women_lv1_2026:     { tier: 'natural', freq: '5 buổi cơ bản', vol: '12–15 sets/tuần', rir: '2 RIR', note: '🟢 Natural Nữ mới bắt đầu: Làm quen form chuẩn & nền tảng cơ mông–đùi bằng Free Weights, Smith & Cable.' },
             fullbody_women:     { tier: 'natural', freq: '4 buổi săn chắc', vol: '12–16 sets/tuần', rir: '1–2 RIR', note: '🟢 Natural Nữ săn chắc toàn thân: Cân đối thân trên thon gọn & thân dưới săn chắc.' },
             max_glutes:         { tier: 'natural', freq: '4–5 buổi chuyên Mông', vol: '16–18 sets Mông', rir: '1–2 RIR', note: '🟢 Natural Nữ chuyên sâu Mông: Tối ưu Smith/BB Hip Thrust, RDL & Cable Hip Abduction (không cần máy chuyên dụng hiếm).' },
-            hypertrophy_hip_lv2:{ tier: 'hybrid', freq: '5 buổi Mông–Đùi cao', vol: '18–20 sets Mông', rir: '1 RIR', note: '🔵 Hybrid Nữ chuyên sâu: Natural ưu tiên ăn đủ Đạm 2g/kg & ngủ ≥7.5h; VĐV Wellness Enhanced có thể tăng thêm 1 hiệp cô lập Cable.' },
+            hypertrophy_hip_lv2:{ tier: 'hybrid', freq: '5 buổi Mông–Đùi cao', vol: '18–20 sets Mông', rir: '1 RIR', note: '🔵 Hybrid Nữ chuyên sâu: Người tập phổ thông ưu tiên ăn đủ Đạm 2g/kg & ngủ ≥7.5h; VĐV Wellness Pro / High-Volume có thể tăng thêm 1 hiệp cô lập Cable.' },
             gluteus_core_lv7:   { tier: 'natural', freq: '5 buổi Mông & Core', vol: '16–18 sets Mông', rir: '1–2 RIR', note: '🟢 Natural Nữ nâng cao: Mông tròn kết hợp Core sâu không làm dày eo.' }
         };
 

@@ -1,12 +1,12 @@
 {
-  "name": "Macro & Workout Pro v12.0",
+  "name": "Macro & Workout Pro",
   "short_name": "MacroPro",
   "description": "Ứng dụng quản lý Dinh dưỡng Macro, Lịch tập Gym & Đồng bộ Cloud hoạt động 100% Offline-First",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0c0a09",
+  "background_color": "#f8fafc",
   "theme_color": "#ea580c",
   "icons": [
     {

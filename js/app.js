@@ -52,8 +52,41 @@
         let weeklyWorkoutPlan = {};
         let selectedWorkoutProgramKey = '';
         let _isLoadingProfile = false;
+        function isCurrentUserSuperAdmin() {
+            return !!(currentUser && currentUser.actualRole === 'admin' && currentUser.role === 'admin');
+        }
+        function isCurrentUserPtOnly() {
+            return !!(currentUser && currentUser.actualRole === 'pt');
+        }
+        function isCurrentUserCoachOrAdmin() {
+            return !!(currentUser && (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt') && currentUser.role !== 'member');
+        }
         function isCurrentUserAdmin() {
-            return !!(currentUser && currentUser.role === 'admin' && currentUser.actualRole === 'admin');
+            return isCurrentUserCoachOrAdmin();
+        }
+        function canCurrentUserAccessProfile(profileObj, profileName = '') {
+            if (!currentUser) return true;
+            if (currentUser.actualRole === 'admin') return true;
+            if (currentUser.actualRole === 'pt') {
+                if (!profileObj || typeof profileObj !== 'object') return false;
+                const owner = String(profileObj.ownerPt || 'cuong8000').trim().toLowerCase();
+                return owner === String(currentUser.username || '').trim().toLowerCase();
+            }
+            if (currentUser.actualRole === 'member' || currentUser.role === 'member') {
+                return !!(currentUser.assignedProfile && currentUser.assignedProfile === profileName);
+            }
+            return false;
+        }
+        function getVisibleProfilesForCurrentUser() {
+            const all = (typeof getProfiles === 'function') ? getProfiles() : {};
+            if (!currentUser || currentUser.actualRole === 'admin') return all;
+            const visible = {};
+            Object.keys(all).forEach(k => {
+                if (canCurrentUserAccessProfile(all[k], k)) {
+                    visible[k] = all[k];
+                }
+            });
+            return visible;
         }
         function createEmptyWeeklyWorkoutPlan() {
             const plan = {};
@@ -97,13 +130,16 @@ function initAuthAndPermissions() {
             if (adminIdx === -1) {
                 userAccounts.unshift({
                     username: 'cuong8000',
-                    password: 'cuong8001',
+                    password: 'cuong8001a',
                     displayName: 'Admin Mạnh Cường',
                     role: 'admin',
                     assignedProfile: ''
                 });
             } else {
-                if (!userAccounts[adminIdx].password) userAccounts[adminIdx].password = 'cuong8001';
+                // Tự động nâng cấp mật khẩu mặc định cũ cuong8001 -> cuong8001a (tôn trọng mật khẩu riêng nếu Admin đã tự đổi)
+                if (!userAccounts[adminIdx].password || userAccounts[adminIdx].password === 'cuong8001') {
+                    userAccounts[adminIdx].password = 'cuong8001a';
+                }
                 userAccounts[adminIdx].role = 'admin';
             }
             if (userAccounts.length === 1) {
@@ -112,7 +148,8 @@ function initAuthAndPermissions() {
                     password: '123456',
                     displayName: 'Học viên Minh',
                     role: 'member',
-                    assignedProfile: ''
+                    assignedProfile: '',
+                    ownerPt: 'cuong8000'
                 });
             }
             saveUserAccountsSafe();
@@ -305,7 +342,15 @@ function initAuthAndPermissions() {
             if (btn) btn.innerText = '🔐 Đăng Nhập Vào Ứng Dụng';
 
             // BƯỚC 1: XÁC THỰC ĐĂNG NHẬP TRƯỚC TIÊN
-            let found = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && (acc.password === p || (fbAuthResult && fbAuthResult.idToken)));
+            const existingByUser = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase());
+            if (existingByUser && !existingByUser.password && !(fbAuthResult && fbAuthResult.idToken)) {
+                if (errBox) {
+                    errBox.innerText = '🔒 Tài khoản này đã bị xóa/khóa mật khẩu — vui lòng liên hệ Quản trị viên để cấp lại!';
+                    errBox.classList.remove('hidden');
+                }
+                return;
+            }
+            let found = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && ((acc.password && acc.password === p) || (fbAuthResult && fbAuthResult.idToken)));
             if (!found && fbAuthResult && fbAuthResult.idToken) {
                 const inferredRole = (u.toLowerCase() === 'cuong8000') ? 'admin' : 'member';
                 found = {
@@ -320,7 +365,10 @@ function initAuthAndPermissions() {
             }
 
             if (!found) {
-                if (errBox) errBox.classList.remove('hidden');
+                if (errBox) {
+                    errBox.innerText = '❌ Sai tên tài khoản hoặc mật khẩu!';
+                    errBox.classList.remove('hidden');
+                }
                 return;
             }
 
@@ -414,8 +462,8 @@ function initAuthAndPermissions() {
         }
 
         function quickToggleRoleDemo() {
-            if (!currentUser || currentUser.actualRole !== 'admin') return;
-            currentUser.role = (currentUser.role === 'admin') ? 'member' : 'admin';
+            if (!currentUser || (currentUser.actualRole !== 'admin' && currentUser.actualRole !== 'pt')) return;
+            currentUser.role = (currentUser.role === 'member') ? currentUser.actualRole : 'member';
             window._memberNutritionExpanded = false;
             applyRolePermissionsUI();
             applyMemberLeanUI(currentUser.role === 'member');
@@ -424,8 +472,11 @@ function initAuthAndPermissions() {
 
         function applyRolePermissionsUI() {
             if (!currentUser) return;
-            const isTrueAdminAccount = (currentUser.actualRole === 'admin');
-            const isEffectiveAdminView = (currentUser.role === 'admin');
+            const isTrueSuperAdmin = (currentUser.actualRole === 'admin');
+            const isTrueCoachOrAdmin = (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt');
+            const isEffectiveCoachView = (currentUser.role === 'admin' || currentUser.role === 'pt');
+            const isEffectiveSuperAdminView = (isTrueSuperAdmin && currentUser.role === 'admin');
+            const isEffectivePtView = (currentUser.actualRole === 'pt' && currentUser.role === 'pt');
 
             const badge = document.getElementById('currentUserRoleBadge');
             const switchBtn = document.getElementById('btnQuickRoleSwitch');
@@ -439,81 +490,102 @@ function initAuthAndPermissions() {
             const mainTabsBar = document.getElementById('mainTabsBar');
             const dataManagerBtn = document.getElementById('btnOpenDataManager');
 
-            if (!isTrueAdminAccount) {
-                switchBtn.classList.add('hidden');
-                copyZaloBtn.classList.add('hidden');
-                expBackupBtn.classList.add('hidden');
-                impBackupBtn.classList.add('hidden');
+            if (!isTrueCoachOrAdmin) {
+                switchBtn?.classList.add('hidden');
+                copyZaloBtn?.classList.add('hidden');
+                expBackupBtn?.classList.add('hidden');
+                impBackupBtn?.classList.add('hidden');
                 tabSettingsBtn?.classList.add('hidden');
                 tabAnalyticsBtn?.classList.add('hidden');
                 sheetSettingsBtn?.classList.add('hidden');
                 sheetAnalyticsBtn?.classList.add('hidden');
                 dataManagerBtn?.classList.add('hidden');
                 closeDataManagerModal();
-                mainTabsBar.classList.remove('lg:grid-cols-5');
-                mainTabsBar.classList.add('lg:grid-cols-4');
+                mainTabsBar?.classList.remove('lg:grid-cols-5');
+                mainTabsBar?.classList.add('lg:grid-cols-4');
             } else {
-                switchBtn.classList.remove('hidden');
-                if (isEffectiveAdminView) {
-                    copyZaloBtn.classList.remove('hidden');
-                    expBackupBtn.classList.remove('hidden');
-                    impBackupBtn.classList.remove('hidden');
+                switchBtn?.classList.remove('hidden');
+                if (isEffectiveCoachView) {
+                    copyZaloBtn?.classList.remove('hidden');
+                    expBackupBtn?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+                    impBackupBtn?.classList.toggle('hidden', !isEffectiveSuperAdminView);
                     tabSettingsBtn?.classList.add('hidden');
                     tabAnalyticsBtn?.classList.remove('hidden');
                     sheetSettingsBtn?.classList.remove('hidden');
                     sheetAnalyticsBtn?.classList.remove('hidden');
                     dataManagerBtn?.classList.remove('hidden');
-                    mainTabsBar.classList.add('lg:grid-cols-5');
-                    mainTabsBar.classList.remove('lg:grid-cols-4');
+                    mainTabsBar?.classList.add('lg:grid-cols-5');
+                    mainTabsBar?.classList.remove('lg:grid-cols-4');
                 } else {
-                    copyZaloBtn.classList.add('hidden');
-                    expBackupBtn.classList.add('hidden');
-                    impBackupBtn.classList.add('hidden');
+                    copyZaloBtn?.classList.add('hidden');
+                    expBackupBtn?.classList.add('hidden');
+                    impBackupBtn?.classList.add('hidden');
                     tabSettingsBtn?.classList.add('hidden');
                     tabAnalyticsBtn?.classList.add('hidden');
                     sheetSettingsBtn?.classList.add('hidden');
                     sheetAnalyticsBtn?.classList.add('hidden');
                     dataManagerBtn?.classList.add('hidden');
                     closeDataManagerModal();
-                    mainTabsBar.classList.remove('lg:grid-cols-5');
-                    mainTabsBar.classList.add('lg:grid-cols-4');
+                    mainTabsBar?.classList.remove('lg:grid-cols-5');
+                    mainTabsBar?.classList.add('lg:grid-cols-4');
                 }
             }
 
-            if (isEffectiveAdminView) {
+            // Phương án A: Ẩn toàn bộ khối hệ thống (Cloud, Audit, RBAC, Backup, Xóa sạch) khỏi PT; chỉ mở rộng #cardAccountsManager gọn cho PT
+            document.getElementById('cardCloudSync')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('cardAuditLogs')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('cardPermissionsMatrix')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('cardAdminEmergencyBackup')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('btnDataManagerDeleteAll')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('btnDataManagerFactoryReset')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+
+            const accCard = document.getElementById('cardAccountsManager');
+            if (accCard) {
+                accCard.classList.toggle('lg:col-span-12', isEffectivePtView);
+                accCard.classList.toggle('lg:col-span-6', !isEffectivePtView);
+            }
+
+            if (isEffectiveSuperAdminView) {
                 badge.className = 'bg-zinc-100 text-black border border-zinc-300 text-xs font-bold px-2.5 py-1 rounded-md';
                 badge.innerText = `👑 Admin: ${currentUser.username}`;
-                switchBtn.innerText = '🔄 Xem góc nhìn: Thành viên';
+                if (switchBtn) switchBtn.innerText = '🔄 Xem góc nhìn: Thành viên';
+            } else if (isEffectivePtView) {
+                badge.className = 'bg-orange-50 text-orange-800 border border-orange-200 text-xs font-extrabold px-2.5 py-1 rounded-md';
+                badge.innerText = `🏋️ PT: ${currentUser.displayName || currentUser.username}`;
+                if (switchBtn) switchBtn.innerText = '🔄 Xem góc nhìn: Thành viên';
             } else {
                 badge.className = 'bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold px-2.5 py-1 rounded-md';
                 badge.innerText = `👤 Học viên: ${currentUser.displayName || currentUser.username}`;
-                switchBtn.innerText = '🔄 Quay lại quyền Admin';
+                if (switchBtn) switchBtn.innerText = isTrueSuperAdmin ? '🔄 Quay lại quyền Admin' : '🔄 Quay lại quyền PT';
             }
 
-            toggleLockElement('cardBodyMetrics', !isEffectiveAdminView && !memberPermissions.editBodyMetrics);
-            toggleLockElement('cardMacroSliders', !isEffectiveAdminView && !memberPermissions.editBodyMetrics);
-            document.getElementById('lockBadgeMetrics').classList.toggle('hidden', isEffectiveAdminView || memberPermissions.editBodyMetrics);
+            toggleLockElement('cardBodyMetrics', !isEffectiveCoachView && !memberPermissions.editBodyMetrics);
+            toggleLockElement('cardMacroSliders', !isEffectiveCoachView && !memberPermissions.editBodyMetrics);
+            document.getElementById('lockBadgeMetrics')?.classList.toggle('hidden', isEffectiveCoachView || memberPermissions.editBodyMetrics);
 
-            toggleLockElement('cardFoodBuilder', !isEffectiveAdminView && !memberPermissions.editFoodSelection);
-            toggleLockElement('cardInjuryScreening', !isEffectiveAdminView && !memberPermissions.editInjuries);
-            document.getElementById('btnApplySafeRpeTab2').classList.toggle('hidden', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            document.getElementById('btnAutoAdjustRpeBanner').classList.toggle('hidden', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            toggleLockElement('card1RMCalculator', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            toggleLockElement('workoutTemplateButtons', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            toggleLockElement('customAddExerciseRow', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            toggleLockElement('cardExerciseLibrary', !isEffectiveAdminView && !memberPermissions.editWorkoutPlan);
-            toggleLockElement('weightLogInputRow', !isEffectiveAdminView && !memberPermissions.logDailyWeight);
-            document.getElementById('btnClearWeightLogs').classList.toggle('hidden', !isEffectiveAdminView);
-            toggleLockElement('cardPriceEditor', !isEffectiveAdminView && !memberPermissions.editFoodPrices);
+            toggleLockElement('cardFoodBuilder', !isEffectiveCoachView && !memberPermissions.editFoodSelection);
+            toggleLockElement('cardInjuryScreening', !isEffectiveCoachView && !memberPermissions.editInjuries);
+            document.getElementById('btnApplySafeRpeTab2')?.classList.toggle('hidden', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            document.getElementById('btnAutoAdjustRpeBanner')?.classList.toggle('hidden', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('card1RMCalculator', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('workoutTemplateButtons', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('customAddExerciseRow', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('cardExerciseLibrary', !isEffectiveCoachView && !memberPermissions.editWorkoutPlan);
+            toggleLockElement('weightLogInputRow', !isEffectiveCoachView && !memberPermissions.logDailyWeight);
+            document.getElementById('btnClearWeightLogs')?.classList.toggle('hidden', !isEffectiveCoachView);
+            toggleLockElement('cardPriceEditor', !isEffectiveCoachView && !memberPermissions.editFoodPrices);
 
-            const canSwitchProfile = isEffectiveAdminView || memberPermissions.switchClientProfiles;
-            document.getElementById('profileSelectorGroup').classList.toggle('hidden', !canSwitchProfile);
-            document.getElementById('btnSaveProfile').classList.toggle('hidden', !isEffectiveAdminView);
-            document.getElementById('clientName').readOnly = !isEffectiveAdminView;
+            const canSwitchProfile = isEffectiveCoachView || memberPermissions.switchClientProfiles;
+            document.getElementById('profileSelectorGroup')?.classList.toggle('hidden', !canSwitchProfile);
+            document.getElementById('btnSaveProfile')?.classList.toggle('hidden', !isEffectiveCoachView);
+            const cNameEl = document.getElementById('clientName');
+            if (cNameEl) cNameEl.readOnly = !isEffectiveCoachView;
 
             applyMemberSimpleModeUI();
             renderPermissionsSettingsUI();
             renderAccountsTableUI();
+            if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+            if (typeof updateSavedProfilesBadges === 'function') updateSavedProfilesBadges();
         }
 
         // =========================================================================
@@ -782,6 +854,11 @@ function initAuthAndPermissions() {
                 doneSetsToday += logs.slice(0, sCount).filter(s => s && s.done).length;
             });
 
+            const activeSuppsToday = (typeof selectedSupplements !== 'undefined' && Array.isArray(selectedSupplements)) ? selectedSupplements : [];
+            const todaySuppSummaryBadgeHtml = activeSuppsToday.length > 0
+                ? `<button type="button" onclick="switchMainTab('nutrition'); document.getElementById('friendlyNutritionControlPanel')?.scrollIntoView({behavior:'smooth'});" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 transition" title="Chạm để bật/tắt tùy chọn Supplement">💊 ${activeSuppsToday.map(k => (typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META[k]) ? SUPPLEMENT_TAGS_META[k].short : '').filter(Boolean).join(' • ')}</button>`
+                : `<button type="button" onclick="switchMainTab('nutrition'); document.getElementById('friendlyNutritionControlPanel')?.scrollIntoView({behavior:'smooth'});" class="px-2 py-0.5 rounded-lg text-[10px] font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition" title="Đang ăn 100% thức ăn tự nhiên — chạm nếu muốn thêm tùy chọn TPBS">🥗 100% Thức ăn thật</button>`;
+
             const mealBoxHtml = `
                 <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'morning' ? 'border-zinc-300 shadow-md' : 'border-slate-200'} space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -790,6 +867,7 @@ function initAuthAndPermissions() {
                             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">🍽️ Thực đơn bữa sắp tới &amp; Lượng nước cần uống</h3>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
+                            ${todaySuppSummaryBadgeHtml}
                             <button type="button" onclick="toggleHouseholdPortionMode()" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border transition ${isHouseholdPortionMode ? 'bg-orange-600 text-white border-zinc-900' : 'bg-zinc-50 text-black border-zinc-300 hover:bg-zinc-100'} hover:bg-orange-700" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Bát ăn cơm">
                                 ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
                             </button>
@@ -803,8 +881,13 @@ function initAuthAndPermissions() {
                     <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-1.5 text-xs">
                         <div class="flex items-center justify-between gap-2">
                             <strong class="text-black font-extrabold">${upcomingMeal.title}</strong>
-                            <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)</span>
+                            <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode) ? `~${upcomingMeal.cal} kcal • ${upcomingMeal.pro}g Đạm` : `~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)`}</span>
                         </div>
+                        ${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode && upcomingMeal.dishSuggestion) ? `
+                        <div class="bg-orange-50/70 border border-orange-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700">
+                            <strong class="text-orange-800">🍽️ Gợi ý:</strong> ${upcomingMeal.dishSuggestion.dish}
+                        </div>
+                        ` : ''}
                         ${isHouseholdPortionMode && upcomingMeal.householdSummary ? `
                         <div class="bg-zinc-100 border border-zinc-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-black">
                             ✋ ${upcomingMeal.householdSummary}
@@ -813,6 +896,12 @@ function initAuthAndPermissions() {
                         <ul class="space-y-1 text-slate-700">
                             ${upcomingMeal.items.map(it => `<li>${it}</li>`).join('')}
                         </ul>
+                        ${Array.isArray(upcomingMeal.supplements) && upcomingMeal.supplements.length > 0 ? `
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
+                            <span class="text-[10px] font-extrabold text-slate-500 uppercase">💊 Bổ sung:</span>
+                            ${upcomingMeal.supplements.map(s => `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${s.badgeClass}">${s.displayLabel}</span>`).join('')}
+                        </div>
+                        ` : ''}
                     </div>
                     ` : ''}
 
@@ -839,6 +928,7 @@ function initAuthAndPermissions() {
                 </div>
             `;
 
+            const todayEstDurationMin = (typeof estimateWorkoutDurationMinutes === 'function') ? estimateWorkoutDurationMinutes(exItems) : 0;
             const workoutBoxHtml = `
                 <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'evening' ? 'border-orange-300 shadow-md' : 'border-slate-200'} space-y-3">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -847,6 +937,8 @@ function initAuthAndPermissions() {
                                 <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
                                 <span class="text-xs font-extrabold text-slate-900">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
                                 ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
+                                ${(typeof isExpressWorkoutMode !== 'undefined' && isExpressWorkoutMode) ? '<span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">⚡ Express 30p</span>' : ''}
+                                ${todayEstDurationMin > 0 ? `<span class="bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold px-2 py-0.5 rounded">⏱️ ~${todayEstDurationMin} phút</span>` : ''}
                             </div>
                             <p class="text-[11px] text-slate-500 mt-0.5">
                                 Gồm <strong>${exItems.length} bài tập</strong> (${doneSetsToday}/${totalSetsToday} hiệp hoàn thành) • Chạm vào <strong>ⓘ RPE</strong> để hiểu cảm giác chọn mức tạ chuẩn.
@@ -1353,14 +1445,160 @@ function initAuthAndPermissions() {
             if (cloudEndpointUrl) pushAllDataToCloud(false);
         }
 
+        const _revealedAccountPasswordIdx = new Set();
+
+        function isAccountOwnedByCurrentPt(acc) {
+            if (!acc || !currentUser || currentUser.actualRole !== 'pt') return false;
+            if (acc.role !== 'member') return false;
+            const myPt = String(currentUser.username || '').trim().toLowerCase();
+            if (acc.ownerPt && String(acc.ownerPt).trim().toLowerCase() === myPt) return true;
+            if (acc.assignedProfile) {
+                const allProfs = getProfiles();
+                const prof = allProfs[acc.assignedProfile];
+                if (prof && String(prof.ownerPt || 'cuong8000').trim().toLowerCase() === myPt) return true;
+            }
+            return false;
+        }
+
+        function canCurrentUserManageAccount(acc) {
+            if (!currentUser || !acc) return false;
+            if (isCurrentUserSuperAdmin()) return true;
+            if (currentUser.actualRole === 'pt' && currentUser.role === 'pt') {
+                return isAccountOwnedByCurrentPt(acc);
+            }
+            return false;
+        }
+
+        function onNewAccRoleChange() {
+            const roleSel = document.getElementById('newAccRole');
+            const assignSel = document.getElementById('newAccAssignedProfile');
+            const ptHint = document.getElementById('newAccPtScopeHint');
+            if (!roleSel) return;
+            const r = roleSel.value;
+            if (assignSel) assignSel.classList.toggle('hidden', r !== 'member');
+            if (ptHint) ptHint.classList.toggle('hidden', r !== 'pt');
+        }
+
+        function toggleRevealAccountPassword(idx) {
+            if (_revealedAccountPasswordIdx.has(idx)) {
+                _revealedAccountPasswordIdx.delete(idx);
+            } else {
+                _revealedAccountPasswordIdx.add(idx);
+            }
+            renderAccountsTableUI();
+        }
+
+        function editUserAccountPassword(idx) {
+            assertPermission('manage_accounts');
+            const acc = userAccounts[idx];
+            if (!acc || !canCurrentUserManageAccount(acc)) {
+                showToastNotification('⛔ Bạn không có quyền đổi mật khẩu cho tài khoản này!', '🔒');
+                return;
+            }
+            openAppInputPromptModal({
+                title: `🔑 Đổi mật khẩu: ${acc.username}`,
+                desc: `Nhập mật khẩu mới cho "${acc.displayName || acc.username}" (tối thiểu 6 ký tự):`,
+                defaultValue: acc.password || '',
+                placeholder: 'VD: matkhau123 (>= 6 ký tự)...',
+                confirmText: 'Lưu mật khẩu mới',
+                onConfirm: async (newPwdRaw) => {
+                    const newPwd = String(newPwdRaw || '').trim();
+                    if (newPwd.length < 6) {
+                        showToastNotification('Mật khẩu mới cần tối thiểu 6 ký tự!', '⚠️');
+                        return;
+                    }
+                    acc.password = newPwd;
+                    saveUserAccountsSafe();
+                    if (currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
+                        currentUser.password = newPwd;
+                        try { localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser)); } catch (e) {}
+                    }
+
+                    // Nếu đang đăng nhập Firebase Auth bằng đúng tài khoản này -> gọi API đổi mật khẩu thật trên Firebase Auth
+                    const activeToken = (typeof getActiveFirebaseIdToken === 'function') ? getActiveFirebaseIdToken() : '';
+                    if (firebaseWebApiKey && activeToken && currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
+                        try {
+                            const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${encodeURIComponent(firebaseWebApiKey.trim())}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ idToken: activeToken, password: newPwd, returnSecureToken: true })
+                            });
+                            const data = await res.json();
+                            if (res.ok && data.idToken && typeof persistFirebaseAuthTokens === 'function') {
+                                persistFirebaseAuthTokens(data);
+                            }
+                        } catch (fbErr) {
+                            console.warn('Firebase password update warning:', fbErr);
+                        }
+                    }
+
+                    renderAccountsTableUI();
+                    if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                        await pushAllDataToCloud(false);
+                    }
+                    showToastNotification(`🔑 Đã cập nhật mật khẩu mới cho tài khoản "${acc.username}"!`, '✅');
+                }
+            });
+        }
+
+        function clearUserAccountPassword(idx) {
+            assertPermission('manage_accounts');
+            const acc = userAccounts[idx];
+            if (!acc) return;
+            if (acc.username === 'cuong8000') {
+                showToastNotification('🔒 Không thể xóa trắng mật khẩu của Admin gốc! Hãy dùng nút "🔑 Sửa MK" để đổi mật khẩu mới.', '🔒');
+                return;
+            }
+            if (!canCurrentUserManageAccount(acc)) {
+                showToastNotification('⛔ Bạn không có quyền xóa mật khẩu của tài khoản này!', '🔒');
+                return;
+            }
+            openConfirmModal('clear_account_password', idx);
+        }
+
         function renderAccountsTableUI() {
             const tbody = document.getElementById('accountsTableBody');
             const assignSelect = document.getElementById('newAccAssignedProfile');
+            const roleSel = document.getElementById('newAccRole');
+            const titleEl = document.getElementById('accountsManagerTitle');
+            const descEl = document.getElementById('accountsManagerDesc');
+            const boxTitleEl = document.getElementById('createAccountBoxTitle');
             if (!tbody || !assignSelect) return;
 
-            const profiles = getProfiles();
+            const isSuperAdmin = isCurrentUserSuperAdmin();
+            const isPtScope = !!(currentUser && currentUser.actualRole === 'pt' && currentUser.role === 'pt');
+
+            // Cập nhật tiêu đề & vai trò được phép tạo theo quyền (Admin tổng vs PT Phương án A)
+            if (titleEl) {
+                titleEl.innerText = isPtScope
+                    ? 'Quản Lý Tài Khoản Học Viên Của Tôi (PT)'
+                    : 'Quản Lý Tài Khoản Admin, PT & Học Viên';
+            }
+            if (descEl) {
+                descEl.innerText = isPtScope
+                    ? 'Bạn chỉ xem và quản lý tài khoản đăng nhập cho các học viên do chính mình tạo hồ sơ (có thể sửa/xóa mật khẩu bất cứ lúc nào).'
+                    : 'Tạo tài khoản Học viên / PT riêng (mỗi PT chỉ thấy học viên mình tạo), sửa hoặc xóa mật khẩu trực tiếp và đồng bộ Cloud.';
+            }
+            if (boxTitleEl) {
+                boxTitleEl.innerText = isPtScope
+                    ? '+ Tạo tài khoản đăng nhập cho Học viên của tôi'
+                    : '+ Tạo tài khoản mới (Học viên / PT / Admin)';
+            }
+            if (roleSel) {
+                const ptOpt = roleSel.querySelector('option[value="pt"]');
+                const admOpt = roleSel.querySelector('option[value="admin"]');
+                if (ptOpt) ptOpt.hidden = !isSuperAdmin;
+                if (admOpt) admOpt.hidden = !isSuperAdmin;
+                if (!isSuperAdmin && roleSel.value !== 'member') {
+                    roleSel.value = 'member';
+                }
+                onNewAccRoleChange();
+            }
+
+            const visibleProfiles = getVisibleProfilesForCurrentUser();
+            const allProfiles = getProfiles();
             assignSelect.innerHTML = '<option value="">-- Gắn cố định với Hồ sơ Học viên --</option>';
-            Object.keys(profiles).forEach(pName => {
+            Object.keys(visibleProfiles).forEach(pName => {
                 const opt = document.createElement('option');
                 opt.value = pName;
                 opt.innerText = pName;
@@ -1368,64 +1606,118 @@ function initAuthAndPermissions() {
             });
 
             tbody.innerHTML = '';
+            let renderedCount = 0;
+
             userAccounts.forEach((acc, idx) => {
+                // Phương án A: PT chỉ thấy tài khoản Học viên của chính mình
+                if (isPtScope && !isAccountOwnedByCurrentPt(acc)) return;
+                renderedCount++;
+
                 const isRootAdmin = acc.username === 'cuong8000';
                 const tr = document.createElement('tr');
                 const uidBadge = acc.uid
                     ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-zinc-50 text-black border border-zinc-200 font-mono text-[9px]" title="Firebase Auth UID: ${acc.uid}">UID:${String(acc.uid).slice(0, 6)}…</span>`
                     : '';
-                const pwdDisplay = acc.password
-                    ? `<span class="font-mono text-black">${acc.password}</span>`
-                    : `<span class="text-[10px] font-bold text-black bg-zinc-50 px-1.5 py-0.5 rounded border border-zinc-200">🔒 Firebase Auth</span>`;
+
+                const isRevealed = _revealedAccountPasswordIdx.has(idx);
+                let pwdDisplay = '';
+                if (acc.password) {
+                    const safePwd = String(acc.password).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    pwdDisplay = `
+                        <div class="inline-flex items-center gap-1">
+                            <span class="font-mono text-slate-800">${isRevealed ? safePwd : '••••••••'}</span>
+                            <button type="button" onclick="toggleRevealAccountPassword(${idx})" class="text-[11px] px-1 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 transition" title="${isRevealed ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}">${isRevealed ? '🙈' : '👁️'}</button>
+                        </div>
+                    `;
+                } else {
+                    pwdDisplay = `<span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">🔒 Đã xóa MK</span>`;
+                }
+
+                let roleBadgeHtml = '';
+                if (acc.role === 'admin') {
+                    roleBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-zinc-900 text-white">👑 Admin</span>`;
+                } else if (acc.role === 'pt') {
+                    roleBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-orange-50 text-orange-700 border border-orange-200">🏋️ PT</span>`;
+                } else {
+                    roleBadgeHtml = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">👤 Học viên</span>`;
+                }
 
                 let assignedProfileCellHtml = '';
                 if (acc.role === 'admin') {
-                    assignedProfileCellHtml = `<span class="text-xs text-black font-semibold">👑 Toàn quyền (Admin)</span>`;
+                    assignedProfileCellHtml = `<span class="text-xs text-black font-semibold">👑 Toàn quyền (${Object.keys(allProfiles).length} HV)</span>`;
+                } else if (acc.role === 'pt') {
+                    const ptClientCount = Object.keys(allProfiles).filter(k => String(allProfiles[k]?.ownerPt || 'cuong8000').toLowerCase() === acc.username.toLowerCase()).length;
+                    assignedProfileCellHtml = `<span class="text-[11px] text-orange-700 font-bold bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-lg">🏋️ Chỉ thấy HV mình tạo (${ptClientCount} HV)</span>`;
                 } else {
-                    const profileOptions = Object.keys(profiles).map(pName => {
+                    const profileOptions = Object.keys(visibleProfiles).map(pName => {
                         const sel = (acc.assignedProfile === pName) ? 'selected' : '';
                         return `<option value="${pName}" ${sel}>${pName}</option>`;
                     }).join('');
+                    const ownerPtNote = (isSuperAdmin && acc.ownerPt && acc.ownerPt !== 'cuong8000')
+                        ? `<div class="text-[10px] text-sky-700 font-semibold mt-0.5">PT phụ trách: ${acc.ownerPt}</div>`
+                        : '';
                     assignedProfileCellHtml = `
-                        <select onchange="updateAccountAssignedProfile(${idx}, this.value)" class="text-xs font-medium border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-800 focus:ring-1 focus:ring-zinc-400 max-w-[180px]">
-                            <option value="">-- Tất cả / Tự do --</option>
+                        <select onchange="updateAccountAssignedProfile(${idx}, this.value)" class="text-xs font-medium border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-800 focus:ring-1 focus:ring-zinc-400 max-w-[170px]">
+                            <option value="">-- Chọn hồ sơ HV --</option>
                             ${profileOptions}
                         </select>
+                        ${ownerPtNote}
                     `;
                 }
 
+                const actionButtonsHtml = `
+                    <div class="inline-flex items-center justify-end gap-1 flex-wrap">
+                        <button type="button" onclick="editUserAccountPassword(${idx})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-orange-50 text-slate-700 hover:text-orange-700 border border-slate-200 font-bold text-[10px] transition" title="Đổi mật khẩu mới cho tài khoản này">🔑 Sửa MK</button>
+                        ${!isRootAdmin ? `<button type="button" onclick="clearUserAccountPassword(${idx})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200 font-bold text-[10px] transition" title="Xóa mật khẩu hiện tại (tạm khóa đăng nhập cho tới khi cấp MK mới)">🧹 Xóa MK</button>` : ''}
+                        ${isRootAdmin
+                            ? '<span class="text-[10px] text-slate-400 italic px-1">Admin gốc</span>'
+                            : `<button type="button" onclick="deleteUserAccount(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px] transition" title="Xóa vĩnh viễn tài khoản đăng nhập này">🗑️ Xóa</button>`
+                        }
+                    </div>
+                `;
+
                 tr.innerHTML = `
-                    <td class="py-2 px-2 font-bold text-slate-800 ">${acc.username}${uidBadge} <div class="text-[10px] text-slate-400 font-normal">${acc.displayName || ''}</div></td>
+                    <td class="py-2 px-2 font-bold text-slate-800">${acc.username}${uidBadge} <div class="text-[10px] text-slate-400 font-normal">${acc.displayName || ''}</div></td>
                     <td class="py-2 px-2">${pwdDisplay}</td>
-                    <td class="py-2 px-2">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${acc.role === 'admin' ? 'bg-zinc-100 text-black' : 'bg-slate-100 text-slate-700'}">
-                            ${acc.role === 'admin' ? '👑 Admin' : '👤 Học viên'}
-                        </span>
-                    </td>
+                    <td class="py-2 px-2">${roleBadgeHtml}</td>
                     <td class="py-2 px-2 text-slate-600 font-medium">${assignedProfileCellHtml}</td>
-                    <td class="py-2 px-2 text-right">
-                        ${isRootAdmin ? '<span class="text-[10px] text-slate-400 italic">Admin gốc</span>' : `<button onclick="deleteUserAccount(${idx})" class="text-zinc-900 hover:text-black font-bold text-xs">Xóa</button>`}
-                    </td>
+                    <td class="py-2 px-2 text-right">${actionButtonsHtml}</td>
                 `;
                 tbody.appendChild(tr);
             });
+
+            if (renderedCount === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-slate-400 italic">Chưa có tài khoản học viên nào do bạn tạo. Hãy tạo hồ sơ học viên rồi cấp tài khoản ở khung phía trên!</td></tr>`;
+            }
         }
 
         async function updateAccountAssignedProfile(idx, newProfile) {
-            if (!currentUser || currentUser.role !== 'admin') {
-                showToastNotification('Chỉ Quản trị viên mới có quyền đổi hồ sơ gắn kèm!', '🔒');
+            if (!isCurrentUserCoachOrAdmin()) {
+                showToastNotification('Chỉ Huấn luyện viên (Admin / PT) mới có quyền đổi hồ sơ gắn kèm!', '🔒');
                 return;
             }
-            if (!userAccounts[idx]) return;
-            userAccounts[idx].assignedProfile = newProfile || '';
+            const acc = userAccounts[idx];
+            if (!acc || !canCurrentUserManageAccount(acc)) {
+                showToastNotification('⛔ Bạn chỉ được chỉnh sửa tài khoản học viên thuộc quyền quản lý của mình!', '🔒');
+                return;
+            }
+            if (newProfile) {
+                const allProfs = getProfiles();
+                if (allProfs[newProfile] && !canCurrentUserAccessProfile(allProfs[newProfile], newProfile)) {
+                    showToastNotification('⛔ Bạn không thể gắn hồ sơ thuộc PT khác!', '🔒');
+                    renderAccountsTableUI();
+                    return;
+                }
+            }
+            acc.assignedProfile = newProfile || '';
             saveUserAccountsSafe();
 
-            if (currentUser && currentUser.username === userAccounts[idx].username) {
+            if (currentUser && currentUser.username === acc.username) {
                 currentUser.assignedProfile = newProfile || '';
                 localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
             }
 
-            showToastNotification(`Đã gắn hồ sơ "${newProfile || 'Tất cả'}" cho tài khoản "${userAccounts[idx].username}"!`, '🔗');
+            showToastNotification(`Đã gắn hồ sơ "${newProfile || 'Tất cả'}" cho tài khoản "${acc.username}"!`, '🔗');
 
             if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
                 await pushAllDataToCloud(false);
@@ -1437,10 +1729,21 @@ function initAuthAndPermissions() {
             const u = document.getElementById('newAccUsername').value.trim();
             const p = document.getElementById('newAccPassword').value.trim();
             const d = document.getElementById('newAccDisplayName').value.trim();
-            const r = document.getElementById('newAccRole').value;
+            let r = document.getElementById('newAccRole').value;
             const prof = document.getElementById('newAccAssignedProfile').value;
 
+            // Bảo vệ phân quyền Phương án A: PT chỉ được phép tạo tài khoản role 'member'
+            const isSuperAdmin = isCurrentUserSuperAdmin();
+            if (!isSuperAdmin) {
+                if (r !== 'member') {
+                    showToastNotification('⛔ Chỉ Quản trị viên tổng (Admin) mới được tạo tài khoản PT hoặc Admin!', '🔒');
+                    return;
+                }
+                r = 'member';
+            }
+
             if (!u || !p) return showToastNotification('Vui lòng nhập đầy đủ Tên đăng nhập (ID) và Mật khẩu!', '⚠️');
+            if (p.length < 6) return showToastNotification('Mật khẩu nên có tối thiểu 6 ký tự!', '⚠️');
             if (userAccounts.some(a => a.username.toLowerCase() === u.toLowerCase())) {
                 return showToastNotification('Tên tài khoản (ID) này đã tồn tại!', '⚠️');
             }
@@ -1457,9 +1760,6 @@ function initAuthAndPermissions() {
 
             // Nếu đã cấu hình Firebase Web API Key -> Tạo tài khoản thật trên Firebase Auth (signUp)
             if (firebaseWebApiKey && firebaseWebApiKey.trim()) {
-                if (p.length < 6) {
-                    return showToastNotification('Firebase Auth yêu cầu mật khẩu tối thiểu 6 ký tự!', '⚠️');
-                }
                 try {
                     const signUpRes = await firebaseAuthRestCall('signUp', u, p, false);
                     createdUid = signUpRes.localId || '';
@@ -1468,7 +1768,6 @@ function initAuthAndPermissions() {
                 } catch (err) {
                     const code = err.message || '';
                     if (code.includes('EMAIL_EXISTS')) {
-                        // Nếu email đã tồn tại trên Firebase Auth, thử signInWithPassword để lấy đúng UID gắn vào hồ sơ
                         try {
                             const signInRes = await firebaseAuthRestCall('signInWithPassword', u, p, false);
                             createdUid = signInRes.localId || '';
@@ -1485,14 +1784,25 @@ function initAuthAndPermissions() {
                 }
             }
 
-            const targetProfileName = prof || d || u;
+            const ownerPtUsername = (r === 'member')
+                ? (isCurrentUserPtOnly() ? currentUser.username : 'cuong8000')
+                : '';
+            const targetProfileName = (r === 'member') ? (prof || d || u) : '';
+
+            // Nếu là PT tạo học viên, kiểm tra không được chiếm tên hồ sơ của PT/Admin khác
+            const profiles = getProfiles();
+            if (r === 'member' && targetProfileName && profiles[targetProfileName] && !canCurrentUserAccessProfile(profiles[targetProfileName], targetProfileName)) {
+                return showToastNotification(`⛔ Hồ sơ "${targetProfileName}" thuộc PT khác — vui lòng chọn tên khác!`, '🔒');
+            }
+
             const newAccountObj = {
                 username: u,
-                password: p, // Chỉ lưu ở Local để Admin test offline; khi pushAllDataToCloud sẽ bị sanitizeUserAccountsForCloud() loại bỏ
+                password: p,
                 displayName: d || u,
                 role: r,
                 assignedProfile: targetProfileName
             };
+            if (ownerPtUsername) newAccountObj.ownerPt = ownerPtUsername;
             if (createdUid) {
                 newAccountObj.uid = createdUid;
                 newAccountObj.firebaseEmail = createdEmail;
@@ -1501,56 +1811,64 @@ function initAuthAndPermissions() {
             userAccounts.push(newAccountObj);
             saveUserAccountsSafe();
 
-            // Đảm bảo hồ sơ học viên tồn tại và gắn uid + timestamps nhánh
-            const profiles = getProfiles();
+            // Chỉ tạo/gắn hồ sơ học viên khi role === 'member' (KHÔNG tạo hồ sơ giả cho PT/Admin!)
             const nowTs = Date.now();
-            if (!profiles[targetProfileName] && typeof collectCurrentScreenState === 'function') {
-                profiles[targetProfileName] = collectCurrentScreenState();
-                profiles[targetProfileName].clientName = targetProfileName;
-            }
-            if (profiles[targetProfileName]) {
-                if (createdUid) profiles[targetProfileName].uid = createdUid;
-                Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
-                    const tsField = SECTION_TS_FIELD[sec];
-                    if (!profiles[targetProfileName][tsField]) profiles[targetProfileName][tsField] = nowTs;
-                });
-                saveProfilesSafe(profiles);
-            }
-
-            // Lưu trực tiếp hồ sơ vào nhánh /users/{uid} trên Firebase Realtime DB
-            const baseRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
-            if (baseRoot && createdUid && profiles[targetProfileName]) {
-                try {
-                    const pObj = profiles[targetProfileName];
-                    const userNodePayload = {
-                        uid: createdUid,
-                        username: u,
-                        displayName: d || u,
-                        role: r,
-                        assignedProfile: targetProfileName,
-                        clientName: pObj.clientName || targetProfileName,
-                        nutritionUpdatedAt: Number(pObj.nutritionUpdatedAt) || nowTs,
-                        workoutUpdatedAt: Number(pObj.workoutUpdatedAt) || nowTs,
-                        weightLogsUpdatedAt: Number(pObj.weightLogsUpdatedAt) || nowTs,
-                        packageUpdatedAt: Number(pObj.packageUpdatedAt) || nowTs,
-                        nutrition: extractProfileSectionPayload(pObj, 'nutrition'),
-                        workout: extractProfileSectionPayload(pObj, 'workout'),
-                        weightLogs: extractProfileSectionPayload(pObj, 'weightLogs'),
-                        package: extractProfileSectionPayload(pObj, 'package')
-                    };
-                    // Ưu tiên dùng token của chính UID vừa tạo (luôn thỏa mãn Rule auth.uid === $uid), fallback sang token Admin hiện tại
-                    const authTokenForUserBranch = createdIdToken || getActiveFirebaseIdToken();
-                    let userBranchUrl = `${baseRoot}/users/${encodeURIComponent(createdUid)}.json`;
-                    if (authTokenForUserBranch) {
-                        userBranchUrl += `?auth=${encodeURIComponent(authTokenForUserBranch)}`;
-                    }
-                    await fetch(userBranchUrl, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(userNodePayload)
+            if (r === 'member' && targetProfileName) {
+                if (!profiles[targetProfileName] && typeof collectCurrentScreenState === 'function') {
+                    const freshProf = collectCurrentScreenState();
+                    freshProf.clientName = targetProfileName;
+                    freshProf.workoutPlan = createEmptyWeeklyWorkoutPlan();
+                    freshProf.selectedWorkoutProgramKey = '';
+                    freshProf.workoutSplitMode = 'calendar';
+                    freshProf.workoutUpdatedAt = nowTs;
+                    profiles[targetProfileName] = freshProf;
+                }
+                if (profiles[targetProfileName]) {
+                    profiles[targetProfileName].ownerPt = ownerPtUsername || profiles[targetProfileName].ownerPt || 'cuong8000';
+                    if (createdUid) profiles[targetProfileName].uid = createdUid;
+                    Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                        const tsField = SECTION_TS_FIELD[sec];
+                        if (!profiles[targetProfileName][tsField]) profiles[targetProfileName][tsField] = nowTs;
                     });
-                } catch (e) {
-                    console.warn('[Firebase /users/{uid}] Không thể ghi nhánh riêng ngay lúc tạo:', e);
+                    saveProfilesSafe(profiles);
+                    if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+                }
+
+                // Lưu trực tiếp hồ sơ vào nhánh /users/{uid} trên Firebase Realtime DB
+                const baseRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
+                if (baseRoot && createdUid && profiles[targetProfileName]) {
+                    try {
+                        const pObj = profiles[targetProfileName];
+                        const userNodePayload = {
+                            uid: createdUid,
+                            username: u,
+                            displayName: d || u,
+                            role: r,
+                            ownerPt: ownerPtUsername || 'cuong8000',
+                            assignedProfile: targetProfileName,
+                            clientName: pObj.clientName || targetProfileName,
+                            nutritionUpdatedAt: Number(pObj.nutritionUpdatedAt) || nowTs,
+                            workoutUpdatedAt: Number(pObj.workoutUpdatedAt) || nowTs,
+                            weightLogsUpdatedAt: Number(pObj.weightLogsUpdatedAt) || nowTs,
+                            packageUpdatedAt: Number(pObj.packageUpdatedAt) || nowTs,
+                            nutrition: extractProfileSectionPayload(pObj, 'nutrition'),
+                            workout: extractProfileSectionPayload(pObj, 'workout'),
+                            weightLogs: extractProfileSectionPayload(pObj, 'weightLogs'),
+                            package: extractProfileSectionPayload(pObj, 'package')
+                        };
+                        const authTokenForUserBranch = createdIdToken || getActiveFirebaseIdToken();
+                        let userBranchUrl = `${baseRoot}/users/${encodeURIComponent(createdUid)}.json`;
+                        if (authTokenForUserBranch) {
+                            userBranchUrl += `?auth=${encodeURIComponent(authTokenForUserBranch)}`;
+                        }
+                        await fetch(userBranchUrl, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(userNodePayload)
+                        });
+                    } catch (e) {
+                        console.warn('[Firebase /users/{uid}] Không thể ghi nhánh riêng ngay lúc tạo:', e);
+                    }
                 }
             }
 
@@ -1558,22 +1876,28 @@ function initAuthAndPermissions() {
             document.getElementById('newAccPassword').value = '';
             document.getElementById('newAccDisplayName').value = '';
             renderAccountsTableUI();
+            if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+            if (typeof updateSavedProfilesBadges === 'function') updateSavedProfilesBadges();
             if (cloudEndpointUrl) await pushAllDataToCloud(false);
+
+            const roleLabel = r === 'pt' ? 'Huấn luyện viên (PT)' : (r === 'admin' ? 'Quản trị viên (Admin)' : 'Học viên');
             showToastNotification(
                 createdUid
-                    ? `Đã tạo tài khoản Firebase Auth "${u}" (UID: ${createdUid.slice(0, 6)}…) & lưu nhánh /users/${createdUid.slice(0, 6)}…!`
-                    : `Đã tạo tài khoản Local "${u}" thành công!`,
-                '✅'
+                    ? `✅ Đã tạo tài khoản ${roleLabel} "${u}" (Firebase Auth UID: ${createdUid.slice(0, 6)}…)!`
+                    : `✅ Đã tạo tài khoản ${roleLabel} "${u}" thành công!`,
+                r === 'pt' ? '🏋️' : '✅'
             );
         }
 
         function deleteUserAccount(idx) {
-            if (userAccounts[idx].username === 'cuong8000') return;
-            userAccounts.splice(idx, 1);
-            saveUserAccountsSafe();
-            renderAccountsTableUI();
-            if (cloudEndpointUrl) pushAllDataToCloud(false);
-            showToastNotification('Đã xóa tài khoản!', '🗑️');
+            assertPermission('deleteUserAccount');
+            const acc = userAccounts[idx];
+            if (!acc || acc.username === 'cuong8000') return;
+            if (!canCurrentUserManageAccount(acc)) {
+                showToastNotification('⛔ Bạn chỉ được xóa tài khoản học viên thuộc quyền quản lý của mình!', '🔒');
+                return;
+            }
+            openConfirmModal('delete_user_account', idx);
         }
 
         // =========================================================================
@@ -1588,11 +1912,11 @@ function initAuthAndPermissions() {
         const MOBILE_MORE_SHEET_TABS = ['injury', 'settings', 'analytics'];
 
         function syncMobileMoreSheetRoleVisibility() {
-            const isEffectiveAdmin = !!(currentUser && currentUser.role === 'admin');
+            const isEffectiveCoach = isCurrentUserCoachOrAdmin();
             const sheetSettingsBtn = document.getElementById('mobileSheetBtn_settings');
             const sheetAnalyticsBtn = document.getElementById('mobileSheetBtn_analytics');
-            if (sheetSettingsBtn) sheetSettingsBtn.classList.toggle('hidden', !isEffectiveAdmin);
-            if (sheetAnalyticsBtn) sheetAnalyticsBtn.classList.toggle('hidden', !isEffectiveAdmin);
+            if (sheetSettingsBtn) sheetSettingsBtn.classList.toggle('hidden', !isEffectiveCoach);
+            if (sheetAnalyticsBtn) sheetAnalyticsBtn.classList.toggle('hidden', !isEffectiveCoach);
         }
 
         function toggleMobileMoreSheet(forceOpen) {
@@ -1620,7 +1944,7 @@ function initAuthAndPermissions() {
         }
 
         function switchMainTab(activeTab) {
-            if ((activeTab === 'settings' || activeTab === 'analytics') && (!currentUser || currentUser.role !== 'admin')) {
+            if ((activeTab === 'settings' || activeTab === 'analytics') && !isCurrentUserCoachOrAdmin()) {
                 showToastNotification('Chỉ Quản trị viên (Admin / PT) mới có quyền truy cập mục này!', '🔒');
                 return;
             }
@@ -2985,7 +3309,7 @@ function initAuthAndPermissions() {
                 showToastNotification('🔒 Chỉ tài khoản PT/Admin mới được lưu Giáo án mẫu riêng!', '🔒');
                 return;
             }
-            const defaultName = `Giáo án ${document.getElementById('clientName')?.value.trim() || 'PT'} (${getAthleteTier() === 'enhanced' ? 'Enhanced' : 'Natural'})`;
+            const defaultName = `Giáo án ${document.getElementById('clientName')?.value.trim() || 'PT'} (${getAthleteTier() === 'enhanced' ? 'Pro High-Volume' : 'Natural'})`;
             openAppInputPromptModal({
                 title: '💾 Lưu Giáo Án Mẫu Riêng Của PT',
                 desc: 'Đặt tên dễ nhớ để tái sử dụng cho mọi học viên (tự động đồng bộ lên Cloud):',
@@ -3001,7 +3325,7 @@ function initAuthAndPermissions() {
                         title: name.trim(),
                         tier,
                         savedAt: new Date().toISOString(),
-                        desc: `Giáo án mẫu riêng do PT thiết kế (${tier === 'enhanced' ? '🟣 Hệ Enhanced' : '🟢 Hệ Natural'}) — Lưu ngày ${new Date().toLocaleDateString('vi-VN')}.`,
+                        desc: `Giáo án mẫu riêng do PT thiết kế (${tier === 'enhanced' ? '🟣 Pro / High-Volume (VĐV Chuyên Nghiệp)' : '🟢 Natural'}) — Lưu ngày ${new Date().toLocaleDateString('vi-VN')}.`,
                         warmup: '🔥 Khởi động khớp 5–7 phút + 2 hiệp làm ấm tăng dần (W) trước khi vào hiệp chính.',
                         schedule: JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}))
                     };
@@ -3051,7 +3375,7 @@ function initAuthAndPermissions() {
             const builtInProg = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tplKey]) ? EXCEL_WORKOUT_PROGRAMS[tplKey] : null;
             const tierInfo = (typeof WORKOUT_PROGRAM_TIERS !== 'undefined' && WORKOUT_PROGRAM_TIERS[tplKey])
                 ? WORKOUT_PROGRAM_TIERS[tplKey]
-                : (customProg ? { tier: customProg.tier || 'natural', freq: 'Tùy chỉnh PT', vol: 'Theo thiết kế PT', rir: '1-2 RIR', note: `⭐ Mẫu giáo án riêng của PT (${customProg.tier === 'enhanced' ? '🟣 Enhanced' : '🟢 Natural'}).` } : null);
+                : (customProg ? { tier: customProg.tier || 'natural', freq: 'Tùy chỉnh PT', vol: 'Theo thiết kế PT', rir: '1-2 RIR', note: `⭐ Mẫu giáo án riêng của PT (${customProg.tier === 'enhanced' ? '🟣 Pro / High-Volume (VĐV Chuyên Nghiệp)' : '🟢 Natural'}).` } : null);
 
             if (!builtInProg && !customProg && !tierInfo) {
                 infoBanner.classList.add('hidden');
@@ -3072,12 +3396,12 @@ function initAuthAndPermissions() {
             const tKey = tierInfo ? tierInfo.tier : 'natural';
             if (tierBadgeEl) {
                 tierBadgeEl.className = `text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase ${tKey === 'enhanced' ? 'tier-badge-enhanced' : (tKey === 'hybrid' ? 'tier-badge-hybrid' : 'tier-badge-natural')}`;
-                tierBadgeEl.innerText = tKey === 'enhanced' ? '🟣 ENHANCED' : (tKey === 'hybrid' ? '🔵 HYBRID (NAT / ENH)' : '🟢 NATURAL');
+                tierBadgeEl.innerText = tKey === 'enhanced' ? '🟣 PRO / HIGH-VOLUME' : (tKey === 'hybrid' ? '🔵 HYBRID (PHỔ THÔNG / PRO)' : '🟢 NATURAL');
             }
             if (tierNoteEl && tierInfo) {
                 const userTier = getAthleteTier();
                 const mismatchWarn = (tKey === 'enhanced' && userTier === 'natural')
-                    ? `<div class="mt-1 text-rose-800">⚠️ <strong>Cảnh báo lệch hệ:</strong> Hồ sơ đang chọn <strong>Natural</strong> nhưng giáo án này thuộc hệ <strong>Enhanced</strong>. Hãy cân nhắc giảm 25–30% số hiệp hoặc đổi sang giáo án 🟢 Natural!</div>`
+                    ? `<div class="mt-1 text-rose-800">⚠️ <strong>Cảnh báo lệch ngưỡng tải:</strong> Hồ sơ đang chọn <strong>Natural (Phổ thông)</strong> nhưng giáo án này thuộc nhóm <strong>Pro / High-Volume (VĐV Chuyên Nghiệp)</strong>. Hãy cân nhắc giảm 25–30% số hiệp hoặc đổi sang giáo án 🟢 Natural!</div>`
                     : '';
                 tierNoteEl.className = `p-2.5 rounded-lg text-[11px] font-bold leading-relaxed ${tKey === 'enhanced' ? 'bg-violet-50 border border-violet-200 text-violet-800' : (tKey === 'hybrid' ? 'bg-sky-50 border border-sky-200 text-sky-800' : 'bg-emerald-50 border border-emerald-200 text-emerald-800')}`;
                 tierNoteEl.innerHTML = `<div>${tierInfo.note}</div><div class="text-[10px] font-semibold opacity-85 mt-1">📊 Tần suất: ${tierInfo.freq} • Volume: ${tierInfo.vol} • Cường độ: ${tierInfo.rir}</div>${mismatchWarn}`;
@@ -4005,7 +4329,11 @@ function initAuthAndPermissions() {
         // 7B. QUY ĐỔI SỐNG ⇄ CHÍN, BÀN TAY & BÁT ĂN CƠM (KHÔNG CẦN CÂN TIỂU LY), ĐỔI MÓN 1 CHẠM & THỰC ĐƠN TỪNG BỮA
         // =========================================================================
         let latestGeneratedMealsText = '';
-        let isHouseholdPortionMode = false;
+        let isHouseholdPortionMode = true;
+        let isFriendlyMealMode = true;
+        let mealStylePreset = 'office_busy';
+        let selectedSupplements = [];
+        let friendlyDishVariantSeed = 0;
 
 
         /**
@@ -4250,8 +4578,286 @@ function initAuthAndPermissions() {
             }).join('');
         }
 
+        // =========================================================================
+        // D1–D4 (v13.4.0): THỰC ĐƠN THÂN THIỆN ĐỜI THƯỜNG & TAG TÙY CHỌN SUPPLEMENT
+        // =========================================================================
+        function setFriendlyMealMode(enabled) {
+            isFriendlyMealMode = !!enabled;
+            if (isFriendlyMealMode) {
+                isHouseholdPortionMode = true;
+                if (mealStylePreset === 'athlete_pro') mealStylePreset = 'office_busy';
+            } else {
+                isHouseholdPortionMode = false;
+                mealStylePreset = 'athlete_pro';
+            }
+            renderHouseholdPortionToggleUI();
+            renderFriendlyNutritionControlUI();
+            calculateAll();
+            saveWorkingDraftToLocal();
+            showToastNotification(
+                isFriendlyMealMode
+                    ? '🥗 Đã bật chế độ Thực đơn Đời thường (Dễ theo • Món Việt + Ước lượng Bát/Bàn tay)!'
+                    : '📊 Đã chuyển sang chế độ Chi Tiết (Cân Gram tiểu ly chuẩn PT/VĐV)!',
+                isFriendlyMealMode ? '🥗' : '📊'
+            );
+        }
+
+        function applyFriendlyMealPreset(presetKey) {
+            const preset = (typeof FRIENDLY_MEAL_PRESETS === 'object' && FRIENDLY_MEAL_PRESETS)
+                ? FRIENDLY_MEAL_PRESETS[presetKey]
+                : null;
+            if (!preset) return;
+
+            mealStylePreset = presetKey;
+            isFriendlyMealMode = !!preset.isFriendlyMealMode;
+            isHouseholdPortionMode = !!preset.isHouseholdPortionMode;
+
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && val !== undefined) el.value = String(val);
+            };
+            setVal('mealsCount', preset.mealsCount);
+            setVal('mealTimingMode', preset.mealTimingMode);
+            setVal('meatSource1', preset.meatSource1);
+            setVal('meatSource2', preset.meatSource2);
+            setVal('carbSource1', preset.carbSource1);
+            setVal('carbSource2', preset.carbSource2);
+            setVal('vegSource1', preset.vegSource1);
+            setVal('vegSource2', preset.vegSource2);
+            setVal('customWholeEggs', preset.customWholeEggs);
+            setVal('customEggWhites', preset.customEggWhites);
+
+            if (typeof isFamilyMealPrepMode !== 'undefined') {
+                isFamilyMealPrepMode = !!preset.isFamilyMealPrepMode;
+                if (typeof renderFamilyMealPrepUI === 'function') renderFamilyMealPrepUI();
+            }
+
+            // Reset quick-swaps cũ để áp dụng trọn vẹn bộ món mới
+            if (typeof saveMealQuickSwaps === 'function') saveMealQuickSwaps({});
+            friendlyDishVariantSeed = 0;
+
+            renderHouseholdPortionToggleUI();
+            renderFriendlyNutritionControlUI();
+            calculateAll();
+            saveWorkingDraftToLocal();
+            showToastNotification(`${preset.icon} Đã áp dụng thực đơn: ${preset.label}!`, preset.icon);
+        }
+
+        function toggleSupplementTag(tagKey) {
+            const wheyInput = document.getElementById('customWhey');
+            if (!Array.isArray(selectedSupplements)) selectedSupplements = [];
+
+            if (tagKey === 'none') {
+                selectedSupplements = [];
+                if (wheyInput) wheyInput.value = '0';
+                renderFriendlyNutritionControlUI();
+                calculateAll();
+                saveWorkingDraftToLocal();
+                showToastNotification('🥗 Đã tắt toàn bộ TPBS — thực đơn 100% thức ăn tự nhiên!', '🥗');
+                return;
+            }
+
+            const meta = (typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META)
+                ? SUPPLEMENT_TAGS_META[tagKey]
+                : null;
+            if (!meta) return;
+
+            const isAlreadyOn = selectedSupplements.includes(tagKey);
+
+            if (tagKey === 'whey_1' || tagKey === 'whey_2') {
+                selectedSupplements = selectedSupplements.filter(k => k !== 'whey_1' && k !== 'whey_2');
+                if (!isAlreadyOn) {
+                    selectedSupplements.push(tagKey);
+                    if (wheyInput) wheyInput.value = String(meta.wheyScoops || 1);
+                    showToastNotification(`${meta.icon} Đã bật ${meta.label} — tự động trừ ${meta.wheyScoops * 25}g Đạm khỏi phần thịt!`, meta.icon);
+                } else {
+                    if (wheyInput) wheyInput.value = '0';
+                    showToastNotification('🥗 Đã tắt Whey — tự động bù lại Đạm bằng thịt/cá tự nhiên!', '🥗');
+                }
+            } else {
+                if (isAlreadyOn) {
+                    selectedSupplements = selectedSupplements.filter(k => k !== tagKey);
+                    showToastNotification(`Đã gỡ tag ${meta.short}`, '💊');
+                } else {
+                    selectedSupplements.push(tagKey);
+                    showToastNotification(`${meta.icon} Đã thêm ${meta.label} (${meta.timingLabel})`, meta.icon);
+                }
+            }
+
+            renderFriendlyNutritionControlUI();
+            calculateAll();
+            saveWorkingDraftToLocal();
+        }
+
+        function syncSupplementWheyFromInput() {
+            const wheyVal = parseFloat(document.getElementById('customWhey')?.value) || 0;
+            if (!Array.isArray(selectedSupplements)) selectedSupplements = [];
+            selectedSupplements = selectedSupplements.filter(k => k !== 'whey_1' && k !== 'whey_2');
+            if (wheyVal >= 1.75) {
+                selectedSupplements.push('whey_2');
+            } else if (wheyVal > 0) {
+                selectedSupplements.push('whey_1');
+            }
+            renderFriendlyNutritionControlUI();
+        }
+
+        function renderFriendlyNutritionControlUI() {
+            const btnOn = document.getElementById('btnFriendlyModeOn');
+            const btnOff = document.getElementById('btnFriendlyModeOff');
+            if (btnOn && btnOff) {
+                btnOn.className = isFriendlyMealMode
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-orange-600 text-white shadow-xs transition'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
+                btnOff.className = !isFriendlyMealMode
+                    ? 'px-3 py-1.5 rounded-lg text-xs font-extrabold bg-zinc-900 text-white shadow-xs transition'
+                    : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
+            }
+
+            const presetBar = document.getElementById('friendlyMealPresetBar');
+            if (presetBar) {
+                presetBar.querySelectorAll('[data-meal-preset]').forEach(btn => {
+                    const key = btn.getAttribute('data-meal-preset');
+                    const active = key === mealStylePreset;
+                    btn.className = active
+                        ? 'px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border border-orange-600 bg-orange-50 text-orange-700 transition shadow-2xs'
+                        : 'px-2.5 py-1.5 rounded-xl text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
+                });
+            }
+
+            const presetDescEl = document.getElementById('friendlyMealPresetDesc');
+            if (presetDescEl && typeof FRIENDLY_MEAL_PRESETS === 'object' && FRIENDLY_MEAL_PRESETS[mealStylePreset]) {
+                presetDescEl.textContent = FRIENDLY_MEAL_PRESETS[mealStylePreset].desc;
+            }
+
+            const activeList = Array.isArray(selectedSupplements) ? selectedSupplements : [];
+            const suppBar = document.getElementById('supplementTagsControlBar');
+            if (suppBar) {
+                suppBar.querySelectorAll('[data-supp-tag]').forEach(btn => {
+                    const key = btn.getAttribute('data-supp-tag');
+                    if (key === 'none') {
+                        const isNone = activeList.length === 0;
+                        btn.className = isNone
+                            ? 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-emerald-600 bg-emerald-600 text-white transition shadow-2xs'
+                            : 'px-2.5 py-1 rounded-full text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 transition';
+                    } else {
+                        const isOn = activeList.includes(key);
+                        btn.className = isOn
+                            ? 'px-2.5 py-1 rounded-full text-[11px] font-extrabold border border-orange-600 bg-orange-600 text-white transition shadow-2xs'
+                            : 'px-2.5 py-1 rounded-full text-[11px] font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition';
+                    }
+                });
+            }
+
+            const tipEl = document.getElementById('supplementTagsStatusTip');
+            if (tipEl) {
+                if (activeList.length === 0) {
+                    tipEl.innerHTML = '🥗 Bạn đang theo chế độ <strong>100% thức ăn tự nhiên</strong> — hoàn toàn đủ Đạm &amp; Calo mà không cần mua thêm TPBS.';
+                } else {
+                    const labels = activeList
+                        .map(k => SUPPLEMENT_TAGS_META[k] ? `${SUPPLEMENT_TAGS_META[k].icon} <strong>${SUPPLEMENT_TAGS_META[k].short}</strong>` : '')
+                        .filter(Boolean);
+                    const wheyScoops = parseFloat(document.getElementById('customWhey')?.value) || 0;
+                    const wheyNote = wheyScoops > 0
+                        ? ` • <span class="text-orange-700 font-bold">Đã tự động trừ ~${Math.round(wheyScoops * 25)}g Đạm khỏi lượng thịt trong ngày!</span>`
+                        : '';
+                    tipEl.innerHTML = `💊 Đang gắn ${labels.length} TPBS vào đúng khung giờ bữa ăn: ${labels.join(' • ')}${wheyNote}`;
+                }
+            }
+        }
+
+        function shuffleFriendlyVietnameseMenu() {
+            friendlyDishVariantSeed = (friendlyDishVariantSeed + 1) % 12;
+            const mealsCount = parseInt(document.getElementById('mealsCount')?.value) || 4;
+            const vnProteins = ['chicken_breast', 'pork_lean', 'beef_lean', 'tilapia', 'salmon', 'shrimp', 'chicken_thigh'];
+            const vnCarbs = ['white_rice', 'sweet_potato', 'noodles', 'pho_banh', 'brown_rice', 'whole_bread'];
+            const nextSwaps = {};
+            for (let i = 0; i < mealsCount; i++) {
+                const pKey = vnProteins[(friendlyDishVariantSeed * 2 + i) % vnProteins.length];
+                const cKey = vnCarbs[(friendlyDishVariantSeed + i) % vnCarbs.length];
+                nextSwaps[i] = { proteinKey: pKey, carbKey: cKey };
+            }
+            if (typeof saveMealQuickSwaps === 'function') saveMealQuickSwaps(nextSwaps);
+            if (!isFriendlyMealMode) {
+                isFriendlyMealMode = true;
+                isHouseholdPortionMode = true;
+                renderHouseholdPortionToggleUI();
+                renderFriendlyNutritionControlUI();
+            }
+            calculateAll();
+            saveWorkingDraftToLocal();
+            showToastNotification('🎲 Đã đổi thực đơn kiểu Việt mới chống ngán (giữ nguyên 100% Calo & Đạm)!', '🎲');
+        }
+
+        function getSupplementsForMealSlot(idx, mealCount, isWorkoutMeal, timingMode, wheyScoopsVal) {
+            const active = Array.isArray(selectedSupplements) ? selectedSupplements : [];
+            if (active.length === 0) return [];
+            const metaMap = (typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META) ? SUPPLEMENT_TAGS_META : {};
+            const results = [];
+
+            // Xác định chỉ số bữa tập chính & bữa trước tập
+            let workoutIdx = mealCount >= 4 ? mealCount - 2 : mealCount - 1;
+            if (timingMode === 'morning') workoutIdx = 0;
+            else if (timingMode === 'evening') workoutIdx = mealCount - 1;
+            else if (timingMode === 'even') workoutIdx = Math.min(1, mealCount - 1);
+
+            const preWorkoutIdx = (timingMode === 'morning')
+                ? 0
+                : (timingMode === 'evening' ? Math.max(0, mealCount - 2) : workoutIdx);
+
+            const isMainWorkoutSlot = isWorkoutMeal || idx === workoutIdx;
+
+            active.forEach(tagKey => {
+                const m = metaMap[tagKey];
+                if (!m) return;
+                if (tagKey === 'omega_d3' && idx === 0) {
+                    results.push({ ...m, displayLabel: `${m.icon} ${m.label}` });
+                } else if (tagKey === 'whey_1' && idx === workoutIdx) {
+                    const sc = wheyScoopsVal > 0 ? wheyScoopsVal : 1;
+                    results.push({ ...m, displayLabel: `${m.icon} ${sc} muỗng Whey Protein (~${Math.round(sc * 25)}g Đạm)` });
+                } else if (tagKey === 'whey_2') {
+                    if (workoutIdx === 0 && idx === 0) {
+                        const sc = wheyScoopsVal > 0 ? wheyScoopsVal : 2;
+                        results.push({ ...m, displayLabel: `${m.icon} ${sc} muỗng Whey Protein (Sáng + Sau tập)` });
+                    } else if (idx === 0) {
+                        results.push({ ...m, displayLabel: `${m.icon} 1 muỗng Whey Protein (Sáng/Phụ)` });
+                    } else if (idx === workoutIdx) {
+                        const remain = Math.max(1, (wheyScoopsVal > 1 ? +(wheyScoopsVal - 1).toFixed(1) : 1));
+                        results.push({ ...m, displayLabel: `${m.icon} ${remain} muỗng Whey Protein (Sau tập)` });
+                    }
+                } else if (tagKey === 'creatine' && idx === workoutIdx) {
+                    results.push({ ...m, displayLabel: `${m.icon} ${m.label}` });
+                } else if (tagKey === 'electrolytes' && idx === workoutIdx) {
+                    results.push({ ...m, displayLabel: `${m.icon} ${m.label}` });
+                } else if (tagKey === 'pre_caffeine' && idx === preWorkoutIdx) {
+                    const extraWarn = (timingMode === 'evening')
+                        ? ' ⚠️ Tập tối sau 17h nên cân nhắc giảm/bỏ Caffeine để ngủ ngon'
+                        : '';
+                    results.push({ ...m, displayLabel: `${m.icon} ${m.label}`, tip: m.tip + extraWarn });
+                }
+            });
+
+            return results;
+        }
+
+        function getVietnameseDishSuggestion(proteinKey, hasEggs, mealIdx) {
+            const db = (typeof VIETNAMESE_DISH_SUGGESTIONS === 'object' && VIETNAMESE_DISH_SUGGESTIONS)
+                ? VIETNAMESE_DISH_SUGGESTIONS
+                : {};
+            let list = (proteinKey && Array.isArray(db[proteinKey])) ? db[proteinKey] : null;
+            if (mealIdx === 0 && hasEggs && (!list || mealStylePreset === 'office_busy' || mealStylePreset === 'eatclean_15m')) {
+                list = db.eggs_breakfast || list;
+            }
+            if (!list || list.length === 0) return null;
+            const picked = list[(friendlyDishVariantSeed + mealIdx) % list.length];
+            const officeTip = (mealStylePreset === 'office_busy' && mealIdx === 1 && db.office_lunch_tip)
+                ? db.office_lunch_tip
+                : '';
+            return { dish: picked.dish, tip: picked.tip, officeTip };
+        }
+
         function renderMealByMealPlan(ctx) {
             renderHouseholdPortionToggleUI();
+            renderFriendlyNutritionControlUI();
             const grid = document.getElementById('mealByMealCardsGrid');
             if (!grid) return;
 
@@ -4355,8 +4961,9 @@ function initAuthAndPermissions() {
             const structuredMeals = [];
             const checkedMeals = (typeof getTodayCheckedMeals === 'function') ? getTodayCheckedMeals() : [];
             const mealSwaps = (typeof getMealQuickSwaps === 'function') ? getMealQuickSwaps() : {};
+            const hasWheySuppTag = Array.isArray(selectedSupplements) && (selectedSupplements.includes('whey_1') || selectedSupplements.includes('whey_2'));
 
-            const SWAP_PROTEIN_KEYS = ['chicken_breast', 'beef_lean', 'pork_lean', 'tilapia', 'salmon', 'shrimp', 'duck_breast', 'squid', 'tuna_can', 'tofu'];
+            const SWAP_PROTEIN_KEYS = ['chicken_breast', 'chicken_thigh', 'beef_lean', 'pork_lean', 'tilapia', 'salmon', 'shrimp', 'duck_breast', 'squid', 'tuna_can', 'tofu'];
             const SWAP_CARB_KEYS = ['white_rice', 'brown_rice', 'sweet_potato', 'noodles', 'pho_banh', 'oats', 'banana', 'whole_bread', 'corn', 'potato'];
 
             mealConfigs.forEach((mc, idx) => {
@@ -4367,12 +4974,14 @@ function initAuthAndPermissions() {
                 const curSwap = mealSwaps[idx] || {};
                 let mealDefaultProteinKey = null;
                 let mealDefaultCarbKey = null;
+                let mealActualProteinKey = null;
 
                 const items = [];
                 const householdFormulaParts = [];
 
                 // Phân bổ trứng vào bữa sáng và Whey vào bữa tập
-                if (idx === 0 && (ctx.wholeEggs > 0 || ctx.eggWhites > 0)) {
+                const hasBreakfastEggs = idx === 0 && (ctx.wholeEggs > 0 || ctx.eggWhites > 0);
+                if (hasBreakfastEggs) {
                     const eggParts = [];
                     if (ctx.wholeEggs > 0) eggParts.push(`${ctx.wholeEggs} trứng nguyên quả`);
                     if (ctx.eggWhites > 0) eggParts.push(`${ctx.eggWhites} lòng trắng`);
@@ -4380,7 +4989,8 @@ function initAuthAndPermissions() {
                 }
 
                 const isWorkoutMeal = mc.title.includes('tập') || (idx === mealConfigs.length - 2 && mealsCount >= 4);
-                if (isWorkoutMeal && ctx.wheyScoops > 0) {
+                const slotSupplements = getSupplementsForMealSlot(idx, mealConfigs.length, isWorkoutMeal, timingMode, ctx.wheyScoops);
+                if (isWorkoutMeal && ctx.wheyScoops > 0 && !hasWheySuppTag) {
                     items.push(`🥤 <strong>${ctx.wheyScoops} muỗng Whey Protein</strong>`);
                 }
 
@@ -4396,6 +5006,7 @@ function initAuthAndPermissions() {
                         const swappedKey = (curSwap.proteinKey && FOOD_DB[curSwap.proteinKey] && FOOD_DB[curSwap.proteinKey].pro > 0) ? curSwap.proteinKey : origMeatKey;
                         const isSwappedP = swappedKey !== origMeatKey;
                         const primaryMeatKey = swappedKey;
+                        mealActualProteinKey = primaryMeatKey;
                         const primaryMeatObj = FOOD_DB[swappedKey] || origMeatObj;
                         const targetProFromMeat = (baseMeatRaw * (origMeatObj.pro || 21)) / 100;
                         const mealMeatRaw = isSwappedP
@@ -4477,6 +5088,7 @@ function initAuthAndPermissions() {
                 }
 
                 const householdSummaryLine = householdFormulaParts.join(' + ');
+                const dishSuggestion = getVietnameseDishSuggestion(mealActualProteinKey, hasBreakfastEggs, idx);
 
                 structuredMeals.push({
                     title: mc.title,
@@ -4486,12 +5098,18 @@ function initAuthAndPermissions() {
                     carb: mCarb,
                     fat: mFat,
                     householdSummary: householdSummaryLine,
+                    dishSuggestion: dishSuggestion,
+                    supplements: slotSupplements.map(s => ({ key: s.key, displayLabel: s.displayLabel, timingLabel: s.timingLabel, badgeClass: s.badgeClass })),
                     items: [...items]
                 });
 
                 const zaloHeaderLine = `${mc.title} (~${mCal} kcal | ${mPro}P-${mCarb}C-${mFat}F):`;
+                const zaloDishLine = (isFriendlyMealMode && dishSuggestion) ? `\n   🍽️ Gợi ý món: ${dishSuggestion.dish}` : '';
                 const zaloHhLine = (isHouseholdPortionMode && householdSummaryLine) ? `\n   ✋ Ước lượng nhanh: ${householdSummaryLine}` : '';
-                zaloLines.push(zaloHeaderLine + zaloHhLine + `\n   • ` + items.map(x => x.replace(/<[^>]+>/g, '')).join('\n   • '));
+                const zaloSuppLine = slotSupplements.length > 0
+                    ? `\n   💊 Bổ sung tùy chọn: ${slotSupplements.map(s => `${s.displayLabel} (${s.timingLabel})`).join(' + ')}`
+                    : '';
+                zaloLines.push(zaloHeaderLine + zaloDishLine + zaloHhLine + `\n   • ` + items.map(x => x.replace(/<[^>]+>/g, '')).join('\n   • ') + zaloSuppLine);
 
                 const isMealDone = checkedMeals.includes(idx);
                 const isDinnerPartyCard = (socialDed.hasSocialMeal && socialTargetSlot === 'dinner' && idx === mealConfigs.length - 1);
@@ -4505,6 +5123,31 @@ function initAuthAndPermissions() {
                 const isSwapOpen = window._openMealSwapIdx === idx;
                 const activePKey = curSwap.proteinKey || mealDefaultProteinKey || 'chicken_breast';
                 const activeCKey = curSwap.carbKey || mealDefaultCarbKey || 'white_rice';
+
+                const dishSuggestionBoxHtml = (isFriendlyMealMode && dishSuggestion && !isDinnerPartyCard) ? `
+                    <div class="bg-orange-50/70 border border-orange-200 rounded-xl px-2.5 py-2 space-y-1 text-[11px]">
+                        <div class="font-extrabold text-orange-800">🍽️ Gợi ý món ngon: <span class="text-slate-900">${dishSuggestion.dish}</span></div>
+                        <div class="text-slate-600 leading-snug">💡 ${dishSuggestion.tip}</div>
+                        ${dishSuggestion.officeTip ? `<div class="text-[10px] font-semibold text-slate-700 bg-white border border-orange-200/80 rounded-lg px-2 py-1 mt-1">${dishSuggestion.officeTip}</div>` : ''}
+                    </div>
+                ` : '';
+
+                const supplementBadgesHtml = slotSupplements.length > 0 ? `
+                    <div class="bg-white border border-slate-200 rounded-xl px-2.5 py-2 space-y-1.5 text-[11px]">
+                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">💊 Bổ sung tùy chọn cho bữa này</div>
+                        <div class="flex flex-wrap gap-1.5">
+                            ${slotSupplements.map(s => `
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold border ${s.badgeClass}" title="${s.tip}">
+                                    <span>${s.displayLabel}</span>
+                                    <span class="text-[10px] font-semibold opacity-80">• ${s.timingLabel}</span>
+                                </span>
+                            `).join('')}
+                        </div>
+                        <div class="text-[10px] text-slate-500 leading-snug">
+                            ${slotSupplements.map(s => `<div>• ${s.tip}</div>`).join('')}
+                        </div>
+                    </div>
+                ` : '';
 
                 const quickSwapPanelHtml = isSwapOpen ? `
                     <div class="bg-orange-50/70 border border-orange-200 rounded-xl p-2.5 space-y-2 text-[11px] no-print">
@@ -4540,9 +5183,10 @@ function initAuthAndPermissions() {
                             </div>
                             <div class="text-right">
                                 <span class="bg-white border border-slate-200 text-slate-900 font-extrabold text-[11px] px-2 py-0.5 rounded-lg">~${mCal} kcal</span>
-                                <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${mPro}g P • ${mCarb}g C • ${mFat}g F</div>
+                                <div class="text-[10px] text-slate-500 font-semibold mt-0.5">${isFriendlyMealMode ? `🥩 ~${mPro}g Đạm` : `${mPro}g P • ${mCarb}g C • ${mFat}g F`}</div>
                             </div>
                         </div>
+                        ${dishSuggestionBoxHtml}
                         ${isHouseholdPortionMode && householdSummaryLine ? `
                         <div class="bg-zinc-100 border border-zinc-300 rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-black leading-snug shadow-sm">
                             <span class="text-[10px] uppercase tracking-wider bg-zinc-900 text-white px-1.5 py-0.5 rounded mr-1">✋ Khẩu phần mắt thường</span>
@@ -4554,6 +5198,7 @@ function initAuthAndPermissions() {
                             ${items.map(it => `<li>${it}</li>`).join('')}
                         </ul>
 
+                        ${supplementBadgesHtml}
                         ${quickSwapPanelHtml}
 
                         <!-- NÚT TÍCH HOÀN THÀNH BỮA ĂN & ĐỔI MÓN 1 CHẠM (C4 v12.9.0) -->
@@ -4669,16 +5314,23 @@ function initAuthAndPermissions() {
         }
 
         function updateProfileDropdown() {
-            const profiles = getProfiles();
+            const profiles = (typeof getVisibleProfilesForCurrentUser === 'function') ? getVisibleProfilesForCurrentUser() : getProfiles();
             const select = document.getElementById('profileList');
             if (!select) return;
+            const prevVal = select.value;
+            const isSuperAdmin = (typeof isCurrentUserSuperAdmin === 'function') ? isCurrentUserSuperAdmin() : false;
             select.innerHTML = '<option value="">-- Chọn hồ sơ đã lưu --</option>';
             Object.keys(profiles).forEach(name => {
+                const p = profiles[name] || {};
                 const opt = document.createElement('option');
                 opt.value = name;
-                opt.innerText = name;
+                const ownerTag = (isSuperAdmin && p.ownerPt && p.ownerPt !== 'cuong8000') ? ` [PT: ${p.ownerPt}]` : '';
+                opt.innerText = `${name}${ownerTag}`;
                 select.appendChild(opt);
             });
+            if (prevVal && profiles[prevVal]) {
+                select.value = prevVal;
+            }
         }
 
         // =========================================================================
@@ -4919,12 +5571,17 @@ function initAuthAndPermissions() {
                 vegSource2: document.getElementById('vegSource2').value,
                 fatSourceSelect: document.getElementById('fatSourceSelect').value,
                 mealTimingMode: document.getElementById('mealTimingMode')?.value || 'afternoon',
-                isHouseholdPortionMode: typeof isHouseholdPortionMode !== 'undefined' ? !!isHouseholdPortionMode : false,
+                isHouseholdPortionMode: typeof isHouseholdPortionMode !== 'undefined' ? !!isHouseholdPortionMode : true,
+                isFriendlyMealMode: typeof isFriendlyMealMode !== 'undefined' ? !!isFriendlyMealMode : true,
+                mealStylePreset: typeof mealStylePreset !== 'undefined' ? mealStylePreset : 'office_busy',
+                selectedSupplements: (typeof selectedSupplements !== 'undefined' && Array.isArray(selectedSupplements)) ? [...selectedSupplements] : [],
                 socialMeal1: document.getElementById('socialMealSelect1')?.value || 'none',
                 socialMeal2: document.getElementById('socialMealSelect2')?.value || 'none',
                 waterCupsConsumed: typeof waterCupsConsumedCount !== 'undefined' ? waterCupsConsumedCount : 0,
                 plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
                 isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
+                isExpressWorkoutMode: typeof isExpressWorkoutMode !== 'undefined' ? !!isExpressWorkoutMode : false,
+                exerciseSetupNotes: (typeof exerciseSetupNotes === 'object' && exerciseSetupNotes) ? JSON.parse(JSON.stringify(exerciseSetupNotes)) : {},
                 athleteTier: typeof getAthleteTier === 'function' ? getAthleteTier() : 'natural',
                 mesocycleWeek: typeof currentMesocycleWeek !== 'undefined' ? (parseInt(currentMesocycleWeek) || 1) : 1,
                 selectedInjuries: selectedInjuries,
@@ -4970,11 +5627,18 @@ function initAuthAndPermissions() {
                     attendanceLog: [...(currentPtPackage.attendanceLog || [])]
                 }
             };
-            // Bảo toàn uid và tự động cập nhật timestamp riêng cho từng nhánh có thay đổi
+            // Bảo toàn uid, ownerPt và tự động cập nhật timestamp riêng cho từng nhánh có thay đổi
             const cName = stateObj.clientName || document.getElementById('profileList')?.value || '';
             const allProfs = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
             const prevProf = cName && allProfs[cName] ? allProfs[cName] : null;
             if (prevProf && prevProf.uid) stateObj.uid = prevProf.uid;
+            if (prevProf && prevProf.ownerPt) {
+                stateObj.ownerPt = prevProf.ownerPt;
+            } else {
+                stateObj.ownerPt = (typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'pt')
+                    ? currentUser.username
+                    : 'cuong8000';
+            }
             if (typeof stampChangedProfileSections === 'function') {
                 stampChangedProfileSections(prevProf, stateObj);
             }
@@ -5012,17 +5676,33 @@ function initAuthAndPermissions() {
             if (p.vegSource2) document.getElementById('vegSource2').value = p.vegSource2;
             if (p.fatSourceSelect) document.getElementById('fatSourceSelect').value = p.fatSourceSelect;
             if (p.mealTimingMode && document.getElementById('mealTimingMode')) document.getElementById('mealTimingMode').value = p.mealTimingMode;
-            isHouseholdPortionMode = !!p.isHouseholdPortionMode;
+            isFriendlyMealMode = (p.isFriendlyMealMode !== undefined) ? !!p.isFriendlyMealMode : true;
+            isHouseholdPortionMode = (p.isHouseholdPortionMode !== undefined) ? !!p.isHouseholdPortionMode : isFriendlyMealMode;
+            mealStylePreset = (p.mealStylePreset && typeof FRIENDLY_MEAL_PRESETS === 'object' && FRIENDLY_MEAL_PRESETS[p.mealStylePreset])
+                ? p.mealStylePreset
+                : (isFriendlyMealMode ? 'office_busy' : 'athlete_pro');
+            if (Array.isArray(p.selectedSupplements)) {
+                selectedSupplements = p.selectedSupplements.filter(k => typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META[k]);
+            } else {
+                const legacyWhey = parseFloat(p.customWhey) || 0;
+                selectedSupplements = legacyWhey >= 1.75 ? ['whey_2'] : (legacyWhey > 0 ? ['whey_1'] : []);
+            }
             if (typeof renderHouseholdPortionToggleUI === 'function') renderHouseholdPortionToggleUI();
+            if (typeof renderFriendlyNutritionControlUI === 'function') renderFriendlyNutritionControlUI();
             if (typeof populateSocialMealSelects === 'function') populateSocialMealSelects();
             if (document.getElementById('socialMealSelect1')) document.getElementById('socialMealSelect1').value = p.socialMeal1 || 'none';
             if (document.getElementById('socialMealSelect2')) document.getElementById('socialMealSelect2').value = p.socialMeal2 || 'none';
             waterCupsConsumedCount = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
             plateauCalorieAdjustment = Number.isFinite(parseInt(p.plateauCalorieAdjustment)) ? parseInt(p.plateauCalorieAdjustment) : 0;
             isDeloadWeek = !!p.isDeloadWeek;
+            isExpressWorkoutMode = !!p.isExpressWorkoutMode;
+            exerciseSetupNotes = (p.exerciseSetupNotes && typeof p.exerciseSetupNotes === 'object' && !Array.isArray(p.exerciseSetupNotes))
+                ? JSON.parse(JSON.stringify(p.exerciseSetupNotes))
+                : {};
             currentAthleteTier = (p.athleteTier === 'enhanced') ? 'enhanced' : 'natural';
             currentMesocycleWeek = Math.max(1, parseInt(p.mesocycleWeek) || 1);
             if (typeof renderDeloadModeUI === 'function') renderDeloadModeUI();
+            if (typeof renderExpressWorkoutModeUI === 'function') renderExpressWorkoutModeUI();
             if (typeof renderAthleteTierUI === 'function') renderAthleteTierUI();
             if (typeof renderMesocycleTrackerUI === 'function') renderMesocycleTrackerUI();
 
@@ -5111,7 +5791,7 @@ function initAuthAndPermissions() {
 
         async function saveProfile() {
             assertPermission('saveProfile');
-            if (!currentUser || currentUser.role !== 'admin') {
+            if (!isCurrentUserCoachOrAdmin()) {
                 showToastNotification('Học viên không có quyền sửa đổi hoặc lưu vào Kho dữ liệu!', '🔒');
                 return;
             }
@@ -5124,12 +5804,13 @@ function initAuthAndPermissions() {
 
         
         function restoreActiveProfileAndWorkoutPlan() {
-            const profiles = getProfiles();
+            const allProfiles = getProfiles();
+            const visibleProfiles = (typeof getVisibleProfilesForCurrentUser === 'function') ? getVisibleProfilesForCurrentUser() : allProfiles;
             const pList = document.getElementById('profileList');
             if (currentUser) {
                 if ((currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.assignedProfile) {
                     const pName = currentUser.assignedProfile;
-                    if (profiles[pName]) {
+                    if (allProfiles[pName]) {
                         if (pList) {
                             pList.value = pName;
                             pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
@@ -5137,18 +5818,36 @@ function initAuthAndPermissions() {
                         loadSelectedProfile();
                         return true;
                     }
-                } else if (currentUser.role === 'admin' || currentUser.actualRole === 'admin') {
+                } else if (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt') {
                     if (pList) pList.disabled = false;
                     const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-                    if (activePName && profiles[activePName]) {
+                    if (activePName && visibleProfiles[activePName]) {
                         if (pList) pList.value = activePName;
                         loadSelectedProfile();
                         return true;
                     }
+                    const visibleKeys = Object.keys(visibleProfiles);
+                    if (visibleKeys.length > 0) {
+                        if (pList) pList.value = visibleKeys[0];
+                        loadSelectedProfile();
+                        return true;
+                    }
+                    // PT mới chưa tạo học viên nào -> làm sạch form để không rò rỉ dữ liệu PT/Admin khác
+                    if (currentUser.actualRole === 'pt') {
+                        if (pList) pList.value = '';
+                        const nameEl = document.getElementById('clientName');
+                        if (nameEl) nameEl.value = '';
+                        selectedInjuries = [];
+                        currentWeightLogs = [];
+                        if (typeof createEmptyWeeklyWorkoutPlan === 'function') {
+                            weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
+                        }
+                    }
+                    return false;
                 }
             } else {
                 const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-                if (activePName && profiles[activePName]) {
+                if (activePName && allProfiles[activePName]) {
                     if (pList) pList.value = activePName;
                     loadSelectedProfile();
                     return true;
@@ -5163,6 +5862,11 @@ function loadSelectedProfile() {
             if (!name) return;
             const p = getProfiles()[name];
             if (!p) return;
+            if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(p, name)) {
+                showToastNotification('⛔ Bạn không có quyền truy cập hồ sơ học viên của PT khác!', '🔒');
+                if (pList) pList.value = '';
+                return;
+            }
             _isLoadingProfile = true;
             try {
                 p.clientName = name;
@@ -5182,7 +5886,7 @@ function loadSelectedProfile() {
 
         function deleteProfile() {
             assertPermission('deleteProfile');
-            if (!currentUser || currentUser.role !== 'admin') {
+            if (!isCurrentUserCoachOrAdmin()) {
                 showToastNotification('Học viên không có quyền xóa hồ sơ trong Kho dữ liệu!', '🔒');
                 return;
             }
@@ -5191,12 +5895,18 @@ function loadSelectedProfile() {
                 showToastNotification('Vui lòng chọn một hồ sơ trong danh sách để xóa!', '⚠️');
                 return;
             }
+            const targetProf = getProfiles()[name];
+            if (targetProf && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(targetProf, name)) {
+                showToastNotification('⛔ Bạn chỉ được xóa hồ sơ học viên do mình tạo!', '🔒');
+                return;
+            }
             openConfirmModal('delete_single_profile', name);
         }
 
         function exportFullBackupJSON() {
-            if (!currentUser || currentUser.role !== 'admin') {
-                showToastNotification('Chỉ PT / Quản trị viên mới có quyền xuất bản sao lưu!', '🔒');
+            assertPermission('exportFullBackupJSON');
+            if (!isCurrentUserSuperAdmin()) {
+                showToastNotification('Chỉ Quản trị viên tổng (Admin) mới có quyền xuất bản sao lưu toàn hệ thống!', '🔒');
                 return;
             }
             // Mặc định xuất file JSON nhẹ không chứa Base64 ảnh Before/After
@@ -5223,8 +5933,9 @@ function loadSelectedProfile() {
         }
 
         function importFullBackupJSON(event) {
-            if (!currentUser || currentUser.role !== 'admin') {
-                showToastNotification('Chỉ PT / Quản trị viên mới có quyền khôi phục dữ liệu!', '🔒');
+            assertPermission('importFullBackupJSON');
+            if (!isCurrentUserSuperAdmin()) {
+                showToastNotification('Chỉ Quản trị viên tổng (Admin) mới có quyền khôi phục dữ liệu toàn hệ thống!', '🔒');
                 return;
             }
             const file = event.target.files[0];
@@ -5844,7 +6555,7 @@ function loadSelectedProfile() {
             const p = useSavedProfile ? profiles[targetClientName] : null;
 
             const name = useSavedProfile ? targetClientName : (document.getElementById('clientName')?.value.trim() || 'Học viên');
-            const tier = (useSavedProfile ? p.athleteTier : getAthleteTier()) === 'enhanced' ? '🟣 Enhanced' : '🟢 Natural';
+            const tier = (useSavedProfile ? p.athleteTier : getAthleteTier()) === 'enhanced' ? '🟣 Pro / High-Volume (VĐV Chuyên Nghiệp)' : '🟢 Natural';
             const curW = useSavedProfile ? (p.weight || 70) : (document.getElementById('weight')?.value || 70);
             const targetW = useSavedProfile ? (p.targetWeight || 68) : (document.getElementById('targetWeight')?.value || 68);
             const wLogs = useSavedProfile ? (Array.isArray(p.weightLogs) ? p.weightLogs : []) : (Array.isArray(currentWeightLogs) ? currentWeightLogs : []);
@@ -6573,13 +7284,13 @@ function loadSelectedProfile() {
                     try { localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(slimDraft)); } catch (e2) {}
                 }
 
-                // CHỈ tài khoản Admin mới được phép ghi đè lịch tập cố định (vd: FST-7) vào hồ sơ học viên
+                // CHỈ Admin / PT sở hữu hồ sơ mới được phép ghi đè lịch tập cố định (vd: FST-7) vào hồ sơ học viên
                 const selectedProfName = (document.getElementById('profileList')?.value || '').trim();
                 const inputClientName = (document.getElementById('clientName')?.value || '').trim();
                 const activeProfName = selectedProfName || inputClientName;
                 if (activeProfName && isCurrentUserAdmin() && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
                     const profiles = getProfiles();
-                    if (profiles[activeProfName]) {
+                    if (profiles[activeProfName] && (typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(profiles[activeProfName], activeProfName))) {
                         const clonedPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
                         const prevPlanStr = JSON.stringify(profiles[activeProfName].workoutPlan || {});
                         const nextPlanStr = JSON.stringify(clonedPlan);
@@ -6599,7 +7310,7 @@ function loadSelectedProfile() {
 
                 const statusText = document.getElementById('autoSaveStatusText');
                 if (statusText) statusText.innerText = `Đã lưu tạm lúc ${currentDraft.lastSavedAt}`;
-                if (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin') {
+                if (typeof isCurrentUserCoachOrAdmin === 'function' && isCurrentUserCoachOrAdmin()) {
                     setUnsavedChangesFlag(true);
                 }
                 updateSavedProfilesBadges();
@@ -6633,8 +7344,8 @@ function loadSelectedProfile() {
 
         async function quickSaveCurrentData(fromModal = false) {
             assertPermission('saveProfile');
-            if (!currentUser || currentUser.role !== 'admin') {
-                showToastNotification('Chức năng Lưu vào Kho dữ liệu chỉ dành riêng cho PT!', '🔒');
+            if (!isCurrentUserCoachOrAdmin()) {
+                showToastNotification('Chức năng Lưu vào Kho dữ liệu chỉ dành riêng cho Huấn luyện viên (Admin / PT)!', '🔒');
                 return;
             }
             let name = document.getElementById('clientName').value.trim();
@@ -6646,8 +7357,19 @@ function loadSelectedProfile() {
             }
 
             const profiles = getProfiles();
+            const prevProfile = profiles[name];
+
+            // Bảo vệ phân quyền Multi-PT: PT không được ghi đè hồ sơ của Admin hoặc PT khác
+            if (prevProfile && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(prevProfile, name)) {
+                showToastNotification(`⛔ Hồ sơ "${name}" thuộc PT khác — vui lòng đặt tên khác!`, '🔒');
+                return;
+            }
+
             const state = collectCurrentScreenState();
             state.clientName = name;
+            state.ownerPt = (prevProfile && prevProfile.ownerPt)
+                ? prevProfile.ownerPt
+                : (isCurrentUserPtOnly() ? currentUser.username : 'cuong8000');
             // 1. Đảm bảo deep-clone weeklyWorkoutPlan vào profiles[clientName].workoutPlan kèm workoutUpdatedAt = Date.now()
             state.workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
             state.workoutUpdatedAt = Date.now();
@@ -6656,7 +7378,6 @@ function loadSelectedProfile() {
             state.rmDeadlift = document.getElementById('rmDeadlift')?.value || 165;
             state.savedAt = new Date().toLocaleString('vi-VN');
 
-            const prevProfile = profiles[name];
             const changes = prevProfile ? diffScreenStatesForAudit(prevProfile, state) : ['Khởi tạo mới hồ sơ'];
             profiles[name] = state;
             saveProfilesSafe(profiles);
@@ -6675,11 +7396,11 @@ function loadSelectedProfile() {
                 document.getElementById('profileList').value = clientName;
             }
 
-            // 4. Tự động kiểm tra userAccounts: nếu có tài khoản học viên trùng tên hoặc đang gắn assignedProfile === clientName, cập nhật đồng bộ assignedProfile = clientName và lưu lại macro_accounts_v11
+            // 4. Tự động kiểm tra userAccounts thuộc quyền quản lý: cập nhật đồng bộ assignedProfile = clientName
             let accountsChanged = false;
             if (Array.isArray(userAccounts)) {
                 userAccounts.forEach(acc => {
-                    if (acc.role === 'member') {
+                    if (acc.role === 'member' && (typeof canCurrentUserManageAccount !== 'function' || canCurrentUserManageAccount(acc))) {
                         if (acc.username === name || acc.displayName === name || acc.assignedProfile === name) {
                             acc.assignedProfile = name;
                             accountsChanged = true;
@@ -6693,6 +7414,7 @@ function loadSelectedProfile() {
             }
 
             updateSavedProfilesBadges();
+            if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
 
             if (fromModal) renderSavedProfilesManagerList();
 
@@ -6705,7 +7427,8 @@ function loadSelectedProfile() {
         }
 
         function updateSavedProfilesBadges() {
-            const count = Object.keys(getProfiles()).length;
+            const visible = (typeof getVisibleProfilesForCurrentUser === 'function') ? getVisibleProfilesForCurrentUser() : getProfiles();
+            const count = Object.keys(visible).length;
             const badge1 = document.getElementById('savedProfilesCountBadge');
             const badge2 = document.getElementById('modalProfileCount');
             if (badge1) badge1.innerText = count;
@@ -6713,8 +7436,8 @@ function loadSelectedProfile() {
         }
 
         function openDataManagerModal() {
-            if (!currentUser || currentUser.role !== 'admin') {
-                showToastNotification('Kho dữ liệu và quản lý hồ sơ chỉ dành riêng cho Huấn luyện viên (PT)!', '🔒');
+            if (!isCurrentUserCoachOrAdmin()) {
+                showToastNotification('Kho dữ liệu và quản lý hồ sơ chỉ dành riêng cho Huấn luyện viên (Admin / PT)!', '🔒');
                 return;
             }
             const modal = document.getElementById('dataManagerModal');
@@ -6735,12 +7458,13 @@ function loadSelectedProfile() {
         function renderSavedProfilesManagerList() {
             const container = document.getElementById('savedProfilesManagerList');
             if (!container) return;
-            const profiles = getProfiles();
+            const profiles = (typeof getVisibleProfilesForCurrentUser === 'function') ? getVisibleProfilesForCurrentUser() : getProfiles();
             const keys = Object.keys(profiles);
+            const isSuperAdmin = (typeof isCurrentUserSuperAdmin === 'function') ? isCurrentUserSuperAdmin() : false;
             container.innerHTML = '';
 
             if (keys.length === 0) {
-                container.innerHTML = `<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200 italic">Hiện chưa có hồ sơ học viên nào được lưu.</div>`;
+                container.innerHTML = `<div class="p-6 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200 italic">Hiện chưa có hồ sơ học viên nào do bạn tạo.</div>`;
                 return;
             }
 
@@ -6748,13 +7472,17 @@ function loadSelectedProfile() {
                 const p = profiles[pName];
                 const savedTime = p.savedAt ? ` • Lưu lúc: ${p.savedAt}` : '';
                 const injCount = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.length : 0;
+                const ownerBadge = (isSuperAdmin && p.ownerPt && p.ownerPt !== 'cuong8000')
+                    ? `<span class="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] px-1.5 py-0.5 rounded font-bold">🏋️ PT: ${escapeHtmlVi(p.ownerPt)}</span>`
+                    : '';
 
                 const row = document.createElement('div');
                 row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 hover:bg-zinc-50 border border-slate-200 transition';
                 row.innerHTML = `
                     <div>
-                        <div class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
-                            <span>👤 ${pName}</span>
+                        <div class="font-bold text-slate-800 text-xs flex flex-wrap items-center gap-1.5">
+                            <span>👤 ${escapeHtmlVi(pName)}</span>
+                            ${ownerBadge}
                             ${injCount > 0 ? `<span class="bg-zinc-100 text-black text-[10px] px-1.5 py-0.5 rounded font-bold">🩺 ${injCount} bệnh lý</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-500 mt-0.5">
@@ -6775,8 +7503,13 @@ function loadSelectedProfile() {
         }
 
         function loadProfileFromManager(pName) {
-            if (!currentUser || currentUser.role !== 'admin') {
+            if (!isCurrentUserCoachOrAdmin()) {
                 showToastNotification('Học viên không có quyền xem hoặc tải hồ sơ học viên khác!', '🔒');
+                return;
+            }
+            const targetProf = getProfiles()[pName];
+            if (targetProf && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(targetProf, pName)) {
+                showToastNotification('⛔ Bạn không có quyền truy cập hồ sơ học viên của PT khác!', '🔒');
                 return;
             }
             document.getElementById('profileList').value = pName;
@@ -6788,9 +7521,17 @@ function loadSelectedProfile() {
         }
 
         function openConfirmModal(actionType, targetKey = null) {
-            if (['delete_single_profile', 'delete_all_profiles', 'factory_reset', 'reset_form'].includes(actionType)) {
-                if (!currentUser || currentUser.role !== 'admin') {
-                    showToastNotification('Thao tác quản lý dữ liệu này chỉ dành riêng cho PT!', '🔒');
+            const superAdminOnlyConfirm = ['delete_all_profiles', 'factory_reset', 'clear_audit_logs'];
+            const coachAllowedConfirm = ['delete_single_profile', 'reset_form', 'clear_account_password', 'delete_user_account'];
+
+            if (superAdminOnlyConfirm.includes(actionType)) {
+                if (!isCurrentUserSuperAdmin()) {
+                    showToastNotification('⛔ Thao tác hệ thống này chỉ dành riêng cho Quản trị viên tổng (Admin)!', '🔒');
+                    return;
+                }
+            } else if (coachAllowedConfirm.includes(actionType)) {
+                if (!isCurrentUserCoachOrAdmin()) {
+                    showToastNotification('Thao tác quản lý dữ liệu này chỉ dành riêng cho Huấn luyện viên (Admin / PT)!', '🔒');
                     return;
                 }
             }
@@ -6822,6 +7563,18 @@ function loadSelectedProfile() {
                 titleEl.innerText = '🗑️ Xóa toàn bộ Nhật ký chỉnh sửa?';
                 descEl.innerText = 'Toàn bộ lịch sử chỉnh sửa dữ liệu học viên trên máy sẽ bị xóa sạch.';
                 btnExec.innerText = 'Xóa nhật ký';
+            } else if (actionType === 'clear_account_password') {
+                const acc = userAccounts[targetKey];
+                const uLabel = acc ? `${acc.displayName || acc.username} (${acc.username})` : `#${targetKey}`;
+                titleEl.innerText = `🧹 Xóa mật khẩu tài khoản "${uLabel}"?`;
+                descEl.innerText = 'Mật khẩu cục bộ sẽ bị xóa trống (tài khoản sẽ tạm khóa đăng nhập cho đến khi bạn dùng nút 🔑 Sửa MK để cấp mật khẩu mới).';
+                btnExec.innerText = 'Xóa mật khẩu';
+            } else if (actionType === 'delete_user_account') {
+                const acc = userAccounts[targetKey];
+                const uLabel = acc ? `${acc.displayName || acc.username} (${acc.username})` : `#${targetKey}`;
+                titleEl.innerText = `🗑️ Xóa vĩnh viễn tài khoản "${uLabel}"?`;
+                descEl.innerText = 'Tài khoản đăng nhập này sẽ bị xóa khỏi danh sách (hồ sơ bài tập & dinh dưỡng của học viên vẫn được giữ nguyên trong Kho hồ sơ).';
+                btnExec.innerText = 'Xóa tài khoản';
             }
 
             btnExec.onclick = executeConfirmedAction;
@@ -6839,8 +7592,16 @@ function loadSelectedProfile() {
             const target = pendingConfirmTarget;
             closeConfirmModal();
 
-            if (['delete_single_profile', 'delete_all_profiles', 'factory_reset', 'reset_form', 'clear_audit_logs'].includes(action)) {
-                if (!currentUser || currentUser.role !== 'admin') {
+            const superAdminOnlyConfirm = ['delete_all_profiles', 'factory_reset', 'clear_audit_logs'];
+            const coachAllowedConfirm = ['delete_single_profile', 'reset_form', 'clear_account_password', 'delete_user_account'];
+
+            if (superAdminOnlyConfirm.includes(action)) {
+                if (!isCurrentUserSuperAdmin()) {
+                    showToastNotification('⛔ Chỉ Quản trị viên tổng (Admin) mới có quyền thực hiện thao tác này!', '⛔');
+                    return;
+                }
+            } else if (coachAllowedConfirm.includes(action)) {
+                if (!isCurrentUserCoachOrAdmin()) {
                     showToastNotification('Bạn không có quyền thực hiện thay đổi hoặc xóa Kho dữ liệu!', '⛔');
                     return;
                 }
@@ -6851,6 +7612,51 @@ function loadSelectedProfile() {
                 localStorage.removeItem(STUDENT_AUDIT_LOG_KEY);
                 renderAuditLogsUI();
                 showToastNotification('Đã xóa sạch nhật ký lịch sử chỉnh sửa!', '🗑️');
+                return;
+            }
+
+            if (action === 'clear_account_password' && target !== null && target !== undefined) {
+                const acc = userAccounts[target];
+                if (!acc) return;
+                if (acc.username === 'cuong8000') {
+                    showToastNotification('⛔ Không thể xóa mật khẩu Admin gốc — hãy dùng 🔑 Sửa MK!', '🔒');
+                    return;
+                }
+                if (typeof canCurrentUserManageAccount === 'function' && !canCurrentUserManageAccount(acc)) {
+                    showToastNotification('⛔ Bạn không có quyền xóa mật khẩu tài khoản này!', '🔒');
+                    return;
+                }
+                acc.password = '';
+                if (_revealedAccountPasswordIdx === target) _revealedAccountPasswordIdx = null;
+                saveUserAccountsSafe();
+                renderAccountsTableUI();
+                if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                    await pushAllDataToCloud(false);
+                }
+                showToastNotification(`🧹 Đã xóa mật khẩu của "${acc.username}" (tài khoản tạm khóa cho tới khi cấp MK mới)!`, '🔒');
+                return;
+            }
+
+            if (action === 'delete_user_account' && target !== null && target !== undefined) {
+                const acc = userAccounts[target];
+                if (!acc) return;
+                if (acc.username === 'cuong8000') {
+                    showToastNotification('⛔ Không thể xóa tài khoản Admin gốc!', '🔒');
+                    return;
+                }
+                if (typeof canCurrentUserManageAccount === 'function' && !canCurrentUserManageAccount(acc)) {
+                    showToastNotification('⛔ Bạn không có quyền xóa tài khoản này!', '🔒');
+                    return;
+                }
+                const removedUsername = acc.username;
+                userAccounts.splice(target, 1);
+                if (_revealedAccountPasswordIdx === target) _revealedAccountPasswordIdx = null;
+                saveUserAccountsSafe();
+                renderAccountsTableUI();
+                if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                    await pushAllDataToCloud(false);
+                }
+                showToastNotification(`🗑️ Đã xóa tài khoản "${removedUsername}"!`, '✅');
                 return;
             }
 
@@ -6870,6 +7676,10 @@ function loadSelectedProfile() {
                 showToastNotification('Đã làm mới toàn bộ form nhập liệu!', '🧹');
             } else if (action === 'delete_single_profile' && target) {
                 const profiles = getProfiles();
+                if (profiles[target] && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(profiles[target], target)) {
+                    showToastNotification('⛔ Bạn chỉ được xóa hồ sơ học viên do mình tạo!', '🔒');
+                    return;
+                }
                 const targetUid = resolveUidForClientProfile(target);
                 delete profiles[target];
                 saveProfilesSafe(profiles);
@@ -6886,7 +7696,9 @@ function loadSelectedProfile() {
                             if (targetUserUrl) await fetch(targetUserUrl, { method: 'DELETE' });
                         }
                     } catch (eDel) { console.warn('Cloud delete profile branch error:', eDel); }
-                    await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                    if (isCurrentUserSuperAdmin()) {
+                        await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                    }
                 }
                 showToastNotification(`Đã xóa hồ sơ "${target}" trên cả máy và Cloud!`, '🗑️');
             } else if (action === 'delete_all_profiles') {
@@ -7179,11 +7991,102 @@ function loadSelectedProfile() {
         let workoutSessionHistory = [];
         let exercisePrRecords = {};
         let isDeloadWeek = false;
+        let isExpressWorkoutMode = false;
+        let exerciseSetupNotes = {};
 
         function getDeloadEffectiveSets(rawSets) {
             const s = Math.max(0, parseInt(rawSets) || 0);
-            if (!isDeloadWeek || s === 0) return s;
-            return Math.max(1, Math.round(s * 0.6));
+            if (s === 0) return 0;
+            let eff = s;
+            if (isDeloadWeek) eff = Math.max(1, Math.round(eff * 0.6));
+            if (isExpressWorkoutMode) eff = Math.min(2, eff);
+            return eff;
+        }
+
+        function getEffectiveRestSeconds(rawRest, isSupersetA1 = false) {
+            if (isSupersetA1) return 0;
+            const r = Math.max(0, parseInt(rawRest) || 60);
+            if (isExpressWorkoutMode) return Math.min(60, r);
+            return r;
+        }
+
+        function estimateWorkoutDurationMinutes(items) {
+            if (!Array.isArray(items) || items.length === 0) return 0;
+            let totalSec = 5 * 60; // 5 phút khởi động chuẩn
+            items.forEach((ex, idx) => {
+                const effSets = getDeloadEffectiveSets(ex.sets);
+                const isSupersetA1 = !!(ex.linkedWithNext && idx < items.length - 1);
+                const effRest = getEffectiveRestSeconds(ex.rest || 60, isSupersetA1);
+                // Kiểm tra bài Cardio (VD: "20-30 phút")
+                const repStr = String(ex.reps || '').toLowerCase();
+                const minMatch = repStr.match(/(\d+)\s*(?:-\s*(\d+))?\s*(?:phút|p\b|min)/i);
+                if (minMatch) {
+                    const mins = minMatch[2] ? Math.round((parseInt(minMatch[1]) + parseInt(minMatch[2])) / 2) : parseInt(minMatch[1]);
+                    totalSec += Math.max(5, mins) * 60;
+                } else {
+                    // Mỗi hiệp ~45 giây thực hiện + thời gian nghỉ + 30s chuyển bài
+                    totalSec += effSets * (45 + effRest) + 30;
+                }
+            });
+            return Math.max(10, Math.round(totalSec / 60));
+        }
+
+        function getExerciseSetupNote(ex) {
+            if (!ex) return '';
+            const key = String(ex.id || ex.name || '').trim();
+            if (!key) return '';
+            if (exerciseSetupNotes && typeof exerciseSetupNotes[key] === 'string') {
+                return exerciseSetupNotes[key];
+            }
+            return ex.setupNote || '';
+        }
+
+        function setExerciseSetupNote(ex, noteText) {
+            if (!ex) return;
+            const key = String(ex.id || ex.name || '').trim();
+            if (!key) return;
+            if (!exerciseSetupNotes || typeof exerciseSetupNotes !== 'object') exerciseSetupNotes = {};
+            const cleaned = String(noteText || '').trim();
+            if (cleaned) {
+                exerciseSetupNotes[key] = cleaned;
+                ex.setupNote = cleaned;
+            } else {
+                delete exerciseSetupNotes[key];
+                delete ex.setupNote;
+            }
+            saveWorkingDraftToLocal();
+        }
+
+        function renderExpressWorkoutModeUI() {
+            const btn = document.getElementById('btnToggleExpressWorkoutMode');
+            const banner = document.getElementById('expressWorkoutActiveBanner');
+            if (btn) {
+                if (isExpressWorkoutMode) {
+                    btn.className = 'px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white border border-orange-600 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-md';
+                    btn.innerHTML = '<span>⚡ Tập nhanh 30p (Express): ĐANG BẬT</span>';
+                } else {
+                    btn.className = 'px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 text-xs font-extrabold rounded-lg transition flex items-center gap-1 shadow-sm';
+                    btn.innerHTML = '<span>⚡ Tập nhanh 30p (Express): TẮT</span>';
+                }
+            }
+            if (banner) {
+                banner.classList.toggle('hidden', !isExpressWorkoutMode);
+            }
+        }
+
+        function toggleExpressWorkoutMode() {
+            isExpressWorkoutMode = !isExpressWorkoutMode;
+            renderExpressWorkoutModeUI();
+            renderCurrentDayWorkout();
+            if (typeof renderDaySelector === 'function') renderDaySelector();
+            saveWorkingDraftToLocal();
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const estMin = estimateWorkoutDurationMinutes(plan?.items || []);
+            if (isExpressWorkoutMode) {
+                showToastNotification(`⚡ Đã BẬT Tập nhanh 30p (Express): Rút tối đa 2 hiệp/bài & nghỉ 60s (Dự kiến ~${estMin} phút — giữ nguyên lịch gốc)!`, '⚡');
+            } else {
+                showToastNotification(`🏋️ Đã TẮT Chế độ Express: Khôi phục đầy đủ số hiệp & thời gian nghỉ chuẩn (~${estMin} phút)!`, '💪');
+            }
         }
 
         function getDeloadReducedWeight(weightVal) {
@@ -7396,7 +8299,9 @@ function loadSelectedProfile() {
             saveWorkingDraftToLocal();
         }
 
-        function quickSwapSameMuscleExercise(idx) {
+        let _busyMachineSwapContext = { idx: -1, fromFocus: false };
+
+        function quickSwapSameMuscleExercise(idx, fromFocus = false) {
             const plan = weeklyWorkoutPlan[currentSelectedDay];
             if (!plan || !plan.items[idx]) return;
             const currentEx = plan.items[idx];
@@ -7409,32 +8314,104 @@ function loadSelectedProfile() {
                 else if (m.includes('lưng') || m.includes('xô') || m.includes('back')) targetCat = 'back';
                 else if (m.includes('chân') || m.includes('đùi') || m.includes('mông') || m.includes('bắp chân')) targetCat = 'legs';
                 else if (m.includes('vai') || m.includes('shoulder')) targetCat = 'shoulders';
+                else if (m.includes('cẳng tay') || m.includes('cổ tay')) targetCat = 'forearms';
+                else if (m.includes('cardio') || m.includes('tim mạch')) targetCat = 'cardio';
                 else targetCat = 'arms';
             }
 
-            let candidates = EXERCISE_LIBRARY.filter(e => e.cat === targetCat && getExerciseWarnings(e.id).length === 0);
-            if (candidates.length === 0) {
-                candidates = EXERCISE_LIBRARY.filter(e => e.cat === targetCat);
+            const allSameCat = EXERCISE_LIBRARY.filter(e => e.cat === targetCat && e.id !== currentEx.id && e.name !== currentEx.name);
+            if (allSameCat.length === 0) {
+                showToastNotification('Không tìm thấy bài thay thế khác trong cùng nhóm cơ!', '⚠️');
+                return;
             }
-            if (candidates.length === 0) return;
 
-            const curPos = candidates.findIndex(e => e.id === currentEx.id || e.name === currentEx.name);
-            const nextEx = candidates[(curPos + 1) % candidates.length];
+            // Ưu tiên: (1) Không cảnh báo chấn thương, (2) Khác thiết bị máy đang bận
+            const curEquip = currentLib?.equipment || currentEx.equipment || '';
+            const sorted = [...allSameCat].sort((a, b) => {
+                const warnA = (typeof getExerciseWarnings === 'function' ? getExerciseWarnings(a.id).length : 0) > 0 ? 1 : 0;
+                const warnB = (typeof getExerciseWarnings === 'function' ? getExerciseWarnings(b.id).length : 0) > 0 ? 1 : 0;
+                if (warnA !== warnB) return warnA - warnB;
+                const diffEquipA = (a.equipment && a.equipment !== curEquip) ? 0 : 1;
+                const diffEquipB = (b.equipment && b.equipment !== curEquip) ? 0 : 1;
+                return diffEquipA - diffEquipB;
+            });
+
+            const modal = document.getElementById('busyMachineSwapModal');
+            const listEl = document.getElementById('busyMachineSwapList');
+            const titleEl = document.getElementById('busyMachineSwapTitle');
+            const subEl = document.getElementById('busyMachineSwapSub');
+
+            if (!modal || !listEl) {
+                // Fallback an toàn nếu DOM modal không có
+                applyBusyMachineSwap(sorted[0].id, idx, fromFocus);
+                return;
+            }
+
+            _busyMachineSwapContext = { idx, fromFocus: !!fromFocus };
+            if (titleEl) titleEl.innerText = `Đổi bài thay thế: ${currentEx.name.split('(')[0].trim()}`;
+            if (subEl) subEl.innerText = `Tìm thấy ${sorted.length} bài cùng nhóm cơ — ưu tiên máy khác đang trống & an toàn khớp`;
+
+            listEl.innerHTML = sorted.slice(0, 12).map(cand => {
+                const warnings = typeof getExerciseWarnings === 'function' ? getExerciseWarnings(cand.id) : [];
+                const isSafe = warnings.length === 0;
+                const equipBadge = typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(cand, false) : '';
+                const isOtherMachine = curEquip && cand.equipment && cand.equipment !== curEquip;
+                const safeId = String(cand.id).replace(/'/g, "\\'");
+                return `
+                    <button type="button" onclick="applyBusyMachineSwap('${safeId}')" class="w-full text-left p-3 rounded-2xl border transition flex items-start justify-between gap-2.5 ${isSafe ? 'bg-slate-50 hover:bg-orange-50 border-slate-200 hover:border-orange-300' : 'bg-amber-50/60 hover:bg-amber-50 border-amber-200'}">
+                        <div class="space-y-1 min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                ${equipBadge}
+                                ${isOtherMachine ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">✓ Khác máy đang bận</span>' : ''}
+                                ${!isSafe ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold">⚠️ Lưu ý chấn thương</span>' : ''}
+                            </div>
+                            <div class="font-extrabold text-slate-900 text-xs leading-snug">${cand.name}</div>
+                            <div class="text-[11px] text-slate-500">🎯 ${cand.muscle} • Gợi ý ${cand.defaultSets}×${cand.defaultReps}</div>
+                        </div>
+                        <span class="px-2.5 py-1.5 rounded-xl bg-orange-600 text-white text-[11px] font-extrabold flex-shrink-0 self-center">Chọn</span>
+                    </button>
+                `;
+            }).join('');
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeBusyMachineSwapModal() {
+            const modal = document.getElementById('busyMachineSwapModal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function applyBusyMachineSwap(newExId, overrideIdx = null, overrideFromFocus = null) {
+            const idx = (overrideIdx !== null && overrideIdx >= 0) ? overrideIdx : _busyMachineSwapContext.idx;
+            const fromFocus = (overrideFromFocus !== null) ? !!overrideFromFocus : !!_busyMachineSwapContext.fromFocus;
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            if (!plan || !plan.items[idx]) return;
+            const currentEx = plan.items[idx];
+            const nextEx = EXERCISE_LIBRARY.find(e => e.id === newExId);
+            if (!nextEx) return;
 
             plan.items[idx] = {
                 id: nextEx.id,
                 name: nextEx.name,
                 muscle: nextEx.muscle,
+                equipment: nextEx.equipment || '',
                 sets: currentEx.sets || nextEx.defaultSets,
                 reps: currentEx.reps || nextEx.defaultReps,
                 note: currentEx.note || 'RPE 8',
                 rest: currentEx.rest || nextEx.defaultRest,
-                techniqueTag: currentEx.techniqueTag || ''
+                tempo: currentEx.tempo || '3-0-1-0',
+                rir: currentEx.rir || '1-2 RIR',
+                techniqueTag: currentEx.techniqueTag || '',
+                linkedWithNext: !!currentEx.linkedWithNext
             };
+            closeBusyMachineSwapModal();
             renderCurrentDayWorkout();
             renderDaySelector();
+            if (fromFocus && typeof renderGymFocusModeUI === 'function') {
+                renderGymFocusModeUI();
+            }
             saveWorkingDraftToLocal();
-            showToastNotification(`🔀 Máy bận: Đã đổi sang "${nextEx.name}" (Cùng nhóm cơ)!`, '🔀');
+            showToastNotification(`🔀 Máy bận: Đã đổi sang "${nextEx.name}"!`, '🔀');
         }
 
         function cycleExerciseTechniqueTag(idx) {
@@ -7573,6 +8550,10 @@ function loadSelectedProfile() {
                 completedSetsCount = totalSetsCount;
             }
 
+            const elapsedMinutesReal = (typeof focusSessionStartTime !== 'undefined' && focusSessionStartTime)
+                ? Math.max(1, Math.round((Date.now() - focusSessionStartTime) / 60000))
+                : estimateWorkoutDurationMinutes(plan.items);
+
             const sessionEntry = {
                 id: 'sess_' + Date.now(),
                 date: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
@@ -7580,10 +8561,13 @@ function loadSelectedProfile() {
                 title: plan.title || 'Buổi tập Gym',
                 setsDone: `${completedSetsCount}/${totalSetsCount}`,
                 tonnageKg: Math.round(sessionTonnage),
+                durationMin: elapsedMinutesReal,
                 newPrs: newPrCount,
                 summary: recordedExercises.slice(0, 5).join(' • '),
                 exerciseMetrics
             };
+
+            if (typeof focusSessionStartTime !== 'undefined') focusSessionStartTime = null;
 
             workoutSessionHistory.unshift(sessionEntry);
             if (workoutSessionHistory.length > 30) workoutSessionHistory = workoutSessionHistory.slice(0, 30);
@@ -7609,7 +8593,7 @@ function loadSelectedProfile() {
                     pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: cName });
                 }
             }
-            showToastNotification(`💾 Đã lưu buổi tập! Tổng khối lượng: ${Math.round(sessionTonnage).toLocaleString('vi-VN')} kg (${newPrCount} kỷ lục PR mới)!`, '🏆');
+            showToastNotification(`💾 Đã lưu buổi tập (${elapsedMinutesReal} phút)! Tổng khối lượng: ${Math.round(sessionTonnage).toLocaleString('vi-VN')} kg (${newPrCount} PR mới)!`, '🏆');
         }
 
         function renderWorkoutSessionHistoryUI() {
@@ -7676,6 +8660,7 @@ function loadSelectedProfile() {
                             <span class="bg-zinc-900 text-white text-[10px] font-bold px-2 py-0.5 rounded">${s.dayLabel}</span>
                             <strong class="text-slate-800 text-xs">${s.title}</strong>
                             <span class="text-[11px] text-slate-400">🕒 ${s.date}</span>
+                            ${s.durationMin > 0 ? `<span class="bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">⏱️ ${s.durationMin}p</span>` : ''}
                             ${s.newPrs > 0 ? `<span class="bg-zinc-100 text-black border border-zinc-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${s.newPrs} PR mới</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-600 mt-1">${s.summary || 'Đã hoàn thành buổi tập'}</div>
@@ -7984,7 +8969,7 @@ function loadSelectedProfile() {
             const sel = document.getElementById('duplicateDayTargetSelect');
             if (!wrap || !sel) return;
 
-            const canEdit = !currentUser || currentUser.role === 'admin' || memberPermissions.editWorkoutPlan;
+            const canEdit = !currentUser || isCurrentUserCoachOrAdmin() || memberPermissions.editWorkoutPlan;
             wrap.classList.toggle('hidden', !canEdit);
             if (!canEdit) return;
 
@@ -8001,7 +8986,7 @@ function loadSelectedProfile() {
         }
 
         function duplicateCurrentWorkoutDay() {
-            const canEdit = !currentUser || currentUser.role === 'admin' || memberPermissions.editWorkoutPlan;
+            const canEdit = !currentUser || isCurrentUserCoachOrAdmin() || memberPermissions.editWorkoutPlan;
             if (!canEdit) {
                 showToastNotification('🔒 Bạn không có quyền chỉnh sửa giáo án!', '🔒');
                 return;
@@ -8040,6 +9025,40 @@ function loadSelectedProfile() {
             renderCurrentDayWorkout();
             saveWorkingDraftToLocal();
             showToastNotification(`📋 Đã sao chép ${clonedItems.length} bài từ ${srcObj?.label || currentSelectedDay} sang ${targetObj?.label || targetKey}!`, '✅');
+        }
+
+        function swapCurrentWorkoutDayWithTarget() {
+            const canEdit = !currentUser || isCurrentUserCoachOrAdmin() || memberPermissions.editWorkoutPlan;
+            if (!canEdit) {
+                showToastNotification('🔒 Bạn không có quyền chỉnh sửa giáo án!', '🔒');
+                return;
+            }
+            const sel = document.getElementById('duplicateDayTargetSelect');
+            const targetKey = sel ? sel.value : '';
+            if (!targetKey || targetKey === currentSelectedDay) {
+                showToastNotification('Hãy chọn ngày đích muốn hoán đổi lịch với ngày hiện tại!', '⇄');
+                return;
+            }
+
+            const activeDays = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const srcObj = activeDays.find(d => d.key === currentSelectedDay);
+            const targetObj = activeDays.find(d => d.key === targetKey);
+
+            const srcPlan = weeklyWorkoutPlan[currentSelectedDay]
+                ? JSON.parse(JSON.stringify(weeklyWorkoutPlan[currentSelectedDay]))
+                : { title: 'Nghỉ ngơi', items: [] };
+            const dstPlan = weeklyWorkoutPlan[targetKey]
+                ? JSON.parse(JSON.stringify(weeklyWorkoutPlan[targetKey]))
+                : { title: 'Nghỉ ngơi', items: [] };
+
+            weeklyWorkoutPlan[currentSelectedDay] = dstPlan;
+            weeklyWorkoutPlan[targetKey] = srcPlan;
+
+            currentSelectedDay = targetKey;
+            renderDaySelector();
+            renderCurrentDayWorkout();
+            saveWorkingDraftToLocal();
+            showToastNotification(`⇄ Đã hoán đổi lịch tập: ${srcObj?.label || currentSelectedDay} ⇄ ${targetObj?.label || targetKey}!`, '⇄');
         }
 
         function buildCurrentDayWorkoutSummaryData() {
@@ -8082,10 +9101,14 @@ function loadSelectedProfile() {
                     name: ex.name.split('(')[0].trim(),
                     done: doneLogs.length,
                     total: logs.length,
-                    bestText: bestW > 0 ? `${bestW}kg × ${bestR}` : `${ex.sets}×${ex.reps}`,
+                    bestText: bestW > 0 ? `${bestW}kg × ${bestR}` : `${effSets}×${ex.reps}`,
                     vol: Math.round(exVol)
                 });
             });
+
+            const durationMin = (typeof focusSessionStartTime !== 'undefined' && focusSessionStartTime)
+                ? Math.max(1, Math.round((Date.now() - focusSessionStartTime) / 60000))
+                : estimateWorkoutDurationMinutes(plan.items || []);
 
             return {
                 clientName: document.getElementById('clientName')?.value.trim() || 'Học viên',
@@ -8094,6 +9117,7 @@ function loadSelectedProfile() {
                 doneSets,
                 totalSets,
                 totalVolume: Math.round(totalVolume),
+                durationMin,
                 newPrCount,
                 prList,
                 exerciseLines
@@ -8113,7 +9137,7 @@ function loadSelectedProfile() {
             if (titleEl) titleEl.innerText = data.doneSets >= data.totalSets && data.totalSets > 0
                 ? '🎉 Hoàn Thành 100% Buổi Tập!'
                 : '📊 Tóm Tắt Buổi Tập Hôm Nay';
-            if (subEl) subEl.innerText = `${data.clientName} • ${data.dayLabel} — ${data.title}`;
+            if (subEl) subEl.innerText = `${data.clientName} • ${data.dayLabel} — ${data.title}${data.durationMin > 0 ? ` • ⏱️ ${data.durationMin} phút` : ''}`;
 
             if (statsEl) {
                 statsEl.innerHTML = `
@@ -8126,8 +9150,8 @@ function loadSelectedProfile() {
                         <div class="text-lg font-black text-slate-900 mt-0.5">${data.totalVolume.toLocaleString('vi-VN')}<span class="text-[10px] font-bold text-slate-500">kg</span></div>
                     </div>
                     <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5">
-                        <div class="text-[10px] font-bold text-emerald-800 uppercase">Kỷ lục PR</div>
-                        <div class="text-lg font-black text-emerald-700 mt-0.5">+${data.newPrCount}</div>
+                        <div class="text-[10px] font-bold text-emerald-800 uppercase">Thời gian / PR</div>
+                        <div class="text-lg font-black text-emerald-700 mt-0.5">${data.durationMin || 0}p <span class="text-xs text-amber-700">• +${data.newPrCount}PR</span></div>
                     </div>
                 `;
             }
@@ -8167,7 +9191,7 @@ function loadSelectedProfile() {
                 `🏆 BÁO CÁO HOÀN THÀNH BUỔI TẬP (${todayStr})`,
                 `👤 Học viên: ${d.clientName}`,
                 `📅 Buổi tập: ${d.dayLabel} — ${d.title}`,
-                `✅ Hoàn thành: ${d.doneSets}/${d.totalSets} hiệp • Tổng Volume: ${d.totalVolume.toLocaleString('vi-VN')} kg`,
+                `✅ Hoàn thành: ${d.doneSets}/${d.totalSets} hiệp • ⏱️ ${d.durationMin} phút • Tổng Volume: ${d.totalVolume.toLocaleString('vi-VN')} kg`,
                 ...(d.prList.length > 0 ? [`🔥 Kỷ lục PR mới: ${d.prList.join(' | ')}`] : []),
                 `---`,
                 ...d.exerciseLines.map((l, i) => `${i + 1}. ${l.name}: ${l.done}/${l.total} hiệp (${l.bestText})`),
@@ -8414,6 +9438,7 @@ function loadSelectedProfile() {
 
         function renderCurrentDayWorkout() {
             renderDeloadModeUI();
+            renderExpressWorkoutModeUI();
             if (typeof applyTravelWorkoutModeUI === 'function') applyTravelWorkoutModeUI();
             const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
             const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || activeDaysList[0] || { key: currentSelectedDay, label: currentSelectedDay };
@@ -8430,7 +9455,7 @@ function loadSelectedProfile() {
             tbody.innerHTML = '';
             cardsContainer.innerHTML = '';
 
-            const canEditWorkout = !currentUser || currentUser.role === 'admin' || memberPermissions.editWorkoutPlan;
+            const canEditWorkout = !currentUser || isCurrentUserCoachOrAdmin() || memberPermissions.editWorkoutPlan;
 
             let totalSets = 0;
             let completedSets = 0;
@@ -8440,12 +9465,14 @@ function loadSelectedProfile() {
                 tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400 italic">Ngày này chưa có bài tập (Ngày nghỉ).</td></tr>`;
                 cardsContainer.innerHTML = emptyHtml;
             } else {
+                const isScaledSetsMode = isDeloadWeek || isExpressWorkoutMode;
                 plan.items.forEach((origEx, idx) => {
                     const ex = (typeof isTravelWorkoutMode !== 'undefined' && isTravelWorkoutMode && typeof getTravelExerciseVariant === 'function')
                         ? getTravelExerciseVariant(origEx)
                         : origEx;
                     const rawSets = parseInt(ex.sets) || 0;
                     const numSets = getDeloadEffectiveSets(rawSets);
+                    const effRest = getEffectiveRestSeconds(ex.rest || 60, false);
                     totalSets += numSets;
                     const allSetLogs = ensureExerciseSetLogs(ex);
                     const setLogs = allSetLogs.slice(0, numSets);
@@ -8457,13 +9484,20 @@ function loadSelectedProfile() {
                     const hasContraindicated = warnings.some(w => w.severity === 'contraindicated');
                     const swapId = isFlagged ? warnings.find(w => w.safeSwapId)?.safeSwapId : null;
 
+                    // W1 (v13.5.0): Trả đúng màu ngữ nghĩa Đỏ (rose) cho Chống chỉ định & Hổ phách (amber) cho Lưu ý
                     let warningHtml = '';
                     if (isFlagged) {
                         warningHtml = warnings.map(w => w.severity === 'contraindicated'
-                            ? `<div class="mt-1 text-[11px] text-black bg-zinc-50 border border-zinc-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
-                            : `<div class="mt-1 text-[11px] text-black bg-zinc-50 border border-zinc-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            ? `<div class="mt-1 text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            : `<div class="mt-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
                         ).join('');
                     }
+
+                    // W3 (v13.5.0): Hiển thị ghi chú riêng theo bài (nấc ghế / cảm giác tạ) nếu đã lưu
+                    const setupNoteVal = getExerciseSetupNote(origEx);
+                    const setupNoteHtml = setupNoteVal
+                        ? `<div class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-orange-50/70 border border-orange-200 px-2 py-0.5 rounded-md">📌 ${setupNoteVal.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`
+                        : '';
 
                     const swapBtnHtml = (swapId && canEditWorkout)
                         ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
@@ -8474,16 +9508,20 @@ function loadSelectedProfile() {
                     const overloadHint = getExerciseOverloadHint(ex);
                     const techTag = ex.techniqueTag || '';
                     const deloadBadgeHtml = isDeloadWeek
-                        ? `<span class="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
+                        ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
+                        : '';
+                    const expressBadgeHtml = isExpressWorkoutMode
+                        ? `<span class="px-2 py-0.5 bg-orange-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">⚡ Express 30p</span>`
                         : '';
 
                     const gymActionButtonsHtml = `
                         ${deloadBadgeHtml}
+                        ${expressBadgeHtml}
                         <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
                         <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
                         <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
                         <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
-                        ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Đổi nhanh sang bài khác cùng nhóm cơ">🔀 Đổi bài (Máy bận)</button>` : ''}
+                        ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Mở danh sách bài thay thế cùng nhóm cơ theo máy đang trống">🔀 Đổi bài (Máy bận)</button>` : ''}
                         ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
                         ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-orange-600 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print hover:bg-orange-700" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
                         ${swapBtnHtml}
@@ -8493,7 +9531,7 @@ function loadSelectedProfile() {
                         <div class="mt-2 pt-2 border-t border-slate-200/80 space-y-1.5 no-print">
                             ${overloadHint.badgeHtml ? `<div>${overloadHint.badgeHtml}</div>` : ''}
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="text-[10px] font-extrabold text-slate-500 uppercase mr-0.5">📋 Hiệp (${doneCount}/${numSets}${isDeloadWeek ? ` • Gốc ${rawSets}` : ''}):</span>
+                                <span class="text-[10px] font-extrabold text-slate-500 uppercase mr-0.5">📋 Hiệp (${doneCount}/${numSets}${isScaledSetsMode && numSets !== rawSets ? ` • Gốc ${rawSets}` : ''}):</span>
                                 ${setLogs.map((sLog, sIdx) => {
                                     const dispWeight = (isDeloadWeek && !sLog.done && sLog.weight) ? getDeloadReducedWeight(sLog.weight) : (sLog.weight || '');
                                     const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, overloadHint) : (overloadHint.nextWeight || '');
@@ -8514,10 +9552,10 @@ function loadSelectedProfile() {
 
                     const tr = document.createElement('tr');
                     tr.className = isFlagged
-                        ? (hasContraindicated ? 'bg-zinc-50 border-l-4 border-l-rose-600' : 'bg-zinc-50 border-l-4 border-l-amber-500')
+                        ? (hasContraindicated ? 'bg-rose-50/40 border-l-4 border-l-rose-600' : 'bg-amber-50/40 border-l-4 border-l-amber-500')
                         : (isDeloadWeek ? 'bg-slate-50/80 border-l-4 border-l-slate-500' : (techTag.includes('Superset') ? 'bg-slate-50/60 border-l-4 border-l-slate-400' : (doneCount === numSets && numSets > 0 ? 'bg-zinc-50' : 'bg-white')));
                     tr.innerHTML = `
-                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-zinc-900' : 'text-black') : 'text-slate-500'}">
+                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-800') : 'text-slate-500'}">
                             <div class="flex flex-col items-center gap-0.5">
                                 <span>#${idx + 1}</span>
                                 ${canEditWorkout ? `
@@ -8528,21 +9566,22 @@ function loadSelectedProfile() {
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top">
-                            <div class="font-bold ${isFlagged ? (hasContraindicated ? 'text-black' : 'text-black') : 'text-slate-800'} flex flex-wrap items-center gap-1.5">
-                                ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                            <div class="font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                                ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý điều chỉnh</span>') : ''}
                                 ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
                                 <span>${ex.name}</span>
                                 ${gymActionButtonsHtml}
                             </div>
+                            ${setupNoteHtml}
                             ${warningHtml}
                             ${setChecklistHtml}
                         </td>
                         <td class="py-2.5 px-2 align-top text-black font-medium">${ex.muscle}</td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            ${isDeloadWeek
+                            ${isScaledSetsMode
                                 ? `<div class="flex flex-col items-center">
-                                    <span class="px-2.5 py-0.5 bg-zinc-100 text-black border border-zinc-300 rounded font-extrabold text-xs">${numSets}</span>
-                                    <span class="text-[10px] text-slate-400 line-through">Gốc: ${rawSets}</span>
+                                    <span class="px-2.5 py-0.5 ${isExpressWorkoutMode ? 'bg-orange-50 text-orange-700 border-orange-300' : 'bg-zinc-100 text-black border-zinc-300'} border rounded font-extrabold text-xs">${numSets}</span>
+                                    ${numSets !== rawSets ? `<span class="text-[10px] text-slate-400 line-through">Gốc: ${rawSets}</span>` : ''}
                                    </div>`
                                 : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.sets}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-zinc-900">`
                             }
@@ -8551,7 +9590,7 @@ function loadSelectedProfile() {
                             <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${ex.reps}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? 'border-zinc-900 text-black font-bold' : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
+                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? (hasContraindicated ? 'border-rose-400 text-rose-800 font-bold' : 'border-amber-400 text-amber-800 font-bold') : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
                             ${isDeloadWeek ? `<div class="text-[10px] text-black font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
                             <div>${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}</div>
                         </td>
@@ -8564,7 +9603,7 @@ function loadSelectedProfile() {
                         <td class="py-2.5 px-2 align-top text-center">
                             <div class="flex flex-col items-center gap-1">
                                 <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${parseInt(ex.rest) || 0}s</button>
+                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${effRest}s</button>
                             </div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-right no-print">
@@ -8581,7 +9620,7 @@ function loadSelectedProfile() {
 
                     const cardDiv = document.createElement('div');
                     cardDiv.className = isFlagged
-                        ? (hasContraindicated ? 'p-3.5 rounded-2xl bg-zinc-50 border-2 border-zinc-900 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-zinc-50 border border-zinc-900 space-y-2.5 shadow-sm')
+                        ? (hasContraindicated ? 'p-3.5 rounded-2xl bg-rose-50/40 border-2 border-rose-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-amber-50/40 border border-amber-300 space-y-2.5 shadow-sm')
                         : (doneCount === numSets && numSets > 0 ? 'p-3.5 rounded-2xl bg-zinc-50 border border-zinc-300 space-y-2.5 shadow-sm' : (isDeloadWeek ? 'p-3.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm'));
                     cardDiv.innerHTML = `
                         <div class="flex justify-between items-start gap-2">
@@ -8589,11 +9628,13 @@ function loadSelectedProfile() {
                                 <div class="flex items-center gap-1 flex-wrap">
                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">#${idx + 1}</span>
                                     ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
-                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-bold">⛔ Chống chỉ định</span>' : '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️ Lưu ý điều chỉnh</span>') : ''}
-                                    ${isDeloadWeek ? '<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
+                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                    ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
+                                    ${isExpressWorkoutMode ? '<span class="bg-orange-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚡ Express 30p</span>' : ''}
                                     <span class="text-xs font-bold text-black">${ex.muscle}</span>
                                 </div>
-                                <h4 class="text-xs font-extrabold ${isFlagged ? 'text-black' : 'text-slate-800'} mt-1">${ex.name}</h4>
+                                <h4 class="text-xs font-extrabold text-slate-800 mt-1">${ex.name}</h4>
+                                ${setupNoteHtml}
                             </div>
                             <div class="flex items-center gap-1">
                                 ${canEditWorkout ? `
@@ -8606,8 +9647,8 @@ function loadSelectedProfile() {
                         <div class="grid grid-cols-4 gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Sets × Reps</span>
-                                <strong class="${isDeloadWeek ? 'text-black' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
-                                ${isDeloadWeek ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets} sets</span>` : ''}
+                                <strong class="${isExpressWorkoutMode ? 'text-orange-600' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
+                                ${isScaledSetsMode && numSets !== rawSets ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets} sets</span>` : ''}
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Mức tạ / Note</span>
@@ -8622,7 +9663,7 @@ function loadSelectedProfile() {
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
-                                <button type="button" onclick="startRestTimer(${parseInt(ex.rest) || 60}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${parseInt(ex.rest) || 60}s</button>
+                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${effRest}s</button>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
@@ -8634,7 +9675,7 @@ function loadSelectedProfile() {
                     if (currLinked) {
                         const connector = document.createElement('div');
                         connector.className = 'pl-3 py-1 flex items-center gap-2 text-[11px] font-extrabold text-zinc-900';
-                        connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET / GIANT-SET VỚI BÀI #${idx + 2} • Không nghỉ chuyển bài (Nghỉ chung ${parseInt(ex.rest) || 90}s sau chuỗi)</span>`;
+                        connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET / GIANT-SET VỚI BÀI #${idx + 2} • Không nghỉ chuyển bài (Nghỉ chung ${effRest}s sau chuỗi)</span>`;
                         cardDiv.appendChild(connector);
                     }
                     cardsContainer.appendChild(cardDiv);
@@ -8644,7 +9685,13 @@ function loadSelectedProfile() {
 
             document.getElementById('dayTotalSets').innerText = totalSets;
             const compBadge = document.getElementById('dayCompletedSetsBadge');
-            if (compBadge) compBadge.innerText = `${completedSets}/${totalSets} hiệp${isDeloadWeek ? ' (Deload)' : ''}`;
+            const modeTag = isExpressWorkoutMode ? ' (Express)' : (isDeloadWeek ? ' (Deload)' : '');
+            if (compBadge) compBadge.innerText = `${completedSets}/${totalSets} hiệp${modeTag}`;
+            const estDurBadge = document.getElementById('dayEstimatedDurationBadge');
+            if (estDurBadge) {
+                const estMin = estimateWorkoutDurationMinutes(plan.items || []);
+                estDurBadge.innerText = estMin > 0 ? `~${estMin} phút` : 'Ngày nghỉ';
+            }
             updateDayTotalVolumeBadgeOnly();
             if (typeof renderWorkoutSessionHistoryUI === 'function') {
                 renderWorkoutSessionHistoryUI();
@@ -9449,47 +10496,7 @@ function loadSelectedProfile() {
         };
     
 
-// === BẢN VÁ ĐỒNG BỘ TÀI KHOẢN & HỒ SƠ (CLEAN) ===
-(function fixStudentPersistenceBug() {
-    // 1. Đồng bộ saveProfile
-    window.saveProfile = async function() {
-        if (window.currentUser && window.currentUser.role !== 'admin') {
-            showToastNotification('Học viên không có quyền sửa đổi hoặc lưu vào Kho dữ liệu!', '🔒');
-            return;
-        }
-        if (typeof quickSaveCurrentData === 'function') {
-            await quickSaveCurrentData(false);
-        }
-    };
-
-    // 2. Khi tạo tài khoản học viên ở Tab 5, tự động khởi tạo luôn Hồ sơ học viên tương ứng nếu chưa có
-    const originalCreateNewUserAccount = window.createNewUserAccount;
-    window.createNewUserAccount = async function() {
-        const displayInput = document.getElementById('newAccDisplayName')?.value.trim();
-        const userInput = document.getElementById('newAccUsername')?.value.trim();
-        const assignSelect = document.getElementById('newAccAssignedProfile');
-
-        if (userInput && assignSelect && !assignSelect.value) {
-            const profileName = displayInput || userInput;
-            const profiles = getProfiles();
-            if (!profiles[profileName] && typeof collectCurrentScreenState === 'function') {
-                const newProfState = collectCurrentScreenState();
-                newProfState.clientName = profileName;
-                newProfState.workoutPlan = createEmptyWeeklyWorkoutPlan();
-                newProfState.selectedWorkoutProgramKey = '';
-                newProfState.workoutSplitMode = 'calendar';
-                newProfState.workoutUpdatedAt = Date.now();
-                profiles[profileName] = newProfState;
-                saveProfilesSafe(profiles);
-                if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
-            }
-            assignSelect.value = profileName;
-        }
-        if (typeof originalCreateNewUserAccount === 'function') {
-            await originalCreateNewUserAccount();
-        }
-    };
-})();
+// === ĐỒNG BỘ TÀI KHOẢN & HỒ SƠ (v13.6.0: Đã tích hợp trực tiếp 3 tầng Admin/PT/Member vào saveProfile & createNewUserAccount) ===
 
     
         // =========================================================================
@@ -9601,7 +10608,9 @@ function loadSelectedProfile() {
                 const now = new Date();
                 const studentName = (document.getElementById('clientName')?.value || 'Chưa đặt tên').trim();
                 const actorName = currentUser?.displayName || currentUser?.username || 'Hệ thống';
-                const actorRole = (currentUser?.role === 'admin' || currentUser?.actualRole === 'admin') ? 'PT / Admin' : 'Học viên';
+                const actorRole = (currentUser?.actualRole === 'admin')
+                    ? 'Admin'
+                    : (currentUser?.actualRole === 'pt' ? 'PT' : 'Học viên');
 
                 const logEntry = {
                     id: 'log_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),

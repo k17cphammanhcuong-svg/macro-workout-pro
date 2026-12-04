@@ -281,7 +281,8 @@
             const prevBtn = document.getElementById('btnFocusPrevEx');
             const nextBtn = document.getElementById('btnFocusNextEx');
 
-            if (dayTitleEl) dayTitleEl.innerText = `${dayObj ? dayObj.label : ''} • ${plan.title || 'Buổi tập'}${isDeloadWeek ? ' (🌿 Deload)' : ''}`;
+            const isExpressOn = typeof isExpressWorkoutMode !== 'undefined' && isExpressWorkoutMode;
+            if (dayTitleEl) dayTitleEl.innerText = `${dayObj ? dayObj.label : ''} • ${plan.title || 'Buổi tập'}${isDeloadWeek ? ' (🌿 Deload)' : ''}${isExpressOn ? ' (⚡ Express)' : ''}`;
             if (totalVolEl) totalVolEl.innerText = `${Math.round(totalDayVolumeKg).toLocaleString('vi-VN')} kg`;
             if (counterEl) counterEl.innerText = `Bài tập ${currentFocusExIndex + 1} / ${plan.items.length}`;
             if (progTextEl) {
@@ -306,6 +307,9 @@
                 const exWorkings = logs.length - exWarmups;
                 const isSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
                 const isSupersetA2 = !!(currentFocusExIndex > 0 && plan.items[currentFocusExIndex - 1]?.linkedWithNext);
+                const effFocusRest = (typeof getEffectiveRestSeconds === 'function')
+                    ? getEffectiveRestSeconds(ex.rest || 60, isSupersetA1)
+                    : (isSupersetA1 ? 0 : (ex.rest || 60));
                 const supersetPartnerBadge = isSupersetA1
                     ? `<span class="px-2 py-0.5 bg-violet-600 text-white text-[10px] font-extrabold rounded-md">🔗 SUPERSET A1 ➔ Xong tự nhảy A2 (0s nghỉ)</span>`
                     : (isSupersetA2
@@ -317,12 +321,16 @@
                 const deloadBadge = isDeloadWeek
                     ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6 (-40% Sets • -15% Tạ)</span>`
                     : '';
+                const expressBadge = isExpressOn
+                    ? `<span class="px-2 py-0.5 bg-orange-600 text-white text-[10px] font-extrabold rounded-md">⚡ Express 30p (Tối đa 2 hiệp • Nghỉ 60s)</span>`
+                    : '';
                 badgesRowEl.innerHTML = `
                     ${deloadBadge}
+                    ${expressBadge}
                     ${supersetPartnerBadge}
                     ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, false) : ''}
-                    <span class="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold rounded-md">${exWorkings} hiệp chính${exWarmups > 0 ? ` + ${exWarmups}W` : ''}${isDeloadWeek ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
-                    <span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${isSupersetA1 ? 0 : (ex.rest || 60)}s</span>
+                    <span class="px-2 py-0.5 bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold rounded-md">${exWorkings} hiệp chính${exWarmups > 0 ? ` + ${exWarmups}W` : ''}${(isDeloadWeek || isExpressOn) && effectiveSets !== rawSets ? ` (Gốc ${rawSets})` : ''} × ${ex.reps} reps</span>
+                    <span class="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">⏱️ Nghỉ ${effFocusRest}s</span>
                     ${ex.note ? `<span class="px-2 py-0.5 bg-slate-50 text-slate-700 border border-slate-200 text-[10px] font-bold rounded-md">📌 ${ex.note}</span>` : ''}
                     ${ex.tempo ? `<span class="px-2 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-extrabold rounded-md">⏱️ Tempo ${ex.tempo}</span>` : ''}
                     ${ex.rir ? `<span class="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black rounded-md">🎯 ${ex.rir}</span>` : ''}
@@ -332,6 +340,12 @@
 
             if (nameEl) nameEl.innerText = ex.name;
             if (muscleEl) muscleEl.innerText = `🎯 Nhóm cơ: ${ex.muscle || 'Nhóm cơ mục tiêu'}`;
+
+            // W3 (v13.5.0): Điền ghi chú riêng theo bài (nấc ghế / máy / cảm giác tạ)
+            const setupNoteInput = document.getElementById('focusExerciseSetupNoteInput');
+            if (setupNoteInput && document.activeElement !== setupNoteInput) {
+                setupNoteInput.value = (typeof getExerciseSetupNote === 'function') ? getExerciseSetupNote(ex) : (ex.setupNote || '');
+            }
 
             if (svgBoxEl && typeof renderAnatomySVG === 'function') {
                 const libEx = EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name);
@@ -375,8 +389,9 @@
             if (!restTimerInterval) {
                 const focusDisp = document.getElementById('focusInlineTimerDisplay');
                 const focusStatus = document.getElementById('focusInlineTimerStatusText');
-                if (focusDisp) focusDisp.innerText = formatTimerMMSS(ex.rest || 60);
-                if (focusStatus) focusStatus.innerText = `Mặc định nghỉ ${ex.rest || 60}s sau mỗi hiệp`;
+                const dispRest = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex.rest || 60, false) : (ex.rest || 60);
+                if (focusDisp) focusDisp.innerText = formatTimerMMSS(dispRest);
+                if (focusStatus) focusStatus.innerText = `Mặc định nghỉ ${dispRest}s sau mỗi hiệp${isExpressOn ? ' (Express 30p)' : ''}`;
             }
 
             // Tính toán Epley e1RM cho từng hiệp & Kiểm tra kỷ lục 1RM mới
@@ -565,8 +580,9 @@
                     return;
                 }
 
+                const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex.rest || 60, false) : (ex.rest || 60);
                 renderGymFocusModeUI();
-                startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                startRestTimer(effRestSec, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
 
                 if (isSupersetA2) {
                     // Nếu A1 vẫn còn hiệp chưa xong, tự quay lại A1 sẵn sàng sau khi hết giờ nghỉ
@@ -576,7 +592,7 @@
                     if (prevLogs.some(s => !s.done)) {
                         currentFocusExIndex = currentFocusExIndex - 1;
                         renderGymFocusModeUI();
-                        showToastNotification(`⏱️ Xong cặp Superset! Đang đếm nghỉ ${ex.rest || 60}s — Đã chuẩn bị sẵn bài A1 cho vòng tiếp!`, '🔗');
+                        showToastNotification(`⏱️ Xong cặp Superset! Đang đếm nghỉ ${effRestSec}s — Đã chuẩn bị sẵn bài A1 cho vòng tiếp!`, '🔗');
                     }
                 }
                 if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
@@ -588,8 +604,9 @@
         function toggleFocusInlineTimer() {
             const plan = weeklyWorkoutPlan[currentSelectedDay];
             const ex = plan?.items?.[currentFocusExIndex];
+            const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex?.rest || 60, false) : (ex?.rest || 60);
             if (!restTimerInterval) {
-                startRestTimer(ex?.rest || 60, ex ? ex.name : 'Nghỉ giữa hiệp');
+                startRestTimer(effRestSec, ex ? ex.name : 'Nghỉ giữa hiệp');
             } else {
                 togglePauseRestTimer();
             }
@@ -600,6 +617,62 @@
             renderGymFocusModeUI();
         }
 
+        function saveFocusExerciseSetupNote(val) {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (!ex) return;
+            if (typeof setExerciseSetupNote === 'function') {
+                setExerciseSetupNote(ex, val);
+            } else {
+                ex.setupNote = String(val || '').trim();
+                saveWorkingDraftToLocal();
+            }
+        }
+
+        function addSetInFocusMode() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (!ex) return;
+            if (typeof isExpressWorkoutMode !== 'undefined' && isExpressWorkoutMode) {
+                showToastNotification('⚡ Đang bật Express 30p (tối đa 2 hiệp/bài) — hãy tắt Express nếu muốn thêm hiệp!', '⚡');
+                return;
+            }
+            const curSets = Math.max(1, parseInt(ex.sets) || 1);
+            if (curSets >= 15) {
+                showToastNotification('Đã đạt tối đa 15 hiệp cho bài này!', 'ℹ️');
+                return;
+            }
+            const logs = ensureExerciseSetLogs(ex);
+            const last = logs[logs.length - 1] || { weight: '', reps: '', setType: 'S' };
+            ex.sets = curSets + 1;
+            logs.push({ weight: last.weight || '', reps: last.reps || '', done: false, setType: 'S' });
+            ex.setLogs = logs;
+            renderGymFocusModeUI();
+            saveWorkingDraftToLocal();
+            showToastNotification(`➕ Đã thêm Hiệp ${ex.sets} cho "${ex.name.split('(')[0].trim()}"!`, '🏋️');
+        }
+
+        function removeLastSetInFocusMode() {
+            const plan = weeklyWorkoutPlan[currentSelectedDay];
+            const ex = plan?.items?.[currentFocusExIndex];
+            if (!ex) return;
+            if (typeof isExpressWorkoutMode !== 'undefined' && isExpressWorkoutMode) {
+                showToastNotification('⚡ Đang bật Express 30p — hãy tắt Express để chỉnh số hiệp gốc!', '⚡');
+                return;
+            }
+            const curSets = Math.max(1, parseInt(ex.sets) || 1);
+            if (curSets <= 1) {
+                showToastNotification('Cần giữ tối thiểu 1 hiệp tập!', 'ℹ️');
+                return;
+            }
+            ex.sets = curSets - 1;
+            const logs = ensureExerciseSetLogs(ex);
+            if (logs.length > ex.sets) ex.setLogs = logs.slice(0, ex.sets);
+            renderGymFocusModeUI();
+            saveWorkingDraftToLocal();
+            showToastNotification(`➖ Đã bớt hiệp cuối (còn ${ex.sets} hiệp).`, '🏋️');
+        }
+
         function openFocusExerciseDemo() {
             const plan = weeklyWorkoutPlan[currentSelectedDay];
             const ex = plan?.items?.[currentFocusExIndex];
@@ -608,8 +681,7 @@
         }
 
         function quickSwapInFocusMode() {
-            quickSwapSameMuscleExercise(currentFocusExIndex);
-            renderGymFocusModeUI();
+            quickSwapSameMuscleExercise(currentFocusExIndex, true);
         }
 
         function completeAndSaveFromFocusMode() {
@@ -676,6 +748,7 @@
             if (e.key === 'Escape') {
                 const modalClosers = [
                     ['appInputPromptModal', () => closeAppInputPromptModal()],
+                    ['busyMachineSwapModal', () => typeof closeBusyMachineSwapModal === 'function' && closeBusyMachineSwapModal()],
                     ['customConfirmModal', () => typeof closeConfirmModal === 'function' && closeConfirmModal()],
                     ['workoutCompleteSummaryModal', () => typeof closeWorkoutCompleteSummaryModal === 'function' && closeWorkoutCompleteSummaryModal()],
                     ['dataManagerModal', () => typeof closeDataManagerModal === 'function' && closeDataManagerModal()],
