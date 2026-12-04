@@ -402,38 +402,55 @@
             next.updatedAt = new Date(nowTs).toISOString();
             return next;
         }
+function sanitizeFirebaseKey(rawKey) {
+            return String(rawKey || '')
+                .trim()
+                .replace(/[.#$\[\]\/]+/g, '_')
+                .replace(/^_+|_+$/g, '');
+        }
 
-        function mergeProfileBySectionTimestamps(localProf, cloudProf) {
-            if (!localProf) return { ...cloudProf };
-            if (!cloudProf) return { ...localProf };
+        function formatCloudProfileBranchUrl(rawUrl, clientName, sectionName = '') {
+            if (!rawUrl || !clientName) return '';
+            const clean = getFirebaseBaseRootUrl(rawUrl);
+            const safeNodeKey = sanitizeFirebaseKey(clientName);
+            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
+            return appendFirebaseAuthParam(`${clean}/macro_pro_v11/profiles/${encodeURIComponent(safeNodeKey)}${secSuffix}.json`);
+        }
 
-            const localBaseTs = localProf.updatedAt ? (new Date(localProf.updatedAt).getTime() || 0) : 0;
-            const cloudBaseTs = cloudProf.updatedAt ? (new Date(cloudProf.updatedAt).getTime() || 0) : 0;
-            const merged = (cloudBaseTs >= localBaseTs)
-                ? { ...localProf, ...cloudProf }
-                : { ...cloudProf, ...localProf };
+        function formatCloudUserUidBranchUrl(rawUrl, uid, sectionName = '') {
+            if (!rawUrl || !uid) return '';
+            const clean = getFirebaseBaseRootUrl(rawUrl);
+            const safeUid = sanitizeFirebaseKey(uid);
+            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
+            return appendFirebaseAuthParam(`${clean}/users/${encodeURIComponent(safeUid)}${secSuffix}.json`);
+        }
 
-            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo timestamp riêng
-            Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
-                const tsField = SECTION_TS_FIELD[sec];
-                const keys = PROFILE_SECTION_KEYS[sec];
+        function resolveUidForClientProfile(clientName) {
+            if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.uid) {
+                return currentUser.uid;
+            }
+            const targetNorm = String(clientName || '').trim().toLowerCase();
+            const matchedAcc = Array.isArray(userAccounts)
+                ? userAccounts.find(a => {
+                    const ap = String(a.assignedProfile || '').trim().toLowerCase();
+                    const dn = String(a.displayName || '').trim().toLowerCase();
+                    const un = String(a.username || '').trim().toLowerCase();
+                    return (ap && ap === targetNorm) || (dn && dn === targetNorm) || (un && un === targetNorm);
+                })
+                : null;
+            if (matchedAcc && matchedAcc.uid) return matchedAcc.uid;
+            const prof = getProfiles()[clientName];
+            if (prof && prof.uid) return prof.uid;
+            return '';
+        }
 
-                // Hỗ trợ cả cấu trúc phẳng lẫn cấu trúc nhánh con { sections: { nutrition: {...} } }
-                const localSecObj = (localProf.sections && localProf.sections[sec]) ? localProf.sections[sec] : localProf;
-                const cloudSecObj = (cloudProf.sections && cloudProf.sections[sec]) ? cloudProf.sections[sec] : cloudProf;
-
-                const lTs = Number(localSecObj[tsField] ?? localProf[tsField]) || localBaseTs || 0;
-                const cTs = Number(cloudSecObj[tsField] ?? cloudProf[tsField]) || cloudBaseTs || 0;
-
-                const winner = (cTs >= lTs) ? cloudSecObj : localSecObj;
-                const winnerFallback = (cTs >= lTs) ? cloudProf : localProf;
-                const winningTs = Math.max(cTs, lTs) || Date.now();
-
-                keys.forEach(k => {
-                    if (winner[k] !== undefined) {
-                        merged[k] = winner[k];
-                    } else if (winnerFallback[k] !== undefined) {
-                        merged[k] = winnerFallback[k];
+        function normalizeCloudAccountsList(rawAccounts) {
+            if (Array.isArray(rawAccounts)) return rawAccounts.filter(Boolean);
+            if (rawAccounts && typeof rawAccounts === 'object') {
+                return Object.values(rawAccounts).filter(Boolean);
+            }
+            return null;
+        }
                     }
                 });
                 merged[tsField] = winningTs;
