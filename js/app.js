@@ -136,7 +136,6 @@ function initAuthAndPermissions() {
                     assignedProfile: ''
                 });
             } else {
-                // Tự động nâng cấp mật khẩu mặc định cũ cuong8001 -> cuong8001a (tôn trọng mật khẩu riêng nếu Admin đã tự đổi)
                 if (!userAccounts[adminIdx].password || userAccounts[adminIdx].password === 'cuong8001') {
                     userAccounts[adminIdx].password = 'cuong8001a';
                 }
@@ -159,15 +158,11 @@ function initAuthAndPermissions() {
                 try { memberPermissions = { ...memberPermissions, ...JSON.parse(savedPerms) }; } catch (e) {}
             }
 
-            const savedUser = localStorage.getItem('macro_current_user_v11');
-            if (savedUser) {
-                try {
-                    currentUser = JSON.parse(savedUser);
-                    document.getElementById('loginGateOverlay')?.classList.add('hidden');
-                    document.getElementById('mainAppContainer')?.classList.remove('hidden');
-                    applyRolePermissionsUI();
-                } catch (e) {}
-            }
+            // Xóa phiên đăng nhập cũ lưu vĩnh viễn trong localStorage và ép hiển thị màn hình đăng nhập
+            localStorage.removeItem('macro_current_user_v11');
+            currentUser = null;
+            document.getElementById('mainAppContainer')?.classList.add('hidden');
+            document.getElementById('loginGateOverlay')?.classList.remove('hidden');
         }
 
         
