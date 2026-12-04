@@ -1,0 +1,15 @@
+{
+  "name": "macro-workout-pro",
+  "version": "13.6.0",
+  "private": true,
+  "description": "Macro & Workout Pro - Offline-First PWA",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js",
+    "lint": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
