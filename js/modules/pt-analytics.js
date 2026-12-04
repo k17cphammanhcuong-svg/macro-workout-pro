@@ -517,10 +517,22 @@
                 const profiles = getProfiles();
                 const existingP = profiles[activeName];
                 if (!existingP || typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(existingP, activeName)) {
-                    profiles[activeName] = collectCurrentScreenState();
+                    const nextState = {
+                        ...(existingP || {}),
+                        ...collectCurrentScreenState(),
+                        clientName: activeName,
+                        ownerPt: existingP?.ownerPt || (typeof isCurrentUserPtOnly === 'function' && isCurrentUserPtOnly() ? currentUser?.username : 'cuong8000'),
+                        uid: existingP?.uid || ''
+                    };
+                    const changedSecs = (typeof detectChangedSectionsBetween === 'function')
+                        ? detectChangedSectionsBetween(existingP, nextState, false)
+                        : [];
+                    profiles[activeName] = (changedSecs.length > 0 && typeof stampChangedProfileSections === 'function')
+                        ? stampChangedProfileSections(existingP, nextState, changedSecs)
+                        : (existingP ? { ...existingP, ...nextState } : nextState);
                     saveProfilesSafe(profiles);
                 }
-                if (typeof refreshProfileDropdown === 'function') refreshProfileDropdown(activeName);
+                if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
             }
 
             // 2. Nếu đã cấu hình Cloud Endpoint (Firebase), kéo dữ liệu mới nhất của toàn bộ học viên về

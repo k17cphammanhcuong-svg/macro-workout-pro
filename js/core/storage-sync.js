@@ -199,8 +199,12 @@
             const badge = document.getElementById('fbAuthModeBadge');
             const uidInput = document.getElementById('currentAdminUidDisplay');
             const keyInput = document.getElementById('firebaseApiKeyInput');
+            const loginKeyInput = document.getElementById('loginFirebaseApiKeyInput');
             if (keyInput && keyInput.value.trim() !== firebaseWebApiKey) {
                 keyInput.value = firebaseWebApiKey;
+            }
+            if (loginKeyInput && loginKeyInput.value.trim() !== firebaseWebApiKey) {
+                loginKeyInput.value = firebaseWebApiKey;
             }
             const activeUid = currentUser?.uid || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '';
             if (uidInput) {
@@ -270,17 +274,30 @@
             });
         }
 
+        function isValidCloudEndpointUrl(rawUrl) {
+            if (!rawUrl || typeof rawUrl !== 'string') return false;
+            try {
+                const parsed = new URL(rawUrl.trim());
+                if (parsed.protocol === 'https:') return true;
+                if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) return true;
+                return false;
+            } catch (e) {
+                return false;
+            }
+        }
+
         function initCloudSyncConfig() {
             const urlParams = new URLSearchParams(window.location.search);
             const cloudFromUrl = urlParams.get('cloud');
             const savedLocalCloud = localStorage.getItem('macro_cloud_url_v11');
             const savedApiKey = localStorage.getItem('macro_fb_api_key_v11') || '';
 
-            if (cloudFromUrl) {
+            if (cloudFromUrl && isValidCloudEndpointUrl(decodeURIComponent(cloudFromUrl))) {
                 cloudEndpointUrl = decodeURIComponent(cloudFromUrl).trim();
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
             } else if (savedLocalCloud !== null && savedLocalCloud !== undefined && savedLocalCloud.trim() !== '') {
-                cloudEndpointUrl = savedLocalCloud.trim();
+                const trimmedSaved = savedLocalCloud.trim();
+                cloudEndpointUrl = isValidCloudEndpointUrl(trimmedSaved) ? trimmedSaved : DEFAULT_FIXED_FIREBASE_URL;
             } else {
                 cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
@@ -288,16 +305,18 @@
 
             // Bảo mật: Không đọc API Key từ tham số URL công khai, chỉ đọc từ bộ nhớ cục bộ an toàn
             firebaseWebApiKey = savedApiKey.trim();
-            if (firebaseWebApiKey && typeof saveUserAccountsSafe === 'function') {
+            if (firebaseWebApiKey && Array.isArray(userAccounts) && userAccounts.length > 0 && typeof saveUserAccountsSafe === 'function') {
                 saveUserAccountsSafe();
             }
 
             const cloudEl = document.getElementById('cloudEndpointInput');
             const loginCloudEl = document.getElementById('loginCloudUrlInput');
             const apiKeyEl = document.getElementById('firebaseApiKeyInput');
+            const loginApiKeyEl = document.getElementById('loginFirebaseApiKeyInput');
             if (cloudEl) cloudEl.value = cloudEndpointUrl;
             if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
             if (apiKeyEl) apiKeyEl.value = firebaseWebApiKey;
+            if (loginApiKeyEl) loginApiKeyEl.value = firebaseWebApiKey;
             updateCloudStatusBadges();
             updateFirebaseAuthModeUI();
         }
@@ -372,10 +391,28 @@
             return out;
         }
 
+        function normalizeComparableSectionValue(val) {
+            if (val === undefined || val === null) return null;
+            if (Array.isArray(val)) return val.map(normalizeComparableSectionValue);
+            if (typeof val === 'object') {
+                const sorted = {};
+                Object.keys(val).sort().forEach(k => {
+                    if (val[k] !== undefined) sorted[k] = normalizeComparableSectionValue(val[k]);
+                });
+                return sorted;
+            }
+            return val;
+        }
+
+        function areSectionFieldValuesEqual(a, b) {
+            return JSON.stringify(normalizeComparableSectionValue(a)) === JSON.stringify(normalizeComparableSectionValue(b));
+        }
+
         function stampChangedProfileSections(prevProfile, nextProfile, forcedSections = null) {
             const nowTs = Date.now();
             const prev = prevProfile || {};
             const next = { ...(nextProfile || {}) };
+            let anySectionChanged = !prevProfile;
 
             Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                 const tsField = SECTION_TS_FIELD[sec];
@@ -385,21 +422,27 @@
 
                 if (Array.isArray(forcedSections) && forcedSections.includes(sec)) {
                     next[tsField] = nowTs;
+                    anySectionChanged = true;
                     return;
                 }
                 if (!prevProfile) {
                     next[tsField] = nextTs || nowTs;
                     return;
                 }
-                const hasDiff = keys.some(k => JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
+                const hasDiff = keys.some(k => !areSectionFieldValuesEqual(prev[k], next[k]));
                 if (hasDiff) {
                     next[tsField] = nowTs;
+                    anySectionChanged = true;
                 } else {
                     next[tsField] = Math.max(prevTs, nextTs) || nowTs;
                 }
             });
 
-            next.updatedAt = new Date(nowTs).toISOString();
+            if (anySectionChanged || !next.updatedAt) {
+                next.updatedAt = new Date(nowTs).toISOString();
+            } else if (prev.updatedAt && !next.updatedAt) {
+                next.updatedAt = prev.updatedAt;
+            }
             return next;
         }
 
@@ -448,15 +491,20 @@
             return merged;
         }
 
-        function detectChangedSectionsBetween(prevProf, nextProf) {
-            if (!prevProf) return ['nutrition', 'workout', 'weightLogs', 'package'];
+        function detectChangedSectionsBetween(prevProf, nextProf, fallbackAllWhenEmpty = false) {
+            if (!prevProf || !nextProf) return ['nutrition', 'workout', 'weightLogs', 'package'];
+            const normPrev = normalizeProfileSchema(prevProf, prevProf.clientName || '');
+            const normNext = normalizeProfileSchema(nextProf, nextProf.clientName || '');
             const changed = [];
             Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                 const keys = PROFILE_SECTION_KEYS[sec];
-                const isDiff = keys.some(k => JSON.stringify(prevProf[k]) !== JSON.stringify(nextProf[k]));
+                const isDiff = keys.some(k => !areSectionFieldValuesEqual(normPrev[k], normNext[k]));
                 if (isDiff) changed.push(sec);
             });
-            return changed.length > 0 ? changed : ['nutrition', 'workout', 'weightLogs', 'package'];
+            if (changed.length === 0 && fallbackAllWhenEmpty) {
+                return ['nutrition', 'workout', 'weightLogs', 'package'];
+            }
+            return changed;
         }
 
         function openMacroIndexedDB() {
@@ -826,16 +874,23 @@
         async function saveCloudEndpointConfig() {
             assertPermission('saveCloudEndpointConfig');
             try {
-                cloudEndpointUrl = document.getElementById('cloudEndpointInput').value.trim();
+                const rawUrl = (document.getElementById('cloudEndpointInput')?.value || '').trim();
+                if (rawUrl && !isValidCloudEndpointUrl(rawUrl)) {
+                    showToastNotification('Đường dẫn Cloud không hợp lệ! Vui lòng dùng đường dẫn https://... (Firebase hoặc Google Apps Script).', '⚠️');
+                    return;
+                }
+                cloudEndpointUrl = rawUrl;
                 firebaseWebApiKey = (document.getElementById('firebaseApiKeyInput')?.value || '').trim();
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
                 localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
                 const loginCloudEl = document.getElementById('loginCloudUrlInput');
                 if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
+                const loginApiKeyEl = document.getElementById('loginFirebaseApiKeyInput');
+                if (loginApiKeyEl) loginApiKeyEl.value = firebaseWebApiKey;
                 updateCloudStatusBadges();
                 updateFirebaseAuthModeUI();
                 if (cloudEndpointUrl) {
-                    await pushAllDataToCloud(true);
+                    await pushAllDataToCloud(true, { mergeRemote: true });
                 } else {
                     showToastNotification('Đã xóa kết nối Cloud và chuyển về chế độ lưu cục bộ (IndexedDB + Local).', '⚡');
                 }
@@ -846,12 +901,36 @@
         }
 
         async function saveAndPullCloudFromLogin() {
-            const val = document.getElementById('loginCloudUrlInput').value.trim();
+            const val = (document.getElementById('loginCloudUrlInput')?.value || '').trim();
+            const loginApiKey = (document.getElementById('loginFirebaseApiKeyInput')?.value || '').trim();
             if (!val) return showToastNotification('Vui lòng dán đường dẫn Firebase hoặc Google Script!', '⚠️');
+            if (!isValidCloudEndpointUrl(val)) {
+                return showToastNotification('Đường dẫn Cloud không hợp lệ! Vui lòng dán URL bắt đầu bằng https://', '⚠️');
+            }
             cloudEndpointUrl = val;
+            firebaseWebApiKey = loginApiKey;
             localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
-            document.getElementById('cloudEndpointInput').value = cloudEndpointUrl;
-            await pullAllDataFromCloud(true);
+            localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
+            const cloudEl = document.getElementById('cloudEndpointInput');
+            if (cloudEl) cloudEl.value = cloudEndpointUrl;
+            const apiKeyEl = document.getElementById('firebaseApiKeyInput');
+            if (apiKeyEl) apiKeyEl.value = firebaseWebApiKey;
+            updateCloudStatusBadges();
+            updateFirebaseAuthModeUI();
+            const pulled = await pullAllDataFromCloud(true, { fromLoginScreen: true });
+            if (!pulled && firebaseWebApiKey) {
+                showToastNotification('Đã lưu cấu hình Cloud & Firebase API Key. Hãy nhập ID và Mật khẩu để đăng nhập và tải dữ liệu bảo mật!', '🔑');
+            }
+        }
+
+        async function safeParseJsonResponse(res) {
+            const text = await res.text().catch(() => '');
+            if (!text || !text.trim()) return null;
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                return null;
+            }
         }
 
         async function pushAllDataToCloud(showAlert = false, options = {}) {
@@ -876,12 +955,13 @@
                 if (isFirebase && (isMemberRole || options.onlyCurrentProfile) && clientName) {
                     const profiles = getProfiles();
                     const prevProf = profiles[clientName] || null;
-                    const screenState = (document.getElementById('clientName')?.value.trim() === clientName && typeof collectCurrentScreenState === 'function')
+                    const isActiveOnScreen = document.getElementById('clientName')?.value?.trim() === clientName;
+                    const screenState = (isActiveOnScreen && typeof collectCurrentScreenState === 'function')
                         ? collectCurrentScreenState()
                         : (prevProf || {});
                     const changedSecs = Array.isArray(options.changedSections) && options.changedSections.length > 0
                         ? options.changedSections
-                        : detectChangedSectionsBetween(prevProf, screenState);
+                        : detectChangedSectionsBetween(prevProf, screenState, true);
 
                     let localProfile = stampChangedProfileSections(prevProf, {
                         ...(prevProf || {}),
@@ -895,20 +975,30 @@
                         ? formatCloudUserUidBranchUrl(cloudEndpointUrl, targetUid)
                         : formatCloudProfileBranchUrl(cloudEndpointUrl, clientName);
 
+                    let mergedFromRemote = false;
                     try {
                         const checkRes = await fetch(primaryGetUrl);
                         if (checkRes.ok) {
-                            const remoteProf = await checkRes.json();
+                            const remoteProf = await safeParseJsonResponse(checkRes);
                             if (remoteProf && typeof remoteProf === 'object') {
+                                const beforeMergeJson = JSON.stringify(localProfile);
                                 localProfile = mergeProfileBySectionTimestamps(localProfile, remoteProf);
+                                mergedFromRemote = JSON.stringify(localProfile) !== beforeMergeJson;
                             }
                         }
                     } catch (e) {}
 
-                    profiles[clientName] = localProfile;
+                    profiles[clientName] = normalizeProfileSchema(localProfile, clientName);
                     saveProfilesSafe(profiles);
 
-                    const cleanLocalProf = stripPhotosFromProfile(localProfile);
+                    if (mergedFromRemote && isActiveOnScreen && typeof applyStateToScreen === 'function') {
+                        applyStateToScreen(profiles[clientName]);
+                        if (typeof calculateAll === 'function') calculateAll();
+                        if (typeof renderDaySelector === 'function') renderDaySelector();
+                        if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+                    }
+
+                    const cleanLocalProf = stripPhotosFromProfile(profiles[clientName]);
                     const sectionPatchPayload = {
                         clientName,
                         uid: cleanLocalProf.uid || targetUid || '',
@@ -972,27 +1062,34 @@
 
                 // 2. KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG
                 const rawLocalProfiles = stripPhotosFromProfilesMap(getProfiles());
-                const localProfiles = {};
+                const canonicalLocalProfiles = {};
                 Object.keys(rawLocalProfiles).forEach(origName => {
-                    const safeKey = sanitizeFirebaseKey(origName) || origName;
-                    localProfiles[safeKey] = {
+                    const cleanName = String(rawLocalProfiles[origName]?.clientName || origName).trim();
+                    if (!cleanName) return;
+                    canonicalLocalProfiles[cleanName] = normalizeProfileSchema({
                         ...rawLocalProfiles[origName],
-                        clientName: rawLocalProfiles[origName].clientName || origName
-                    };
+                        clientName: cleanName
+                    }, cleanName);
                 });
 
-                if (options.mergeRemote) {
+                if (options.mergeRemote && !options.isCleanReplace) {
                     try {
                         const remoteRes = await fetch(targetUrl);
                         if (remoteRes.ok) {
-                            const remoteData = await remoteRes.json();
+                            const remoteData = await safeParseJsonResponse(remoteRes);
                             if (remoteData && remoteData.profiles && typeof remoteData.profiles === 'object') {
                                 Object.keys(remoteData.profiles).forEach(pKey => {
-                                    const safeKey = sanitizeFirebaseKey(pKey) || pKey;
-                                    if (localProfiles[safeKey]) {
-                                        localProfiles[safeKey] = stripPhotosFromProfile(mergeProfileBySectionTimestamps(localProfiles[safeKey], remoteData.profiles[pKey]));
-                                    } else if (!options.isCleanReplace) {
-                                        localProfiles[safeKey] = normalizeProfileSchema(stripPhotosFromProfile(remoteData.profiles[pKey]), pKey);
+                                    const remoteProf = remoteData.profiles[pKey];
+                                    if (!remoteProf || typeof remoteProf !== 'object') return;
+                                    const displayKey = String(remoteProf.clientName || pKey).trim();
+                                    if (!displayKey) return;
+                                    if (canonicalLocalProfiles[displayKey]) {
+                                        canonicalLocalProfiles[displayKey] = normalizeProfileSchema(
+                                            stripPhotosFromProfile(mergeProfileBySectionTimestamps(canonicalLocalProfiles[displayKey], remoteProf)),
+                                            displayKey
+                                        );
+                                    } else {
+                                        canonicalLocalProfiles[displayKey] = normalizeProfileSchema(stripPhotosFromProfile(remoteProf), displayKey);
                                     }
                                 });
                             }
@@ -1000,15 +1097,23 @@
                     } catch (e) {}
                 }
 
-                Object.keys(localProfiles).forEach(pKey => {
-                    localProfiles[pKey] = stripPhotosFromProfile(stampChangedProfileSections(localProfiles[pKey], localProfiles[pKey]));
+                // Lưu bộ nhớ máy bằng khóa hiển thị gốc (không làm méo tên bằng sanitizeFirebaseKey)
+                saveProfilesSafe(canonicalLocalProfiles);
+
+                // Tạo payload khóa an toàn cho Firebase Realtime DB nhưng giữ nguyên clientName bên trong
+                const cloudProfilesPayload = {};
+                Object.keys(canonicalLocalProfiles).forEach(displayName => {
+                    const safeKey = sanitizeFirebaseKey(displayName) || displayName;
+                    cloudProfilesPayload[safeKey] = stripPhotosFromProfile({
+                        ...canonicalLocalProfiles[displayName],
+                        clientName: displayName
+                    });
                 });
-                saveProfilesSafe(localProfiles);
 
                 const safeAccountsForCloud = sanitizeUserAccountsForCloud(userAccounts);
                 const payload = JSON.parse(JSON.stringify({
                     updatedAt: new Date().toISOString(),
-                    profiles: stripPhotosFromProfilesMap(localProfiles),
+                    profiles: cloudProfilesPayload,
                     customPrices: customPrices || {},
                     customFoodBank: typeof customFoodBank !== 'undefined' ? customFoodBank : {},
                     ptCustomPrograms: typeof getPtCustomWorkoutTemplates === 'function' ? getPtCustomWorkoutTemplates() : {},
@@ -1040,9 +1145,9 @@
                 if (isFirebase && Array.isArray(userAccounts)) {
                     const syncTasks = [];
                     for (const acc of userAccounts) {
-                        const rawProfName = acc.assignedProfile || acc.displayName || acc.username;
+                        const rawProfName = String(acc.assignedProfile || acc.displayName || acc.username || '').trim();
                         const safeProfKey = sanitizeFirebaseKey(rawProfName);
-                        const matchedProf = localProfiles[rawProfName] || localProfiles[safeProfKey];
+                        const matchedProf = canonicalLocalProfiles[rawProfName] || cloudProfilesPayload[safeProfKey];
                         if (acc.uid && matchedProf) {
                             syncTasks.push(async () => {
                                 try {
@@ -1118,13 +1223,24 @@
                         }
                     }
                     if (uRes.ok) {
-                        const uData = await uRes.json();
+                        const uData = await safeParseJsonResponse(uRes);
                         if (uData && typeof uData === 'object') {
-                            const pName = uData.clientName || currentUser.assignedProfile || currentUser.displayName || currentUser.username;
+                            const pName = String(uData.clientName || currentUser.assignedProfile || currentUser.displayName || currentUser.username || '').trim();
                             const localProfiles = getProfiles();
-                            localProfiles[pName] = normalizeProfileSchema(mergeProfileBySectionTimestamps(localProfiles[pName], normalizeProfileSchema(uData, pName)), pName);
+                            const mergedProf = normalizeProfileSchema(
+                                mergeProfileBySectionTimestamps(localProfiles[pName], normalizeProfileSchema(uData, pName)),
+                                pName
+                            );
+                            localProfiles[pName] = mergedProf;
                             saveProfilesSafe(localProfiles);
-                            updateProfileDropdown();
+                            if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+                            if (!options.fromLoginScreen) {
+                                if (typeof applyStateToScreen === 'function') applyStateToScreen(mergedProf);
+                                if (typeof calculateAll === 'function') calculateAll();
+                                if (typeof renderDaySelector === 'function') renderDaySelector();
+                                if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+                                if (typeof renderTodayTab === 'function') renderTodayTab();
+                            }
                             updateCloudStatusBadges('✅ Đã đồng bộ /users/' + activeUid.slice(0, 6));
                             if (showAlert) showToastNotification(`Đã đồng bộ nhánh hồ sơ bảo mật /users/${activeUid.slice(0, 6)}...!`, '✅');
                             return true;
@@ -1142,50 +1258,65 @@
                     }
                 }
                 if (!res.ok) throw new Error('HTTP ' + res.status);
-                const data = await res.json();
+                const data = await safeParseJsonResponse(res);
                 if (data && typeof data === 'object') {
                     let localProfiles = getProfiles();
                     if (data.profiles && typeof data.profiles === 'object') {
                         if (options && options.isCleanReplace) {
                             const replaced = {};
                             Object.keys(data.profiles).forEach(pKey => {
-                                const displayKey = data.profiles[pKey]?.clientName || pKey;
-                                replaced[displayKey] = normalizeProfileSchema(data.profiles[pKey], displayKey);
+                                const rawP = data.profiles[pKey];
+                                if (!rawP || typeof rawP !== 'object') return;
+                                const displayKey = String(rawP.clientName || pKey).trim();
+                                if (!displayKey) return;
+                                replaced[displayKey] = normalizeProfileSchema(rawP, displayKey);
                             });
                             localProfiles = replaced;
                         } else {
                             Object.keys(data.profiles).forEach(pKey => {
-                                const displayKey = data.profiles[pKey]?.clientName || pKey;
+                                const rawP = data.profiles[pKey];
+                                if (!rawP || typeof rawP !== 'object') return;
+                                const displayKey = String(rawP.clientName || pKey).trim();
+                                if (!displayKey) return;
+                                // Gộp cả khóa đã sanitize nếu máy cũ từng lưu lệch khóa
+                                const altSafeKey = sanitizeFirebaseKey(displayKey);
+                                const existingLocal = localProfiles[displayKey] || (altSafeKey !== displayKey ? localProfiles[altSafeKey] : null);
+                                if (altSafeKey && altSafeKey !== displayKey && localProfiles[altSafeKey]) {
+                                    delete localProfiles[altSafeKey];
+                                }
                                 localProfiles[displayKey] = normalizeProfileSchema(
-                                    mergeProfileBySectionTimestamps(localProfiles[displayKey], normalizeProfileSchema(data.profiles[pKey], displayKey)),
+                                    mergeProfileBySectionTimestamps(existingLocal, normalizeProfileSchema(rawP, displayKey)),
                                     displayKey
                                 );
                             });
                         }
                         saveProfilesSafe(localProfiles);
-                        const curActive = document.getElementById('clientName')?.value.trim();
-                        if (curActive && localProfiles[curActive] && typeof applyStateToScreen === 'function') {
-                            applyStateToScreen(localProfiles[curActive]);
-                            if (typeof calculateAll === 'function') calculateAll();
+                        if (!options.fromLoginScreen) {
+                            const curActive = document.getElementById('clientName')?.value?.trim();
+                            if (curActive && localProfiles[curActive] && typeof applyStateToScreen === 'function') {
+                                applyStateToScreen(localProfiles[curActive]);
+                                if (typeof calculateAll === 'function') calculateAll();
+                            }
                         }
                     }
 
                     // Hợp nhất thêm dữ liệu mới nhất từ nhánh /users/{uid} nếu Admin/PT đang đăng nhập
                     const uidByEmailOrName = {};
-                    if (!isMemberRole && firebaseWebApiKey && getActiveFirebaseIdToken()) {
+                    if (!isMemberRole && currentUser && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                         try {
                             const usersRootUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/users.json`);
                             const uAllRes = await fetch(usersRootUrl);
                             if (uAllRes.ok) {
-                                const uAllData = await uAllRes.json();
+                                const uAllData = await safeParseJsonResponse(uAllRes);
                                 if (uAllData && typeof uAllData === 'object') {
                                     Object.entries(uAllData).forEach(([nodeUid, uProf]) => {
                                         if (uProf && typeof uProf === 'object' && uProf.clientName) {
+                                            const cleanName = String(uProf.clientName).trim();
                                             const resolvedUid = uProf.uid || nodeUid;
-                                            uidByEmailOrName[String(uProf.clientName).trim().toLowerCase()] = resolvedUid;
-                                            localProfiles[uProf.clientName] = normalizeProfileSchema(
-                                                mergeProfileBySectionTimestamps(localProfiles[uProf.clientName], normalizeProfileSchema({ ...uProf, uid: resolvedUid }, uProf.clientName)),
-                                                uProf.clientName
+                                            uidByEmailOrName[cleanName.toLowerCase()] = resolvedUid;
+                                            localProfiles[cleanName] = normalizeProfileSchema(
+                                                mergeProfileBySectionTimestamps(localProfiles[cleanName], normalizeProfileSchema({ ...uProf, uid: resolvedUid }, cleanName)),
+                                                cleanName
                                             );
                                         }
                                     });
@@ -1214,14 +1345,15 @@
                     if (data.customPrices) {
                         customPrices = { ...customPrices, ...data.customPrices };
                         localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
-                        renderPriceInputs();
+                        if (typeof renderPriceInputs === 'function') renderPriceInputs();
                     }
 
                     // VÁ LỖI: Xử lý cả trường hợp Firebase trả về Array hoặc Object cho userAccounts
+                    // KHÔNG gọi initAuthAndPermissions() ở đây để tránh ghi đè currentUser hoặc tự đóng màn hình đăng nhập
                     const parsedCloudAccounts = normalizeCloudAccountsList(data.userAccounts);
                     if (parsedCloudAccounts) {
                         const existingByKey = {};
-                        userAccounts.forEach(a => {
+                        (Array.isArray(userAccounts) ? userAccounts : []).forEach(a => {
                             if (a && a.username) existingByKey[String(a.username).trim().toLowerCase()] = a;
                         });
                         const cloudAccounts = parsedCloudAccounts.map(cloudAcc => {
@@ -1237,20 +1369,25 @@
                             };
                         });
                         const cloudUsernames = new Set(parsedCloudAccounts.map(a => String(a.username || '').trim().toLowerCase()));
-                        const localOnlyAccounts = userAccounts.filter(a => a && a.username && !cloudUsernames.has(String(a.username).trim().toLowerCase()));
+                        const localOnlyAccounts = (Array.isArray(userAccounts) ? userAccounts : []).filter(a => a && a.username && !cloudUsernames.has(String(a.username).trim().toLowerCase()));
                         userAccounts = [...cloudAccounts, ...localOnlyAccounts];
-                        if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
-                        initAuthAndPermissions();
+                        if (typeof ensureDefaultAccountsIntegrity === 'function') {
+                            ensureDefaultAccountsIntegrity();
+                        } else if (typeof saveUserAccountsSafe === 'function') {
+                            saveUserAccountsSafe(userAccounts);
+                        }
                     }
 
                     if (data.memberPermissions) {
                         memberPermissions = { ...memberPermissions, ...data.memberPermissions };
                         localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
                     }
-                    updateProfileDropdown();
-                    renderAccountsTableUI();
-                    renderPermissionsSettingsUI();
-                    restoreActiveProfileAndWorkoutPlan();
+                    if (!options.fromLoginScreen) {
+                        if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
+                        if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
+                        if (typeof renderPermissionsSettingsUI === 'function') renderPermissionsSettingsUI();
+                        if (typeof restoreActiveProfileAndWorkoutPlan === 'function') restoreActiveProfileAndWorkoutPlan();
+                    }
                     updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
                     if (showAlert) showToastNotification('Đã tải & hợp nhất dữ liệu từ Đám mây thành công!', '✅');
                     return true;
@@ -1269,40 +1406,50 @@
                 if (!cloudEndpointUrl) {
                     if (currentUser && currentUser.actualRole === 'admin') {
                         switchMainTab('settings');
-                        document.getElementById('cloudEndpointInput').focus();
+                        document.getElementById('cloudEndpointInput')?.focus();
                     } else {
                         showToastNotification('Huấn luyện viên chưa thiết lập đường dẫn đồng bộ Cloud!', '⚠️');
                     }
-                    return;
+                    return false;
                 }
-                const currentName = document.getElementById('clientName').value.trim();
+                const currentName = (document.getElementById('clientName')?.value || '').trim();
                 const isPtOnly = !!(currentUser && currentUser.actualRole === 'pt');
-                let changedSections = ['nutrition', 'workout', 'weightLogs', 'package'];
+                const isMemberRole = !!(currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member'));
+                let changedSections = [];
                 if (currentName) {
                     const profiles = getProfiles();
                     const prevProf = profiles[currentName] || null;
                     if (!prevProf || typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(prevProf, currentName)) {
                         const nextState = collectCurrentScreenState();
-                        changedSections = detectChangedSectionsBetween(prevProf, nextState);
-                        profiles[currentName] = stampChangedProfileSections(prevProf, nextState, changedSections);
-                        saveProfilesSafe(profiles);
+                        changedSections = detectChangedSectionsBetween(prevProf, nextState, false);
+                        if (changedSections.length > 0 || !prevProf) {
+                            profiles[currentName] = stampChangedProfileSections(prevProf, nextState, changedSections.length > 0 ? changedSections : null);
+                            saveProfilesSafe(profiles);
+                        }
                     }
                 }
-                const isMemberRole = currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member');
-                await pushAllDataToCloud(true, {
+                // Học viên nếu chưa chỉnh sửa gì trên máy -> ưu tiên kéo bản mới nhất từ PT/Cloud trước
+                if (isMemberRole && changedSections.length === 0) {
+                    const pulled = await pullAllDataFromCloud(true);
+                    if (pulled) return true;
+                }
+                const pushSections = changedSections.length > 0 ? changedSections : ['nutrition', 'workout', 'weightLogs', 'package'];
+                return await pushAllDataToCloud(true, {
                     onlyCurrentProfile: isMemberRole || isPtOnly,
+                    mergeRemote: !isMemberRole && !isPtOnly,
                     clientName: currentName,
-                    changedSections
+                    changedSections: pushSections
                 });
             } catch (err) {
                 console.error('Lỗi trong syncWithCloudNow:', err);
                 showToastNotification('Có lỗi khi đồng bộ Cloud!', '⚠️');
+                return false;
             }
         }
 
         // TỰ ĐỘNG ĐẨY HÀNG ĐỢI OFFLINE SYNC QUEUE NGAY KHI THIẾT BỊ CÓ MẠNG TRỞ LẠI ('online')
         window.addEventListener('online', async () => {
-            if (cloudEndpointUrl) {
+            if (cloudEndpointUrl && currentUser) {
                 const flushed = await flushOfflinePendingQueue();
                 if (!flushed) {
                     syncWithCloudNow();
@@ -1441,10 +1588,26 @@
 
 
         let lastDiscrepancyReport = null;
+        let lastDetectedCloudData = null;
+
+        function buildCanonicalProfilesMap(rawMap) {
+            const out = {};
+            if (!rawMap || typeof rawMap !== 'object') return out;
+            Object.keys(rawMap).forEach(k => {
+                const prof = rawMap[k];
+                if (!prof || typeof prof !== 'object') return;
+                const displayKey = String(prof.clientName || k).trim();
+                if (!displayKey) return;
+                out[displayKey] = normalizeProfileSchema(prof, displayKey);
+            });
+            return out;
+        }
 
         function analyzeCloudVsLocalDiff(localProfiles, cloudProfiles, localAccounts, cloudAccounts, cloudData) {
-            const localNames = Object.keys(localProfiles || {});
-            const cloudNames = Object.keys(cloudProfiles || {});
+            const canonLocal = buildCanonicalProfilesMap(localProfiles);
+            const canonCloud = buildCanonicalProfilesMap(cloudProfiles);
+            const localNames = Object.keys(canonLocal);
+            const cloudNames = Object.keys(canonCloud);
             const allNames = Array.from(new Set([...localNames, ...cloudNames]));
 
             const profileDiffs = [];
@@ -1453,8 +1616,8 @@
             let onlyCloudCount = 0;
 
             allNames.forEach(name => {
-                const localProf = localProfiles[name];
-                const cloudProf = cloudProfiles[name];
+                const localProf = canonLocal[name];
+                const cloudProf = canonCloud[name];
 
                 if (localProf && !cloudProf) {
                     onlyLocalCount++;
@@ -1483,10 +1646,9 @@
                 } else if (localProf && cloudProf) {
                     const lTs = localProf.updatedAt ? new Date(localProf.updatedAt).getTime() : 0;
                     const cTs = cloudProf.updatedAt ? new Date(cloudProf.updatedAt).getTime() : 0;
-                    const timeDiffSec = Math.abs(lTs - cTs) / 1000;
 
-                    const changedSecs = detectChangedSectionsBetween(localProf, cloudProf);
-                    const isDiff = timeDiffSec > 3 || changedSecs.length > 0;
+                    const changedSecs = detectChangedSectionsBetween(localProf, cloudProf, false);
+                    const isDiff = changedSecs.length > 0;
 
                     if (isDiff) {
                         modifiedCount++;
@@ -1507,15 +1669,17 @@
                             severity: (newerSide === 'local') ? 'emerald' : 'orange',
                             localInfo: localProf.updatedAt ? new Date(localProf.updatedAt).toLocaleTimeString('vi-VN') + ' (' + new Date(localProf.updatedAt).toLocaleDateString('vi-VN') + ')' : '--',
                             cloudInfo: cloudProf.updatedAt ? new Date(cloudProf.updatedAt).toLocaleTimeString('vi-VN') + ' (' + new Date(cloudProf.updatedAt).toLocaleDateString('vi-VN') + ')' : '--',
-                            diffDetail: `Khác biệt: [${diffSecLabels}] • ${newerSide === 'local' ? 'Bản trên máy có sửa đổi mới hơn' : 'Bản Cloud có sửa đổi mới hơn'}`
+                            diffDetail: `Khác biệt: [${diffSecLabels}] • ${newerSide === 'local' ? 'Bản trên máy có sửa đổi mới hơn' : (newerSide === 'cloud' ? 'Bản Cloud có sửa đổi mới hơn' : 'Hai bên có chỉnh sửa khác nhau')}`
                         });
                     }
                 }
             });
 
-            const localAccCount = (localAccounts || []).length;
-            const cloudAccCount = (cloudAccounts || []).length;
-            const accountsDiff = (localAccCount !== cloudAccCount);
+            const localAccSet = new Set((localAccounts || []).filter(a => a && a.username).map(a => String(a.username).trim().toLowerCase()));
+            const cloudAccSet = new Set((cloudAccounts || []).filter(a => a && a.username).map(a => String(a.username).trim().toLowerCase()));
+            const localAccCount = localAccSet.size;
+            const cloudAccCount = cloudAccSet.size;
+            const accountsDiff = localAccCount !== cloudAccCount || [...localAccSet].some(u => !cloudAccSet.has(u));
 
             const totalDiscrepancies = profileDiffs.length + (accountsDiff ? 1 : 0);
             return {
@@ -1535,9 +1699,18 @@
             };
         }
 
-        async function checkCloudVsLocalDiscrepancy(onStartup = false, showAlertIfSynced = true) {
+        async function checkCloudVsLocalDiscrepancy(onStartup = false, showAlertIfSynced = true, _retriedAfterAuthRefresh = false) {
             if (!cloudEndpointUrl) return null;
+
+            const isMemberRole = !!(currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member'));
+            if (isMemberRole) {
+                // Học viên chỉ đồng bộ đúng nhánh hồ sơ cá nhân, không mở hộp thoại đối chiếu toàn hệ thống
+                await pullAllDataFromCloud(false);
+                return null;
+            }
+
             try {
+                await ensureValidFirebaseIdToken();
                 updateCloudStatusBadges('⏳ Kiểm tra sai lệch...');
                 const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
                 const controller = new AbortController();
@@ -1545,8 +1718,15 @@
                 const res = await fetch(targetUrl, { signal: controller.signal });
                 clearTimeout(timeoutId);
 
+                if (res.status === 401 && !_retriedAfterAuthRefresh) {
+                    const refreshedToken = await ensureValidFirebaseIdToken(true);
+                    if (refreshedToken) {
+                        return await checkCloudVsLocalDiscrepancy(onStartup, showAlertIfSynced, true);
+                    }
+                }
+
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const cloudData = await res.json();
+                const cloudData = await safeParseJsonResponse(res);
                 if (!cloudData || typeof cloudData !== 'object') {
                     updateCloudStatusBadges('☁️ Cloud trống');
                     if (showAlertIfSynced) showToastNotification('Cloud chưa có dữ liệu hệ thống!', 'ℹ️');
@@ -1575,9 +1755,15 @@
                 }
             } catch (err) {
                 console.warn('Check cloud discrepancy failed:', err);
-                updateCloudStatusBadges('⚠️ Ngoại tuyến (IndexedDB)');
+                const isAuthErr = String(err.message || '').includes('401') || String(err.message || '').includes('403');
+                updateCloudStatusBadges(isAuthErr ? '🔒 Lỗi Auth Cloud (401/403)' : '⚠️ Ngoại tuyến (IndexedDB)');
                 if (showAlertIfSynced) {
-                    showToastNotification('Không thể kết nối Cloud để kiểm tra sai lệch. Đang chạy chế độ ngoại tuyến.', '⚠️');
+                    showToastNotification(
+                        isAuthErr
+                            ? 'Phiên xác thực Cloud hết hạn hoặc không đủ quyền (401/403). Vui lòng đăng nhập lại!'
+                            : 'Không thể kết nối Cloud để kiểm tra sai lệch. Đang chạy chế độ ngoại tuyến.',
+                        '⚠️'
+                    );
                 }
                 return null;
             }
@@ -1590,6 +1776,10 @@
             const rep = report || lastDiscrepancyReport;
             const cData = cloudData || lastDetectedCloudData || {};
             if (!rep) return;
+
+            const safeEsc = (str) => (typeof escapeHtmlVi === 'function')
+                ? escapeHtmlVi(String(str ?? ''))
+                : String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
             const cloudBadge = document.getElementById('reconcileCloudCountBadge');
             if (cloudBadge) cloudBadge.innerText = `${rep.cloudProfilesCount} học viên`;
@@ -1618,7 +1808,7 @@
             const diffSummary = document.getElementById('reconcileDiffSummaryText');
             if (diffSummary) {
                 const parts = [];
-                if (rep.modifiedCount > 0) parts.push(`${rep.modifiedCount} hồ sơ có nội dung/thời gian khác biệt`);
+                if (rep.modifiedCount > 0) parts.push(`${rep.modifiedCount} hồ sơ có nội dung khác biệt`);
                 if (rep.onlyLocalCount > 0) parts.push(`${rep.onlyLocalCount} hồ sơ mới chỉ có trên máy`);
                 if (rep.onlyCloudCount > 0) parts.push(`${rep.onlyCloudCount} hồ sơ mới chỉ có trên Cloud`);
                 if (rep.accountsDiff) parts.push('Danh sách tài khoản đăng nhập có chênh lệch');
@@ -1634,28 +1824,25 @@
                 } else {
                     if (rowCountEl) rowCountEl.innerText = `${rep.profileDiffs.length + (rep.accountsDiff ? 1 : 0)} mục`;
                     const rowsHtml = rep.profileDiffs.map(d => {
-                        const tagColor = (d.severity === 'emerald') ? 'bg-zinc-100 text-black border-zinc-300 ' :
-                                         (d.severity === 'sky') ? 'bg-zinc-100 text-black border-zinc-300 ' :
-                                         (d.severity === 'amber') ? 'bg-zinc-100 text-black border-zinc-300 ' :
-                                         'bg-zinc-100 text-black border-zinc-300 ';
+                        const tagColor = 'bg-zinc-100 text-black border-zinc-300 ';
                         return `
                             <tr class="hover:bg-zinc-50 :bg-slate-800/40 transition">
                                 <td class="p-2.5 font-bold text-slate-900 ">
                                     <div class="flex items-center gap-1.5">
-                                        <span>👤 ${escapeHtmlVi(d.name)}</span>
+                                        <span>👤 ${safeEsc(d.name)}</span>
                                     </div>
                                 </td>
                                 <td class="p-2.5 text-slate-600 text-[11px]">
-                                    ${d.localInfo}
+                                    ${safeEsc(d.localInfo)}
                                 </td>
                                 <td class="p-2.5 text-slate-600 text-[11px]">
-                                    ${d.cloudInfo}
+                                    ${safeEsc(d.cloudInfo)}
                                 </td>
                                 <td class="p-2.5">
                                     <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${tagColor}">
-                                        ${d.label}
+                                        ${safeEsc(d.label)}
                                     </span>
-                                    <div class="text-[10px] text-slate-500 mt-0.5">${d.diffDetail}</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">${safeEsc(d.diffDetail)}</div>
                                 </td>
                             </tr>
                         `;
@@ -1690,7 +1877,7 @@
             }
 
             modal.classList.remove('hidden');
-            if (window.currentAppLang === 'en') {
+            if (window.currentAppLang === 'en' && typeof translateAppDomTree === 'function') {
                 translateAppDomTree(modal, 'en');
             }
         }
@@ -1705,42 +1892,44 @@
             try {
                 if (mode === 'cloud_wins') {
                     showToastNotification('⏳ Đang đồng bộ toàn bộ dữ liệu từ Cloud về máy...', '☁️');
-                    await pullAllDataFromCloud(true, { isCleanReplace: true });
-                    showToastNotification('✅ Đã nạp thành công dữ liệu từ Cloud về máy!', '✅');
+                    const ok = await pullAllDataFromCloud(true, { isCleanReplace: true });
+                    if (ok) showToastNotification('✅ Đã nạp thành công dữ liệu từ Cloud về máy!', '✅');
                 } else if (mode === 'local_wins') {
                     showToastNotification('⏳ Đang đẩy dữ liệu từ máy lên Cloud (Ghi đè Cloud)...', '💻');
-                    await pushAllDataToCloud(true, { isCleanReplace: true, usePut: true });
-                    showToastNotification('🚀 Đã đẩy và cập nhật thành công dữ liệu trên máy lên Cloud!', '🚀');
+                    const ok = await pushAllDataToCloud(true, { isCleanReplace: true, usePut: true });
+                    if (ok) showToastNotification('🚀 Đã đẩy và cập nhật thành công dữ liệu trên máy lên Cloud!', '🚀');
                 } else if (mode === 'smart_merge') {
                     showToastNotification('⏳ Đang hợp nhất thông minh dữ liệu 2 chiều...', '🔀');
-                    const localProfiles = getProfiles() || {};
+                    const canonLocal = buildCanonicalProfilesMap(getProfiles() || {});
                     const cloudData = lastDetectedCloudData || {};
-                    const cloudProfiles = cloudData.profiles || {};
+                    const canonCloud = buildCanonicalProfilesMap(cloudData.profiles || {});
 
-                    const mergedProfiles = { ...cloudProfiles, ...localProfiles };
-                    Object.keys(cloudProfiles).forEach(pName => {
-                        if (localProfiles[pName]) {
-                            mergedProfiles[pName] = normalizeProfileSchema(mergeProfileBySectionTimestamps(localProfiles[pName], cloudProfiles[pName]), pName);
-                        } else {
-                            mergedProfiles[pName] = normalizeProfileSchema(cloudProfiles[pName], pName);
-                        }
-                    });
-                    Object.keys(localProfiles).forEach(pName => {
-                        if (!cloudProfiles[pName]) {
-                            mergedProfiles[pName] = normalizeProfileSchema(localProfiles[pName], pName);
+                    const mergedProfiles = {};
+                    const allNames = Array.from(new Set([...Object.keys(canonLocal), ...Object.keys(canonCloud)]));
+                    allNames.forEach(pName => {
+                        if (canonLocal[pName] && canonCloud[pName]) {
+                            mergedProfiles[pName] = normalizeProfileSchema(
+                                mergeProfileBySectionTimestamps(canonLocal[pName], canonCloud[pName]),
+                                pName
+                            );
+                        } else if (canonCloud[pName]) {
+                            mergedProfiles[pName] = normalizeProfileSchema(canonCloud[pName], pName);
+                        } else if (canonLocal[pName]) {
+                            mergedProfiles[pName] = normalizeProfileSchema(canonLocal[pName], pName);
                         }
                     });
 
                     saveProfilesSafe(mergedProfiles);
-                    updateProfileDropdown();
+                    if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
 
-                    if (Array.isArray(cloudData.userAccounts)) {
+                    const parsedCloudAccs = normalizeCloudAccountsList(cloudData.userAccounts);
+                    if (parsedCloudAccs && parsedCloudAccs.length > 0) {
                         const safeLocalAccs = Array.isArray(userAccounts) ? userAccounts : [];
                         const existingMap = {};
-                        safeLocalAccs.forEach(a => { if (a && a.username) existingMap[String(a.username).toLowerCase()] = a; });
-                        cloudData.userAccounts.forEach(cA => {
+                        safeLocalAccs.forEach(a => { if (a && a.username) existingMap[String(a.username).trim().toLowerCase()] = a; });
+                        parsedCloudAccs.forEach(cA => {
                             if (!cA || !cA.username) return;
-                            const key = String(cA.username).toLowerCase();
+                            const key = String(cA.username).trim().toLowerCase();
                             if (existingMap[key]) {
                                 existingMap[key] = { ...existingMap[key], ...cA, password: existingMap[key].password || cA.password || '' };
                             } else {
@@ -1748,17 +1937,25 @@
                             }
                         });
                         userAccounts = Object.values(existingMap);
-                        initAuthAndPermissions();
+                        if (typeof ensureDefaultAccountsIntegrity === 'function') {
+                            ensureDefaultAccountsIntegrity();
+                        } else if (typeof saveUserAccountsSafe === 'function') {
+                            saveUserAccountsSafe(userAccounts);
+                        }
+                        if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
                     }
 
-                    await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
-                    showToastNotification('🔀 Đã hợp nhất thông minh 2 chiều và đồng bộ thành công!', '🏆');
+                    const pushed = await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                    if (pushed) {
+                        showToastNotification('🔀 Đã hợp nhất thông minh 2 chiều và đồng bộ thành công!', '🏆');
+                    } else {
+                        showToastNotification('⚠️ Đã hợp nhất dữ liệu trên máy nhưng chưa đẩy được lên Cloud (đã đưa vào hàng đợi Offline).', '⏳');
+                    }
                 }
 
                 if (typeof restoreActiveProfileAndWorkoutPlan === 'function') {
                     restoreActiveProfileAndWorkoutPlan();
                 }
-                updateCloudStatusBadges('✅ Đã đồng bộ');
                 if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
                 if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
             } catch (err) {
