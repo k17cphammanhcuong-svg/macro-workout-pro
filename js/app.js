@@ -11055,10 +11055,7 @@ function loadSelectedProfile() {
         function translateAppDomTree() {}
         function initLanguageObserver() {}
 
-        // =========================================================================
-        // CLOUD VS LOCAL RECONCILIATION ENGINE & DISCREPANCY RECONCILIATION
-        // =========================================================================
-        let lastDetectedCloudData = null;
+        // `lastDetectedCloudData` is declared once in js/core/storage-sync.js
         const SUB_TAB_CONFIG = {
             nutrition: {
                 items: [
