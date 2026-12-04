@@ -402,55 +402,38 @@
             next.updatedAt = new Date(nowTs).toISOString();
             return next;
         }
-function sanitizeFirebaseKey(rawKey) {
-            return String(rawKey || '')
-                .trim()
-                .replace(/[.#$\[\]\/]+/g, '_')
-                .replace(/^_+|_+$/g, '');
-        }
 
-        function formatCloudProfileBranchUrl(rawUrl, clientName, sectionName = '') {
-            if (!rawUrl || !clientName) return '';
-            const clean = getFirebaseBaseRootUrl(rawUrl);
-            const safeNodeKey = sanitizeFirebaseKey(clientName);
-            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
-            return appendFirebaseAuthParam(`${clean}/macro_pro_v11/profiles/${encodeURIComponent(safeNodeKey)}${secSuffix}.json`);
-        }
+        function mergeProfileBySectionTimestamps(localProf, cloudProf) {
+            if (!localProf) return { ...cloudProf };
+            if (!cloudProf) return { ...localProf };
 
-        function formatCloudUserUidBranchUrl(rawUrl, uid, sectionName = '') {
-            if (!rawUrl || !uid) return '';
-            const clean = getFirebaseBaseRootUrl(rawUrl);
-            const safeUid = sanitizeFirebaseKey(uid);
-            const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
-            return appendFirebaseAuthParam(`${clean}/users/${encodeURIComponent(safeUid)}${secSuffix}.json`);
-        }
+            const localBaseTs = localProf.updatedAt ? (new Date(localProf.updatedAt).getTime() || 0) : 0;
+            const cloudBaseTs = cloudProf.updatedAt ? (new Date(cloudProf.updatedAt).getTime() || 0) : 0;
+            const merged = (cloudBaseTs >= localBaseTs)
+                ? { ...localProf, ...cloudProf }
+                : { ...cloudProf, ...localProf };
 
-        function resolveUidForClientProfile(clientName) {
-            if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.uid) {
-                return currentUser.uid;
-            }
-            const targetNorm = String(clientName || '').trim().toLowerCase();
-            const matchedAcc = Array.isArray(userAccounts)
-                ? userAccounts.find(a => {
-                    const ap = String(a.assignedProfile || '').trim().toLowerCase();
-                    const dn = String(a.displayName || '').trim().toLowerCase();
-                    const un = String(a.username || '').trim().toLowerCase();
-                    return (ap && ap === targetNorm) || (dn && dn === targetNorm) || (un && un === targetNorm);
-                })
-                : null;
-            if (matchedAcc && matchedAcc.uid) return matchedAcc.uid;
-            const prof = getProfiles()[clientName];
-            if (prof && prof.uid) return prof.uid;
-            return '';
-        }
+            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo timestamp riêng
+            Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
+                const tsField = SECTION_TS_FIELD[sec];
+                const keys = PROFILE_SECTION_KEYS[sec];
 
-        function normalizeCloudAccountsList(rawAccounts) {
-            if (Array.isArray(rawAccounts)) return rawAccounts.filter(Boolean);
-            if (rawAccounts && typeof rawAccounts === 'object') {
-                return Object.values(rawAccounts).filter(Boolean);
-            }
-            return null;
-        }
+                // Hỗ trợ cả cấu trúc phẳng lẫn cấu trúc nhánh con { sections: { nutrition: {...} } }
+                const localSecObj = (localProf.sections && localProf.sections[sec]) ? localProf.sections[sec] : localProf;
+                const cloudSecObj = (cloudProf.sections && cloudProf.sections[sec]) ? cloudProf.sections[sec] : cloudProf;
+
+                const lTs = Number(localSecObj[tsField] ?? localProf[tsField]) || localBaseTs || 0;
+                const cTs = Number(cloudSecObj[tsField] ?? cloudProf[tsField]) || cloudBaseTs || 0;
+
+                const winner = (cTs >= lTs) ? cloudSecObj : localSecObj;
+                const winnerFallback = (cTs >= lTs) ? cloudProf : localProf;
+                const winningTs = Math.max(cTs, lTs) || Date.now();
+
+                keys.forEach(k => {
+                    if (winner[k] !== undefined) {
+                        merged[k] = winner[k];
+                    } else if (winnerFallback[k] !== undefined) {
+                        merged[k] = winnerFallback[k];
                     }
                 });
                 merged[tsField] = winningTs;
@@ -765,31 +748,54 @@ function sanitizeFirebaseKey(rawKey) {
             return appendFirebaseAuthParam(clean);
         }
 
+        function sanitizeFirebaseKey(rawKey) {
+            return String(rawKey || '')
+                .trim()
+                .replace(/[.#$\[\]\/]+/g, '_')
+                .replace(/^_+|_+$/g, '');
+        }
+
         function formatCloudProfileBranchUrl(rawUrl, clientName, sectionName = '') {
             if (!rawUrl || !clientName) return '';
             const clean = getFirebaseBaseRootUrl(rawUrl);
+            const safeNodeKey = sanitizeFirebaseKey(clientName);
             const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
-            return appendFirebaseAuthParam(`${clean}/macro_pro_v11/profiles/${encodeURIComponent(clientName)}${secSuffix}.json`);
+            return appendFirebaseAuthParam(`${clean}/macro_pro_v11/profiles/${encodeURIComponent(safeNodeKey)}${secSuffix}.json`);
         }
 
         function formatCloudUserUidBranchUrl(rawUrl, uid, sectionName = '') {
             if (!rawUrl || !uid) return '';
             const clean = getFirebaseBaseRootUrl(rawUrl);
+            const safeUid = sanitizeFirebaseKey(uid);
             const secSuffix = sectionName ? `/sections/${encodeURIComponent(sectionName)}` : '';
-            return appendFirebaseAuthParam(`${clean}/users/${encodeURIComponent(uid)}${secSuffix}.json`);
+            return appendFirebaseAuthParam(`${clean}/users/${encodeURIComponent(safeUid)}${secSuffix}.json`);
         }
 
         function resolveUidForClientProfile(clientName) {
             if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.uid) {
                 return currentUser.uid;
             }
+            const targetNorm = String(clientName || '').trim().toLowerCase();
             const matchedAcc = Array.isArray(userAccounts)
-                ? userAccounts.find(a => (a.assignedProfile && a.assignedProfile === clientName) || a.displayName === clientName || a.username === clientName)
+                ? userAccounts.find(a => {
+                    const ap = String(a.assignedProfile || '').trim().toLowerCase();
+                    const dn = String(a.displayName || '').trim().toLowerCase();
+                    const un = String(a.username || '').trim().toLowerCase();
+                    return (ap && ap === targetNorm) || (dn && dn === targetNorm) || (un && un === targetNorm);
+                })
                 : null;
             if (matchedAcc && matchedAcc.uid) return matchedAcc.uid;
             const prof = getProfiles()[clientName];
             if (prof && prof.uid) return prof.uid;
             return '';
+        }
+
+        function normalizeCloudAccountsList(rawAccounts) {
+            if (Array.isArray(rawAccounts)) return rawAccounts.filter(Boolean);
+            if (rawAccounts && typeof rawAccounts === 'object') {
+                return Object.values(rawAccounts).filter(Boolean);
+            }
+            return null;
         }
 
         function updateCloudStatusBadges(statusText) {
@@ -866,7 +872,7 @@ function sanitizeFirebaseKey(rawKey) {
                 updateCloudStatusBadges('⏳ Đang đồng bộ...');
                 if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
 
-                // TÁCH NHÁNH ĐỘC LẬP & SECTION-LEVEL MERGE CHO HỌC VIÊN HOẶC HỒ SƠ ĐƠN LẺ
+                // 1. ĐỒNG BỘ NHÁNH ĐƠN LẺ (HỌC VIÊN HOẶC PT CẬP NHẬT 1 HỒ SƠ)
                 if (isFirebase && (isMemberRole || options.onlyCurrentProfile) && clientName) {
                     const profiles = getProfiles();
                     const prevProf = profiles[clientName] || null;
@@ -884,8 +890,8 @@ function sanitizeFirebaseKey(rawKey) {
                         uid: targetUid || prevProf?.uid || ''
                     }, changedSecs);
 
-                    // 1. Tải bản trên Cloud về trước (nếu có) để so sánh timestamp từng nhánh, chỉ ghi đè nhánh mới hơn
-                    const primaryGetUrl = (firebaseWebApiKey && getActiveFirebaseIdToken() && targetUid)
+                    const hasAuthToken = !!(firebaseWebApiKey && getActiveFirebaseIdToken());
+                    const primaryGetUrl = (hasAuthToken && targetUid)
                         ? formatCloudUserUidBranchUrl(cloudEndpointUrl, targetUid)
                         : formatCloudProfileBranchUrl(cloudEndpointUrl, clientName);
 
@@ -902,7 +908,6 @@ function sanitizeFirebaseKey(rawKey) {
                     profiles[clientName] = localProfile;
                     saveProfilesSafe(profiles);
 
-                    // 2. Chỉ PATCH những nhánh có timestamp local >= cloud (loại bỏ tuyệt đối Base64 ảnh)
                     const cleanLocalProf = stripPhotosFromProfile(localProfile);
                     const sectionPatchPayload = {
                         clientName,
@@ -925,7 +930,7 @@ function sanitizeFirebaseKey(rawKey) {
                             return acc;
                         }, {})
                     };
-                    const cleanSectionPatch = stripPhotosFromProfile(sectionPatchPayload);
+                    const cleanSectionPatch = JSON.parse(JSON.stringify(stripPhotosFromProfile(sectionPatchPayload)));
 
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 12000);
@@ -944,9 +949,11 @@ function sanitizeFirebaseKey(rawKey) {
                             return await pushAllDataToCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
                         }
                     }
-                    if (!res.ok) throw new Error(`HTTP ${res.status} (${res.statusText || 'Lỗi Firebase'})`);
+                    if (!res.ok) {
+                        const errDetail = await res.text().catch(() => '');
+                        throw new Error(`HTTP ${res.status} (${errDetail || res.statusText || 'Lỗi Firebase'})`);
+                    }
 
-                    // Nếu đồng thời có nhánh /macro_pro_v11/profiles/{clientName} và Admin/User có quyền, đồng bộ song song
                     if (targetUid && primaryGetUrl.includes('/users/')) {
                         try {
                             await fetch(formatCloudProfileBranchUrl(cloudEndpointUrl, clientName), {
@@ -963,20 +970,29 @@ function sanitizeFirebaseKey(rawKey) {
                     return true;
                 }
 
-                // KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG: Đẩy dữ liệu chuẩn từ máy lên Cloud (Không hồi sinh hồ sơ đã xóa)
-                const localProfiles = stripPhotosFromProfilesMap(getProfiles());
+                // 2. KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG
+                const rawLocalProfiles = stripPhotosFromProfilesMap(getProfiles());
+                const localProfiles = {};
+                Object.keys(rawLocalProfiles).forEach(origName => {
+                    const safeKey = sanitizeFirebaseKey(origName) || origName;
+                    localProfiles[safeKey] = {
+                        ...rawLocalProfiles[origName],
+                        clientName: rawLocalProfiles[origName].clientName || origName
+                    };
+                });
+
                 if (options.mergeRemote) {
                     try {
                         const remoteRes = await fetch(targetUrl);
                         if (remoteRes.ok) {
                             const remoteData = await remoteRes.json();
                             if (remoteData && remoteData.profiles && typeof remoteData.profiles === 'object') {
-                                Object.keys(remoteData.profiles).forEach(pName => {
-                                    if (localProfiles[pName]) {
-                                        localProfiles[pName] = stripPhotosFromProfile(mergeProfileBySectionTimestamps(localProfiles[pName], remoteData.profiles[pName]));
+                                Object.keys(remoteData.profiles).forEach(pKey => {
+                                    const safeKey = sanitizeFirebaseKey(pKey) || pKey;
+                                    if (localProfiles[safeKey]) {
+                                        localProfiles[safeKey] = stripPhotosFromProfile(mergeProfileBySectionTimestamps(localProfiles[safeKey], remoteData.profiles[pKey]));
                                     } else if (!options.isCleanReplace) {
-                                        // Multi-PT safe: bảo toàn hồ sơ mới của PT/Admin khác trên Cloud
-                                        localProfiles[pName] = normalizeProfileSchema(stripPhotosFromProfile(remoteData.profiles[pName]), pName);
+                                        localProfiles[safeKey] = normalizeProfileSchema(stripPhotosFromProfile(remoteData.profiles[pKey]), pKey);
                                     }
                                 });
                             }
@@ -984,21 +1000,21 @@ function sanitizeFirebaseKey(rawKey) {
                     } catch (e) {}
                 }
 
-                Object.keys(localProfiles).forEach(pName => {
-                    localProfiles[pName] = stripPhotosFromProfile(stampChangedProfileSections(localProfiles[pName], localProfiles[pName]));
+                Object.keys(localProfiles).forEach(pKey => {
+                    localProfiles[pKey] = stripPhotosFromProfile(stampChangedProfileSections(localProfiles[pKey], localProfiles[pKey]));
                 });
                 saveProfilesSafe(localProfiles);
 
                 const safeAccountsForCloud = sanitizeUserAccountsForCloud(userAccounts);
-                const payload = {
+                const payload = JSON.parse(JSON.stringify({
                     updatedAt: new Date().toISOString(),
                     profiles: stripPhotosFromProfilesMap(localProfiles),
-                    customPrices: customPrices,
+                    customPrices: customPrices || {},
                     customFoodBank: typeof customFoodBank !== 'undefined' ? customFoodBank : {},
                     ptCustomPrograms: typeof getPtCustomWorkoutTemplates === 'function' ? getPtCustomWorkoutTemplates() : {},
                     userAccounts: safeAccountsForCloud,
-                    memberPermissions: memberPermissions
-                };
+                    memberPermissions: memberPermissions || {}
+                }));
 
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 12000);
@@ -1015,18 +1031,27 @@ function sanitizeFirebaseKey(rawKey) {
                         return await pushAllDataToCloud(showAlert, { ...options, _retriedAfterAuthRefresh: true });
                     }
                 }
-                if (!res.ok) throw new Error(`HTTP ${res.status} (${res.statusText || 'Lỗi Firebase'})`);
+                if (!res.ok) {
+                    const errDetail = await res.text().catch(() => '');
+                    throw new Error(`HTTP ${res.status} (${errDetail || res.statusText || 'Lỗi Firebase'})`);
+                }
 
-                // Đồng bộ từng hồ sơ có gắn uid sang nhánh chuẩn /users/{uid} theo lô song song (batch tối đa 5 request cùng lúc bằng Promise.allSettled)
+                // Đồng bộ từng hồ sơ học viên có gắn uid sang nhánh chuẩn /users/{uid}
                 if (isFirebase && Array.isArray(userAccounts)) {
                     const syncTasks = [];
                     for (const acc of userAccounts) {
-                        const profName = acc.assignedProfile || acc.displayName;
-                        if (acc.uid && profName && localProfiles[profName]) {
+                        const rawProfName = acc.assignedProfile || acc.displayName || acc.username;
+                        const safeProfKey = sanitizeFirebaseKey(rawProfName);
+                        const matchedProf = localProfiles[rawProfName] || localProfiles[safeProfKey];
+                        if (acc.uid && matchedProf) {
                             syncTasks.push(async () => {
                                 try {
                                     const userUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, acc.uid);
-                                    const userBranchPayload = JSON.stringify({ ...stripPhotosFromProfile(localProfiles[profName]), uid: acc.uid, clientName: profName });
+                                    const userBranchPayload = JSON.stringify({
+                                        ...stripPhotosFromProfile(matchedProf),
+                                        uid: acc.uid,
+                                        clientName: matchedProf.clientName || rawProfName
+                                    });
                                     await fetch(userUrl, {
                                         method: 'PATCH',
                                         headers: { 'Content-Type': 'application/json;charset=utf-8' },
@@ -1048,16 +1073,19 @@ function sanitizeFirebaseKey(rawKey) {
 
                 await clearOfflineSectionChange(null);
                 updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
-                if (showAlert) showToastNotification('Đã đẩy thành công Hồ sơ Học viên (Section-Merge) & Phân quyền lên Cloud (Đã ẩn mật khẩu)!', '☁️');
+                if (showAlert) showToastNotification('Đã đẩy thành công Hồ sơ Học viên & Phân quyền lên Cloud!', '☁️');
                 return true;
             } catch (err) {
                 console.error('Push cloud error:', err);
                 const fallbackName = clientName || document.getElementById('clientName')?.value?.trim() || 'Học viên';
                 await enqueueOfflineSectionChange(fallbackName, options.changedSections, targetUid);
-                updateCloudStatusBadges('⚠️ Hàng đợi Offline: ' + (err.message || 'Mất kết nối'));
+                const isAuthErr = String(err.message || '').includes('401') || String(err.message || '').includes('403') || String(err.message || '').includes('Permission');
+                updateCloudStatusBadges(isAuthErr ? '🔒 Lỗi quyền/Auth (401/403)' : ('⚠️ Hàng đợi Offline: ' + (err.message || 'Mất kết nối')));
                 if (showAlert) {
-                    const detail = err.name === 'AbortError' ? 'Hết thời gian chờ kết nối (Timeout 12s)' : (err.message || 'Lỗi mạng');
-                    showToastNotification(`Chưa thể đẩy lên Cloud (${detail})! Đã lưu vào hàng đợi Offline IndexedDB để tự đồng bộ khi có mạng.`, '⏳');
+                    const detail = isAuthErr
+                        ? 'Bị từ chối quyền ghi trên Firebase (401/403). Hãy kiểm tra đăng nhập Auth hoặc Firebase Rules!'
+                        : (err.name === 'AbortError' ? 'Hết thời gian chờ kết nối (Timeout 12s)' : (err.message || 'Lỗi mạng'));
+                    showToastNotification(`Chưa thể đẩy lên Cloud (${detail})! Đã lưu tạm vào hàng đợi Offline.`, '⏳');
                 }
                 return false;
             } finally {
@@ -1079,7 +1107,7 @@ function sanitizeFirebaseKey(rawKey) {
                 updateCloudStatusBadges('⏳ Đang tải Cloud...');
                 if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
 
-                // Nếu Học viên đã đăng nhập bằng Firebase Auth (/users/{uid}), ưu tiên kéo nhánh /users/{uid} của chính học viên đó
+                // 1. Nếu Học viên đã đăng nhập Firebase Auth (/users/{uid})
                 if (isMemberRole && activeUid && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                     const userBranchUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, activeUid);
                     const uRes = await fetch(userBranchUrl);
@@ -1104,6 +1132,7 @@ function sanitizeFirebaseKey(rawKey) {
                     }
                 }
 
+                // 2. Tải toàn bộ dữ liệu từ /macro_pro_v11.json
                 const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
                 const res = await fetch(targetUrl);
                 if (res.status === 401 && !options._retriedAfterAuthRefresh) {
@@ -1119,15 +1148,17 @@ function sanitizeFirebaseKey(rawKey) {
                     if (data.profiles && typeof data.profiles === 'object') {
                         if (options && options.isCleanReplace) {
                             const replaced = {};
-                            Object.keys(data.profiles).forEach(pName => {
-                                replaced[pName] = normalizeProfileSchema(data.profiles[pName], pName);
+                            Object.keys(data.profiles).forEach(pKey => {
+                                const displayKey = data.profiles[pKey]?.clientName || pKey;
+                                replaced[displayKey] = normalizeProfileSchema(data.profiles[pKey], displayKey);
                             });
                             localProfiles = replaced;
                         } else {
-                            Object.keys(data.profiles).forEach(pName => {
-                                localProfiles[pName] = normalizeProfileSchema(
-                                    mergeProfileBySectionTimestamps(localProfiles[pName], normalizeProfileSchema(data.profiles[pName], pName)),
-                                    pName
+                            Object.keys(data.profiles).forEach(pKey => {
+                                const displayKey = data.profiles[pKey]?.clientName || pKey;
+                                localProfiles[displayKey] = normalizeProfileSchema(
+                                    mergeProfileBySectionTimestamps(localProfiles[displayKey], normalizeProfileSchema(data.profiles[pKey], displayKey)),
+                                    displayKey
                                 );
                             });
                         }
@@ -1138,7 +1169,9 @@ function sanitizeFirebaseKey(rawKey) {
                             if (typeof calculateAll === 'function') calculateAll();
                         }
                     }
-                    // Nếu Admin có quyền đọc nhánh /users, hợp nhất thêm dữ liệu mới nhất từ /users/{uid}
+
+                    // Hợp nhất thêm dữ liệu mới nhất từ nhánh /users/{uid} nếu Admin/PT đang đăng nhập
+                    const uidByEmailOrName = {};
                     if (!isMemberRole && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                         try {
                             const usersRootUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/users.json`);
@@ -1146,10 +1179,12 @@ function sanitizeFirebaseKey(rawKey) {
                             if (uAllRes.ok) {
                                 const uAllData = await uAllRes.json();
                                 if (uAllData && typeof uAllData === 'object') {
-                                    Object.values(uAllData).forEach(uProf => {
+                                    Object.entries(uAllData).forEach(([nodeUid, uProf]) => {
                                         if (uProf && typeof uProf === 'object' && uProf.clientName) {
+                                            const resolvedUid = uProf.uid || nodeUid;
+                                            uidByEmailOrName[String(uProf.clientName).trim().toLowerCase()] = resolvedUid;
                                             localProfiles[uProf.clientName] = normalizeProfileSchema(
-                                                mergeProfileBySectionTimestamps(localProfiles[uProf.clientName], normalizeProfileSchema(uProf, uProf.clientName)),
+                                                mergeProfileBySectionTimestamps(localProfiles[uProf.clientName], normalizeProfileSchema({ ...uProf, uid: resolvedUid }, uProf.clientName)),
                                                 uProf.clientName
                                             );
                                         }
@@ -1159,6 +1194,7 @@ function sanitizeFirebaseKey(rawKey) {
                             }
                         } catch (eUsers) {}
                     }
+
                     if (data.customFoodBank && typeof mergeCustomFoodsFromCloud === 'function') {
                         mergeCustomFoodsFromCloud(data.customFoodBank);
                     }
@@ -1180,23 +1216,33 @@ function sanitizeFirebaseKey(rawKey) {
                         localStorage.setItem('macro_prices_v11', JSON.stringify(customPrices));
                         renderPriceInputs();
                     }
-                    if (Array.isArray(data.userAccounts)) {
-                        // Bảo toàn mật khẩu local và KHÔNG làm mất các tài khoản tạo offline trên máy
+
+                    // VÁ LỖI: Xử lý cả trường hợp Firebase trả về Array hoặc Object cho userAccounts
+                    const parsedCloudAccounts = normalizeCloudAccountsList(data.userAccounts);
+                    if (parsedCloudAccounts) {
                         const existingByKey = {};
-                        userAccounts.forEach(a => { existingByKey[(a.username || '').toLowerCase()] = a; });
-                        const cloudAccounts = data.userAccounts.map(cloudAcc => {
-                            const localMatch = existingByKey[(cloudAcc.username || '').toLowerCase()];
+                        userAccounts.forEach(a => {
+                            if (a && a.username) existingByKey[String(a.username).trim().toLowerCase()] = a;
+                        });
+                        const cloudAccounts = parsedCloudAccounts.map(cloudAcc => {
+                            const key = String(cloudAcc.username || '').trim().toLowerCase();
+                            const localMatch = existingByKey[key];
+                            const profLookup = String(cloudAcc.assignedProfile || cloudAcc.displayName || '').trim().toLowerCase();
+                            const recoveredUid = cloudAcc.uid || localMatch?.uid || uidByEmailOrName[profLookup] || '';
                             return {
                                 ...localMatch,
                                 ...cloudAcc,
+                                uid: recoveredUid,
                                 password: cloudAcc.password || localMatch?.password || ''
                             };
                         });
-                        const cloudUsernames = new Set(data.userAccounts.map(a => (a.username || '').toLowerCase()));
-                        const localOnlyAccounts = userAccounts.filter(a => !cloudUsernames.has((a.username || '').toLowerCase()));
+                        const cloudUsernames = new Set(parsedCloudAccounts.map(a => String(a.username || '').trim().toLowerCase()));
+                        const localOnlyAccounts = userAccounts.filter(a => a && a.username && !cloudUsernames.has(String(a.username).trim().toLowerCase()));
                         userAccounts = [...cloudAccounts, ...localOnlyAccounts];
+                        if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
                         initAuthAndPermissions();
                     }
+
                     if (data.memberPermissions) {
                         memberPermissions = { ...memberPermissions, ...data.memberPermissions };
                         localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
@@ -1206,12 +1252,12 @@ function sanitizeFirebaseKey(rawKey) {
                     renderPermissionsSettingsUI();
                     restoreActiveProfileAndWorkoutPlan();
                     updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
-                    if (showAlert) showToastNotification('Đã tải & hợp nhất dữ liệu theo từng nhánh (Section-Merge) từ Đám mây!', '✅');
+                    if (showAlert) showToastNotification('Đã tải & hợp nhất dữ liệu từ Đám mây thành công!', '✅');
                     return true;
                 }
             } catch (err) {
                 updateCloudStatusBadges('⚠️ Lỗi tải Cloud');
-                if (showAlert) showToastNotification('Không thể tải dữ liệu từ Cloud. Vui lòng kiểm tra kết nối mạng!', '❌');
+                if (showAlert) showToastNotification('Không thể tải dữ liệu từ Cloud: ' + (err.message || 'Lỗi kết nối'), '❌');
             } finally {
                 if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(false);
             }
@@ -1511,7 +1557,7 @@ function sanitizeFirebaseKey(rawKey) {
                 const localProfiles = getProfiles() || {};
                 const cloudProfiles = cloudData.profiles || {};
                 const localAccounts = userAccounts || [];
-                const cloudAccounts = Array.isArray(cloudData.userAccounts) ? cloudData.userAccounts : [];
+                const cloudAccounts = normalizeCloudAccountsList(cloudData.userAccounts) || [];
 
                 const report = analyzeCloudVsLocalDiff(localProfiles, cloudProfiles, localAccounts, cloudAccounts, cloudData);
                 lastDiscrepancyReport = report;
