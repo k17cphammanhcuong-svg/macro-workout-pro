@@ -920,19 +920,102 @@
         .hover\:bg-rose-100:hover { background-color: #ffe4e6; }
 
         /* =========================================================================
-           MOBILE RESPONSIVE HEADER TOOLS MENU (< 768px)
-           Chống tràn lề trái/phải khi bấm nút "Menu ▲", giữ nguyên giao diện Desktop
+           MOBILE RESPONSIVE OPTIMIZATIONS (< 768px)
+           - Chống tràn lề trái/phải Menu dropdown
+           - Chống iOS Auto-Zoom (input/select >= 16px)
+           - Đệm vùng an toàn tai thỏ / Home bar (env safe-area-inset)
+           - Thu gọn Header, tăng vùng chạm (40-44px), nâng cỡ chữ dễ đọc & thoáng thẻ
+           - Giữ nguyên 100% giao diện Desktop (>= 768px)
            ========================================================================= */
         @media (max-width: 767px) {
             html, body {
                 overflow-x: hidden;
                 max-width: 100vw;
+                -webkit-text-size-adjust: 100%;
+            }
+
+            /* Loại bỏ độ trễ double-tap 300ms và viền sáng xanh mặc định trên mobile */
+            button, a, summary, .mobile-nav-btn, .subtab-btn, .pt-filter-chip, .readiness-chip {
+                touch-action: manipulation;
+                -webkit-tap-highlight-color: transparent;
+            }
+
+            /* Chống iOS Safari tự động zoom màn hình khi chạm vào ô nhập liệu */
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+            select,
+            textarea {
+                font-size: 16px !important;
+                line-height: 1.35;
+            }
+
+            /* Vùng an toàn tai thỏ & thanh vuốt Home bar trên iPhone */
+            #mainAppContainer {
+                padding: 10px 12px calc(5.75rem + env(safe-area-inset-bottom, 0px)) 12px;
+            }
+            #mobileBottomNavBar {
+                padding-top: 6px;
+                padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+            }
+            #mobileMoreBottomSheetPanel {
+                padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+            }
+            #loginGateOverlay,
+            #gymFocusModeOverlay {
+                padding-top: max(1rem, env(safe-area-inset-top, 0px));
+                padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+            }
+            #pwaInstallBanner {
+                bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+            }
+
+            /* Thu gọn Header & cân bằng hàng nút chính dễ bấm một tay */
+            #headerAppVersionBadge {
+                display: none;
             }
             .header-studio-card {
                 position: relative;
+                padding: 12px;
+            }
+            .header-actions-bar {
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            #profileSelectorGroup {
+                width: 100%;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            #profileList {
+                flex: 1 1 auto;
+                min-width: 0;
+                max-width: none;
+                min-height: 40px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+            }
+            #btnToggleStudentDrawer {
+                min-height: 40px;
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+            #btnSaveProfile,
+            #btnCloudSyncNow,
+            #headerToolsDropdown > summary {
+                min-height: 40px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            #btnSaveProfile,
+            #btnCloudSyncNow {
+                flex: 1 1 0;
             }
             #headerToolsDropdown {
                 position: static;
+                flex: 0 0 auto;
             }
             #headerToolsDropdown > .header-tools-menu-panel {
                 position: absolute;
@@ -948,5 +1031,40 @@
                 border-radius: 1rem;
                 box-shadow: 0 20px 40px -10px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.08);
                 box-sizing: border-box;
+            }
+            #headerToolsDropdown > .header-tools-menu-panel button {
+                min-height: 42px;
+                font-size: 13px;
+            }
+
+            /* Tăng vùng chạm & cuộn mượt cho điều hướng đáy và thanh tab con */
+            .mobile-nav-btn {
+                min-height: 46px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+            }
+            .subtab-scroller {
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+                padding-bottom: 2px;
+            }
+            .subtab-btn {
+                min-height: 38px;
+                padding-left: 12px;
+                padding-right: 12px;
+                scroll-snap-align: start;
+            }
+
+            /* Nâng cỡ chữ phụ dễ đọc hơn & nhịp khoảng trắng thoáng trên màn hình dọc */
+            .text-\[10px\] {
+                font-size: 11.5px;
+                line-height: 1.4;
+            }
+            .text-\[11px\] {
+                font-size: 12px;
+                line-height: 1.45;
+            }
+            .print-card {
+                border-radius: 1rem;
             }
         }

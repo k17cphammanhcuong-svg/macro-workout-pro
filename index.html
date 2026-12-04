@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Macro &amp; Workout Pro v13.6.0 - Offline-First PWA</title>
     <!-- === PWA META TAGS & MANIFEST === -->
     <meta name="theme-color" content="#ea580c">
@@ -28,10 +28,10 @@
                 </div>
                 <div class="flex items-center justify-center gap-1.5">
                     <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.6.0 CLOUD</span>
-                    <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Local Mode</span>
+                    <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Chế độ máy</span>
                 </div>
-                <h1 class="text-2xl font-extrabold text-slate-800">Đăng Nhập Hệ Thống</h1>
-                <p class="text-xs text-slate-500">Huấn luyện Thể hình, Dinh dưỡng Đa lượng & Theo dõi Từ xa</p>
+                <h1 class="text-2xl font-extrabold text-slate-800">Đăng nhập</h1>
+                <p class="text-xs text-slate-500">Lịch tập, dinh dưỡng Macro &amp; theo dõi tiến độ</p>
             </div>
 
             <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
@@ -46,30 +46,30 @@
 
                 <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
                     <input type="checkbox" id="loginRememberMe" checked class="w-4 h-4 accent-orange-600 rounded">
-                    <span>Ghi nhớ đăng nhập trên thiết bị này</span>
+                    <span>Ghi nhớ đăng nhập</span>
                 </label>
 
                 <!-- Khung mở rộng kết nối Cloud nếu học viên đăng nhập lần đầu trên điện thoại mới -->
                 <div class="pt-1">
                     <button type="button" onclick="document.getElementById('loginCloudConfigBox').classList.toggle('hidden')" class="text-[11px] font-bold text-zinc-900 hover:underline flex items-center gap-1">
-                        <span>☁️ Cấu hình Mã kết nối Đám mây (Firebase / Google Sheets)</span>
+                        <span>☁️ Kết nối Cloud (Firebase / Google Sheets)</span>
                     </button>
                     <div id="loginCloudConfigBox" class="hidden mt-2 p-3 bg-zinc-50 rounded-xl border border-zinc-200 space-y-2 text-xs">
-                        <p class="text-[11px] text-slate-600">Dán URL Firebase hoặc Google Script do PT cung cấp để tự động tải tài khoản & giáo án về điện thoại:</p>
+                        <p class="text-[11px] text-slate-600">Dán URL Firebase hoặc Google Script do PT cung cấp để tải tài khoản &amp; giáo án:</p>
                         <input type="url" id="loginCloudUrlInput" placeholder="https://...firebaseio.com hoặc script.google.com/..." class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
-                        <input type="text" id="loginFirebaseApiKeyInput" placeholder="Firebase Web API Key (AIzaSy...) - Bắt buộc cho Auth /users/{uid}" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
+                        <input type="text" id="loginFirebaseApiKeyInput" placeholder="Firebase Web API Key (AIzaSy...) - Cho Auth /users/{uid}" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none">
                         <button type="button" onclick="saveAndPullCloudFromLogin()" class="w-full py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition">
-                            🔄 Lưu kết nối & Tải dữ liệu Cloud ngay
+                            🔄 Lưu &amp; tải dữ liệu Cloud
                         </button>
                     </div>
                 </div>
 
                 <div id="loginErrorMsg" class="hidden text-xs font-semibold text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-center">
-                    ❌ Sai tên tài khoản hoặc mật khẩu!
+                    ❌ Sai tài khoản hoặc mật khẩu!
                 </div>
 
                 <button type="submit" id="btnLoginSubmit" class="w-full py-3.5 bg-zinc-900 hover:bg-black text-white font-bold rounded-xl shadow-lg shadow-zinc-900/10 transition text-sm">
-                    🔐 Đăng Nhập Vào Ứng Dụng
+                    🔐 Đăng nhập
                 </button>
             </form>
         </div>
@@ -149,7 +149,7 @@
                 </div>
 
                 <!-- Chọn học viên nhanh + 3 hành động cốt lõi -->
-                <div class="flex flex-wrap items-center gap-1.5 no-print">
+                <div class="header-actions-bar flex flex-wrap items-center gap-1.5 no-print">
                     <div id="profileSelectorGroup" class="flex items-center gap-1.5">
                         <select id="profileList" onchange="loadSelectedProfile()" translate="no" class="notranslate bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none min-w-[155px] max-w-[210px]">
                             <option value="">-- Chọn học viên --</option>
@@ -181,12 +181,12 @@
 
                         <div class="header-tools-menu-panel absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 space-y-1 text-xs">
                             <button type="button" onclick="openGymFocusMode(0); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl bg-zinc-50 hover:bg-zinc-100 text-black font-extrabold flex items-center justify-between transition">
-                                <span>Chế độ Đang tập (Gym)</span>
+                                <span>Bắt đầu tập (Focus)</span>
                                 <span translate="no" class="notranslate text-[10px] bg-orange-600 text-white px-1.5 py-0.5 rounded font-bold">Focus</span>
                             </button>
 
                             <button type="button" id="btnCopyZalo" onclick="copyZaloSummary(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-between transition">
-                                <span>Copy báo cáo Zalo</span>
+                                <span>Sao chép báo cáo Zalo</span>
                             </button>
 
                             <button type="button" onclick="openFitnessCardModal(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-bold flex items-center justify-between transition">
@@ -195,23 +195,23 @@
                             </button>
 
                             <button type="button" id="btnQuickRoleSwitch" onclick="quickToggleRoleDemo(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-black font-semibold flex items-center gap-2 transition">
-                                Xem góc nhìn: Học viên
+                                Xem như Học viên
                             </button>
 
                             <button type="button" id="btnMenuLangToggle" onclick="toggleAppLanguage(); document.getElementById('headerToolsDropdown').removeAttribute('open');" translate="no" class="notranslate w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-between transition">
-                                <span>🌐 Google Dịch (VI ⇄ EN)</span>
+                                <span>🌐 Ngôn ngữ (VI ⇄ EN)</span>
                                 <span id="menuLangBadgeText" class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-extrabold">Tiếng Việt</span>
                             </button>
 
                             <div id="headerMenuTechDivider" class="border-t border-slate-100 my-1"></div>
 
                             <button type="button" id="btnMenuPrintPdf" onclick="document.getElementById('headerToolsDropdown').removeAttribute('open'); printCleanStudentHandoutPDF();" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-black font-bold flex items-center justify-between transition">
-                                <span>In Phiếu Học viên (PDF)</span>
+                                <span>Xuất phiếu A4 (PDF)</span>
                                 <span class="text-[10px] bg-zinc-100 text-black px-1.5 py-0.5 rounded font-bold">A4</span>
                             </button>
 
                             <button type="button" id="btnMenuCloudCompare" onclick="checkCloudVsLocalDiscrepancy(false, true); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-xl flex items-center gap-2 transition">
-                                <span>Đối chiếu Cloud &amp; Máy</span>
+                                <span>Đối chiếu Cloud</span>
                             </button>
                             <button type="button" id="btnOpenDataManager" onclick="openDataManagerModal(); document.getElementById('headerToolsDropdown').removeAttribute('open');" class="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-100 text-slate-700 font-semibold flex items-center justify-between transition">
                                 <span>Kho dữ liệu</span>
@@ -392,8 +392,8 @@
                 <div class="w-12 h-1.5 bg-slate-300 rounded-full mx-auto"></div>
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                     <div>
-                        <h4 class="text-sm font-extrabold text-slate-800">☰ Danh Mục Mở Rộng</h4>
-                        <p class="text-[11px] text-slate-500">Chọn nhanh bằng một tay trên điện thoại</p>
+                        <h4 class="text-sm font-extrabold text-slate-800">☰ Tiện ích khác</h4>
+                        <p class="text-[11px] text-slate-500">Mở nhanh các mục hỗ trợ và quản trị</p>
                     </div>
                     <button type="button" onclick="closeMobileMoreSheet()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs flex items-center justify-center">✕</button>
                 </div>
@@ -403,7 +403,7 @@
                             <span class="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center text-xl">🩺</span>
                             <div>
                                 <div class="text-sm font-extrabold text-slate-800">🩺 Chấn Thương</div>
-                                <div class="text-[11px] text-slate-500">Sàng lọc bệnh lý, giới hạn RPE &amp; đổi bài tập an toàn</div>
+                                <div class="text-[11px] text-slate-500">Sàng lọc chấn thương, giới hạn RPE &amp; đổi bài an toàn</div>
                             </div>
                         </div>
                         <span class="text-slate-400 font-bold">➔</span>
@@ -417,7 +417,7 @@
                                     <span class="text-sm font-extrabold text-slate-800">⚙️ Cài Đặt</span>
                                     <span class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full font-bold">Admin</span>
                                 </div>
-                                <div class="text-[11px] text-slate-500">Đồng bộ Cloud Firebase, Phân quyền &amp; Nhật ký Audit</div>
+                                <div class="text-[11px] text-slate-500">Đồng bộ Cloud, phân quyền &amp; lịch sử thao tác</div>
                             </div>
                         </div>
                         <span class="text-slate-400 font-bold">➔</span>
@@ -431,7 +431,7 @@
                                     <span class="text-sm font-extrabold text-slate-800">📊 Quản Trị PT</span>
                                     <span class="text-[10px] bg-zinc-100 text-black px-2 py-0.5 rounded-full font-extrabold">7 Bảng</span>
                                 </div>
-                                <div class="text-[11px] text-slate-500">Ca dạy hôm nay, Roster học viên, Doanh thu &amp; BI Analytics</div>
+                                <div class="text-[11px] text-slate-500">Lịch dạy, danh sách học viên &amp; doanh thu</div>
                             </div>
                         </div>
                         <span class="text-slate-400 font-bold">➔</span>
