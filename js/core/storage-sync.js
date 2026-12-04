@@ -102,23 +102,23 @@
             return sessionStorage.getItem('macro_fb_id_token') || localStorage.getItem('macro_fb_id_token') || '';
         }
 
+       function getActiveFirebaseIdToken() {
+            return sessionStorage.getItem('macro_fb_id_token') || '';
+        }
+
         function saveFirebaseAuthSessionTokens({ idToken, localId, refreshToken, expiresIn }) {
             const expiresAt = Date.now() + (Number(expiresIn || 3600) - 300) * 1000;
             try {
-                if (idToken) {
-                    sessionStorage.setItem('macro_fb_id_token', idToken);
-                    localStorage.setItem('macro_fb_id_token', idToken);
-                }
-                if (localId) {
-                    sessionStorage.setItem('macro_fb_uid', localId);
-                    localStorage.setItem('macro_fb_uid', localId);
-                }
-                if (refreshToken) {
-                    sessionStorage.setItem('macro_fb_refresh_token', refreshToken);
-                    localStorage.setItem('macro_fb_refresh_token', refreshToken);
-                }
+                // Xóa sạch token lưu vĩnh viễn cũ trong localStorage
+                ['macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at'].forEach(k => {
+                    localStorage.removeItem(k);
+                });
+
+                // Chỉ giữ trong sessionStorage (tự hủy khi đóng tab/trình duyệt)
+                if (idToken) sessionStorage.setItem('macro_fb_id_token', idToken);
+                if (localId) sessionStorage.setItem('macro_fb_uid', localId);
+                if (refreshToken) sessionStorage.setItem('macro_fb_refresh_token', refreshToken);
                 sessionStorage.setItem('macro_fb_token_expires_at', String(expiresAt));
-                localStorage.setItem('macro_fb_token_expires_at', String(expiresAt));
             } catch (e) {}
             return expiresAt;
         }
