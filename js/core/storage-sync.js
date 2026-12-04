@@ -1545,28 +1545,28 @@
                 } else {
                     if (rowCountEl) rowCountEl.innerText = `${rep.profileDiffs.length + (rep.accountsDiff ? 1 : 0)} mục`;
                     const rowsHtml = rep.profileDiffs.map(d => {
-                        const tagColor = (d.severity === 'emerald') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
-                                         (d.severity === 'sky') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
-                                         (d.severity === 'amber') ? 'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100' :
-                                         'bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100';
+                        const tagColor = (d.severity === 'emerald') ? 'bg-zinc-100 text-black border-zinc-300 ' :
+                                         (d.severity === 'sky') ? 'bg-zinc-100 text-black border-zinc-300 ' :
+                                         (d.severity === 'amber') ? 'bg-zinc-100 text-black border-zinc-300 ' :
+                                         'bg-zinc-100 text-black border-zinc-300 ';
                         return `
-                            <tr class="hover:bg-zinc-50 dark:hover:bg-slate-800/40 transition">
-                                <td class="p-2.5 font-bold text-slate-900 dark:text-white">
+                            <tr class="hover:bg-zinc-50 :bg-slate-800/40 transition">
+                                <td class="p-2.5 font-bold text-slate-900 ">
                                     <div class="flex items-center gap-1.5">
                                         <span>👤 ${escapeHtmlVi(d.name)}</span>
                                     </div>
                                 </td>
-                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                <td class="p-2.5 text-slate-600 text-[11px]">
                                     ${d.localInfo}
                                 </td>
-                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                <td class="p-2.5 text-slate-600 text-[11px]">
                                     ${d.cloudInfo}
                                 </td>
                                 <td class="p-2.5">
                                     <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${tagColor}">
                                         ${d.label}
                                     </span>
-                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">${d.diffDetail}</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">${d.diffDetail}</div>
                                 </td>
                             </tr>
                         `;
@@ -1575,23 +1575,23 @@
                     let accRowHtml = '';
                     if (rep.accountsDiff) {
                         accRowHtml = `
-                            <tr class="hover:bg-zinc-50 dark:hover:bg-slate-800/40 transition">
-                                <td class="p-2.5 font-bold text-slate-900 dark:text-white">
+                            <tr class="hover:bg-zinc-50 :bg-slate-800/40 transition">
+                                <td class="p-2.5 font-bold text-slate-900 ">
                                     <div class="flex items-center gap-1.5">
                                         <span>👥 Tài khoản Đăng nhập</span>
                                     </div>
                                 </td>
-                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                <td class="p-2.5 text-slate-600 text-[11px]">
                                     ${rep.localAccCount} tài khoản trên máy
                                 </td>
-                                <td class="p-2.5 text-slate-600 dark:text-slate-300 text-[11px]">
+                                <td class="p-2.5 text-slate-600 text-[11px]">
                                     ${rep.cloudAccCount} tài khoản trên Cloud
                                 </td>
                                 <td class="p-2.5">
-                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-zinc-100 text-black border-zinc-300 dark:bg-zinc-900 dark:text-zinc-100">
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold border bg-zinc-100 text-black border-zinc-300 ">
                                         Lệch số lượng tài khoản
                                     </span>
-                                    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Khuyên dùng Hợp nhất thông minh để giữ tài khoản trên cả 2 bên</div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5">Khuyên dùng Hợp nhất thông minh để giữ tài khoản trên cả 2 bên</div>
                                 </td>
                             </tr>
                         `;

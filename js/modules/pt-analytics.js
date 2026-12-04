@@ -910,7 +910,7 @@
                                 </div>
                                 <div class="text-[11px] text-black font-semibold mt-0.5">${escapeHtmlVi(reasons.join(' • '))}</div>
                             </div>
-                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-600 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
+                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
                                 💬 Mở Zalo Khuyên Giảm Tải
                             </button>
                         </div>

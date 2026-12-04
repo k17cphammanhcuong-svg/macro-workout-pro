@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const CACHE_NAME = 'macro-pro-v13.2.0';
+const CACHE_NAME = 'macro-pro-v13.3.0';
 
 const PRECACHE_ASSETS = [
     './',
@@ -18,7 +18,8 @@ const PRECACHE_ASSETS = [
     './js/data/static-data.js',
     './js/core/storage-sync.js',
     './js/modules/pt-analytics.js',
-    './js/app.js'
+    './js/app.js',
+    './js/modules/focus-workout.js'
 ];
 
 // TUYỆT ĐỐI KHÔNG CACHE các API đồng bộ dữ liệu, Auth, Token & Google Translate online
