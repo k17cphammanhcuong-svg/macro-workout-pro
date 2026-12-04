@@ -394,7 +394,8 @@ function initAuthAndPermissions() {
             updateFirebaseAuthModeUI();
             document.getElementById('loginGateOverlay').classList.add('hidden');
             document.getElementById('mainAppContainer').classList.remove('hidden');
-            localStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
+            sessionStorage.setItem('macro_current_user_v11', JSON.stringify(currentUser));
+            localStorage.removeItem('macro_current_user_v11');
 
             // Hiển thị ngay dữ liệu cục bộ để không bị màn hình trắng
             applyRolePermissionsUI();
