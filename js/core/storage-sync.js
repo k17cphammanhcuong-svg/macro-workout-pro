@@ -7,9 +7,8 @@
         let cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
 
         function normalizeWorkoutPlanSchema(rawPlan) {
-
             if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) return {};
-|---|---|---|Object.keys(rawPlan);
+            const existingKeys = Object.keys(rawPlan);
             if (existingKeys.length === 0) return {};
             const isRolling = existingKeys.some(k => k.startsWith('day_'));
             const dayKeys = (typeof DAYS_OF_WEEK !== 'undefined' && Array.isArray(DAYS_OF_WEEK))
@@ -100,6 +99,10 @@
         }
 
         function getActiveFirebaseIdToken() {
+            return sessionStorage.getItem('macro_fb_id_token') || localStorage.getItem('macro_fb_id_token') || '';
+        }
+
+       function getActiveFirebaseIdToken() {
             return sessionStorage.getItem('macro_fb_id_token') || '';
         }
 
@@ -132,6 +135,7 @@
                 return currentToken;
             }
 
+            // Token vẫn còn hạn trên 5 phút (expiresAt đã trừ sẵn 300 giây)
             if (!forceRefresh && currentToken && expiresAt > Date.now()) {
                 return currentToken;
             }
@@ -282,6 +286,7 @@
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
             }
 
+            // Bảo mật: Không đọc API Key từ tham số URL công khai, chỉ đọc từ bộ nhớ cục bộ an toàn
             firebaseWebApiKey = savedApiKey.trim();
             if (firebaseWebApiKey && typeof saveUserAccountsSafe === 'function') {
                 saveUserAccountsSafe();
@@ -308,6 +313,9 @@
             showToastNotification('Đã đặt lại Endpoint về Database cố định mặc định!', '🔒');
         }
 
+        // =========================================================================
+        // ENGINE LƯU TRỮ DUNG LƯỢNG LỚN INDEXEDDB + SECTION-LEVEL MERGE + OFFLINE QUEUE
+        // =========================================================================
         const IDB_DB_NAME = 'MacroWorkoutProDB_v11';
         const IDB_STORE_NAME = 'kv_store';
         const IDB_PENDING_QUEUE_KEY = 'macro_pending_changes_v12';
@@ -316,6 +324,7 @@
         let pendingOfflineCloudSync = false;
         let pendingSectionChangesQueue = {};
 
+        // 4 Nhánh dữ liệu độc lập chống xung đột (Section-Level Merge) khi PT & Học viên dùng song song
         const PROFILE_SECTION_KEYS = {
             nutrition: [
                 'gender', 'age', 'height', 'bodyFat', 'navyNeck', 'navyWaist', 'navyHip',
@@ -404,10 +413,12 @@
                 ? { ...localProf, ...cloudProf }
                 : { ...cloudProf, ...localProf };
 
+            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo timestamp riêng
             Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                 const tsField = SECTION_TS_FIELD[sec];
                 const keys = PROFILE_SECTION_KEYS[sec];
 
+                // Hỗ trợ cả cấu trúc phẳng lẫn cấu trúc nhánh con { sections: { nutrition: {...} } }
                 const localSecObj = (localProf.sections && localProf.sections[sec]) ? localProf.sections[sec] : localProf;
                 const cloudSecObj = (cloudProf.sections && cloudProf.sections[sec]) ? cloudProf.sections[sec] : cloudProf;
 
@@ -602,7 +613,7 @@
 
         function getSafePhotoClientKey(clientName) {
             const raw = String(clientName || document.getElementById('clientName')?.value || localStorage.getItem('macro_active_profile_v11') || 'default').trim().toLowerCase();
-            const safe = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'default';
+            const safe = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'default';
             return `macro_photos_v12_${safe}`;
         }
 
@@ -636,6 +647,7 @@
             let record = null;
             if (typeof idbGetItem === 'function') {
                 record = await idbGetItem(key);
+                // Di trú mềm từ khóa cũ (v11) nếu khóa riêng theo học viên chưa tồn tại và đang có ảnh cũ
                 if (!record && clientName) {
                     const legacy = await idbGetItem('macro_before_after_photos_v11');
                     if (legacy && typeof legacy === 'object' && (legacy.before || legacy.after)) {
@@ -667,6 +679,7 @@
         }
 
         function saveProfilesSafe(profilesObj) {
+            // Luôn loại bỏ hoàn toàn Base64 ảnh khỏi bộ nhớ hồ sơ, IndexedDB macro_profiles_v11 và localStorage
             const cleanProfiles = stripPhotosFromProfilesMap(profilesObj || {});
             _inMemoryProfilesCache = cleanProfiles;
             idbSetItem('macro_profiles_v11', cleanProfiles);
@@ -708,6 +721,7 @@
                     pendingSectionChangesQueue = idbQueue;
                     pendingOfflineCloudSync = Object.keys(pendingSectionChangesQueue).length > 0;
                 }
+                // Tự động nạp đúng cặp ảnh của học viên đang chọn từ IndexedDB (macro_photos_v12_${safeClientKey})
                 const activeName = document.getElementById('clientName')?.value?.trim()
                     || localStorage.getItem('macro_active_profile_v11')
                     || localStorage.getItem('macro_last_active_profile_v11')
@@ -858,6 +872,7 @@
                 updateCloudStatusBadges('⏳ Đang đồng bộ...');
                 if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
 
+                // 1. ĐỒNG BỘ NHÁNH ĐƠN LẺ (HỌC VIÊN HOẶC PT CẬP NHẬT 1 HỒ SƠ)
                 if (isFirebase && (isMemberRole || options.onlyCurrentProfile) && clientName) {
                     const profiles = getProfiles();
                     const prevProf = profiles[clientName] || null;
@@ -955,6 +970,7 @@
                     return true;
                 }
 
+                // 2. KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG
                 const rawLocalProfiles = stripPhotosFromProfilesMap(getProfiles());
                 const localProfiles = {};
                 Object.keys(rawLocalProfiles).forEach(origName => {
@@ -1020,6 +1036,7 @@
                     throw new Error(`HTTP ${res.status} (${errDetail || res.statusText || 'Lỗi Firebase'})`);
                 }
 
+                // Đồng bộ từng hồ sơ học viên có gắn uid sang nhánh chuẩn /users/{uid}
                 if (isFirebase && Array.isArray(userAccounts)) {
                     const syncTasks = [];
                     for (const acc of userAccounts) {
@@ -1090,6 +1107,7 @@
                 updateCloudStatusBadges('⏳ Đang tải Cloud...');
                 if (typeof setCloudSyncSkeletonLoading === 'function') setCloudSyncSkeletonLoading(true);
 
+                // 1. Nếu Học viên đã đăng nhập Firebase Auth (/users/{uid})
                 if (isMemberRole && activeUid && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                     const userBranchUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, activeUid);
                     const uRes = await fetch(userBranchUrl);
@@ -1114,6 +1132,7 @@
                     }
                 }
 
+                // 2. Tải toàn bộ dữ liệu từ /macro_pro_v11.json
                 const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
                 const res = await fetch(targetUrl);
                 if (res.status === 401 && !options._retriedAfterAuthRefresh) {
@@ -1151,6 +1170,7 @@
                         }
                     }
 
+                    // Hợp nhất thêm dữ liệu mới nhất từ nhánh /users/{uid} nếu Admin/PT đang đăng nhập
                     const uidByEmailOrName = {};
                     if (!isMemberRole && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                         try {
@@ -1197,6 +1217,7 @@
                         renderPriceInputs();
                     }
 
+                    // VÁ LỖI: Xử lý cả trường hợp Firebase trả về Array hoặc Object cho userAccounts
                     const parsedCloudAccounts = normalizeCloudAccountsList(data.userAccounts);
                     if (parsedCloudAccounts) {
                         const existingByKey = {};
@@ -1219,6 +1240,7 @@
                         const localOnlyAccounts = userAccounts.filter(a => a && a.username && !cloudUsernames.has(String(a.username).trim().toLowerCase()));
                         userAccounts = [...cloudAccounts, ...localOnlyAccounts];
                         if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
+                        
                     }
 
                     if (data.memberPermissions) {
@@ -1278,6 +1300,7 @@
             }
         }
 
+        // TỰ ĐỘNG ĐẨY HÀNG ĐỢI OFFLINE SYNC QUEUE NGAY KHI THIẾT BỊ CÓ MẠNG TRỞ LẠI ('online')
         window.addEventListener('online', async () => {
             if (cloudEndpointUrl) {
                 const flushed = await flushOfflinePendingQueue();
@@ -1310,10 +1333,18 @@
         function copyStudentInviteLink() {
             if (!cloudEndpointUrl) return showToastNotification('Hãy nhập và lưu đường dẫn Cloud Endpoint trước khi tạo Link gửi học viên!', '⚠️');
             const baseUrl = window.location.href.split('?')[0];
+            // Bảo mật: Không đính kèm API Key lên đường dẫn chia sẻ cho học viên
             const fullInviteUrl = `${baseUrl}?cloud=${encodeURIComponent(cloudEndpointUrl)}`;
             copyTextSafe(fullInviteUrl, 'Đã sao chép đường link Web kèm cấu hình Cloud (Đã bảo mật và loại bỏ API Key)!');
         }
 
+        // =========================================================================
+        // 3. XÁC THỰC ĐĂNG NHẬP (FIREBASE AUTH REST API + FALLBACK LOCAL MODE)
+        // =========================================================================
+        
+        // =========================================================================
+        // KIỂM TRA PHÂN QUYỀN THỰC THI (ASSERT PERMISSION) & BẢO MẬT TÀI KHOẢN
+        // =========================================================================
         function assertPermission(permissionKey) {
             const activeUser = currentUser || (typeof window !== 'undefined' ? window.currentUser : null);
             if (!activeUser) {
@@ -1323,6 +1354,7 @@
                 throw new Error('Unauthorized: No active user session');
             }
 
+            // Chống gian lận qua DevTools: Kiểm tra vai trò thực tế (actualRole)
             const isTrueSuperAdmin = (activeUser.actualRole === 'admin');
             const isTrueCoachOrAdmin = (activeUser.actualRole === 'admin' || activeUser.actualRole === 'pt');
 
@@ -1368,6 +1400,7 @@
                 return true;
             }
 
+            // Kiểm tra các cờ phân quyền tùy chỉnh của học viên
             if (typeof memberPermissions === 'object' && memberPermissions[permissionKey] !== undefined) {
                 if (isTrueCoachOrAdmin) return true;
                 if (!memberPermissions[permissionKey]) {
@@ -1393,6 +1426,7 @@
             if (Array.isArray(accs)) userAccounts = accs;
             const isFbAuthEnabled = !!(firebaseWebApiKey && firebaseWebApiKey.trim());
             if (isFbAuthEnabled) {
+                // Không lưu mật khẩu dạng plain-text vào localStorage trong danh sách userAccounts khi đã bật chế độ xác thực Firebase Auth
                 const sanitized = userAccounts.map(acc => {
                     const copy = { ...acc };
                     delete copy.password;
@@ -1404,6 +1438,7 @@
                 localStorage.setItem('macro_accounts_v11', JSON.stringify(userAccounts));
             }
         }
+
 
         let lastDiscrepancyReport = null;
 
@@ -1713,7 +1748,8 @@
                             }
                         });
                         userAccounts = Object.values(existingMap);
-                        if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
+                        if (typeof saveUserAccountsSafe === 'function') 
+                        saveUserAccountsSafe(userAccounts);
                     }
 
                     await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
@@ -1731,3 +1767,5 @@
                 showToastNotification('⚠️ Quá trình đối chiếu Cloud gặp sự cố: ' + (err.message || 'Lỗi mạng'), '❌');
             }
         }
+
+
