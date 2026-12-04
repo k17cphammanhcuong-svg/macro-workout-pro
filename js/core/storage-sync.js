@@ -1240,7 +1240,7 @@
                         const localOnlyAccounts = userAccounts.filter(a => a && a.username && !cloudUsernames.has(String(a.username).trim().toLowerCase()));
                         userAccounts = [...cloudAccounts, ...localOnlyAccounts];
                         if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
-                        initAuthAndPermissions();
+                        
                     }
 
                     if (data.memberPermissions) {
@@ -1748,7 +1748,8 @@
                             }
                         });
                         userAccounts = Object.values(existingMap);
-                        initAuthAndPermissions();
+                        if (typeof saveUserAccountsSafe === 'function') 
+                        saveUserAccountsSafe(userAccounts);
                     }
 
                     await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
