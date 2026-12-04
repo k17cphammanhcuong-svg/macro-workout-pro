@@ -3670,11 +3670,27 @@
         // =========================================================================
         // 7. TÍNH TOÁN DINH DƯỠNG & CHI PHÍ ĐI CHỢ
         // =========================================================================
+        function getFoodDbItemSafe(key, fallback) {
+            if (!key || key === 'none') return fallback;
+            const found = (typeof FOOD_DB !== 'undefined' && FOOD_DB) ? FOOD_DB[key] : null;
+            if (!found || typeof found !== 'object') return fallback;
+            return { ...fallback, ...found };
+        }
+
+        function getFoodPriceSafe(key, fallbackPrice = 0) {
+            const customVal = (typeof customPrices !== 'undefined' && customPrices && key) ? Number(customPrices[key]) : NaN;
+            if (Number.isFinite(customVal) && customVal >= 0) return customVal;
+            const dbPrice = (typeof FOOD_DB !== 'undefined' && FOOD_DB && key && FOOD_DB[key]) ? Number(FOOD_DB[key].defaultPrice) : NaN;
+            if (Number.isFinite(dbPrice) && dbPrice >= 0) return dbPrice;
+            return fallbackPrice;
+        }
+
         function initPrices() {
             const saved = localStorage.getItem('macro_prices_v11') || localStorage.getItem('macro_prices_v10');
-            const parsed = saved ? JSON.parse(saved) : {};
+            const parsed = (typeof safeJsonParse === 'function') ? safeJsonParse(saved, {}) : {};
             Object.keys(FOOD_DB).forEach(key => {
-                customPrices[key] = parsed[key] !== undefined ? parsed[key] : FOOD_DB[key].defaultPrice;
+                const rawPrice = parsed && typeof parsed === 'object' ? parsed[key] : undefined;
+                customPrices[key] = rawPrice !== undefined ? rawPrice : (FOOD_DB[key]?.defaultPrice || 0);
             });
             renderPriceInputs();
         }
@@ -4091,12 +4107,13 @@
                 }
             }
 
-            const veg1Obj = veg1Key !== 'none' ? FOOD_DB[veg1Key] : { name: 'Không dùng', fiber: 0, cal: 0, carb: 0 };
-            const veg2Obj = veg2Key !== 'none' ? FOOD_DB[veg2Key] : { name: 'Không dùng', fiber: 0, cal: 0, carb: 0 };
+            const defaultVegObj = { name: 'Không dùng', fiber: 0, cal: 0, carb: 0, defaultPrice: 30000 };
+            const veg1Obj = getFoodDbItemSafe(veg1Key, defaultVegObj);
+            const veg2Obj = getFoodDbItemSafe(veg2Key, defaultVegObj);
 
-            const totalFiber = ((veg1G * veg1Obj.fiber + veg2G * veg2Obj.fiber) / 100).toFixed(1);
-            const vegCalories = Math.round((veg1G * veg1Obj.cal + veg2G * veg2Obj.cal) / 100);
-            const vegCarbs = Math.round((veg1G * veg1Obj.carb + veg2G * veg2Obj.carb) / 100);
+            const totalFiber = ((veg1G * (veg1Obj.fiber || 0) + veg2G * (veg2Obj.fiber || 0)) / 100).toFixed(1);
+            const vegCalories = Math.round((veg1G * (veg1Obj.cal || 0) + veg2G * (veg2Obj.cal || 0)) / 100);
+            const vegCarbs = Math.round((veg1G * (veg1Obj.carb || 0) + veg2G * (veg2Obj.carb || 0)) / 100);
 
             document.getElementById('bmrResult').innerText = Math.round(bmr).toLocaleString();
             document.getElementById('tdeeResult').innerText = tdee.toLocaleString();
@@ -4157,11 +4174,14 @@
             document.getElementById('meat1RatioLabel').innerText = splitRatio1 + '%';
             document.getElementById('meat2RatioLabel').innerText = splitRatio2 + '%';
 
-            const meat1Obj = meat1Key !== 'none' ? FOOD_DB[meat1Key] : { name: 'Không dùng', pro: 1, fat: 0, cookedRatio: 0.74 };
-            const meat2Obj = meat2Key !== 'none' ? FOOD_DB[meat2Key] : { name: 'Không dùng', pro: 1, fat: 0, cookedRatio: 0.74 };
+            const defaultMeatObj = { name: 'Không dùng', pro: 20, fat: 0, cookedRatio: 0.74, defaultPrice: 90000 };
+            const hasValidMeat1 = !!(meat1Key && meat1Key !== 'none' && FOOD_DB[meat1Key]);
+            const hasValidMeat2 = !!(meat2Key && meat2Key !== 'none' && FOOD_DB[meat2Key]);
+            const meat1Obj = hasValidMeat1 ? getFoodDbItemSafe(meat1Key, defaultMeatObj) : { ...defaultMeatObj, pro: 1 };
+            const meat2Obj = hasValidMeat2 ? getFoodDbItemSafe(meat2Key, defaultMeatObj) : { ...defaultMeatObj, pro: 1 };
 
-            const meat1Grams = meat1Key !== 'none' ? Math.round(((remainProForMeat * (splitRatio1 / 100)) / meat1Obj.pro) * 100) : 0;
-            const meat2Grams = meat2Key !== 'none' ? Math.round(((remainProForMeat * (splitRatio2 / 100)) / meat2Obj.pro) * 100) : 0;
+            const meat1Grams = hasValidMeat1 ? Math.round(((remainProForMeat * (splitRatio1 / 100)) / (meat1Obj.pro || 20)) * 100) : 0;
+            const meat2Grams = hasValidMeat2 ? Math.round(((remainProForMeat * (splitRatio2 / 100)) / (meat2Obj.pro || 20)) * 100) : 0;
 
             document.getElementById('meat1GramsResult').innerText = meat1Grams;
             document.getElementById('meat1NameResult').innerText = meat1Obj.name;
@@ -4186,11 +4206,14 @@
             else if (carb1Key === 'none' && carb2Key !== 'none') { cRatio1 = 0; cRatio2 = 1.0; }
             else if (carb1Key === 'none' && carb2Key === 'none') { cRatio1 = 0; cRatio2 = 0; }
 
-            const carb1Obj = carb1Key !== 'none' ? FOOD_DB[carb1Key] : { name: 'Không dùng', carb: 1 };
-            const carb2Obj = carb2Key !== 'none' ? FOOD_DB[carb2Key] : { name: 'Không dùng', carb: 1 };
+            const defaultCarbObj = { name: 'Không dùng', carb: 25, defaultPrice: 15000 };
+            const hasValidCarb1 = !!(carb1Key && carb1Key !== 'none' && FOOD_DB[carb1Key]);
+            const hasValidCarb2 = !!(carb2Key && carb2Key !== 'none' && FOOD_DB[carb2Key]);
+            const carb1Obj = hasValidCarb1 ? getFoodDbItemSafe(carb1Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1 };
+            const carb2Obj = hasValidCarb2 ? getFoodDbItemSafe(carb2Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1 };
 
-            const carb1Grams = carb1Key !== 'none' ? Math.round(((netStarchCarbs * cRatio1) / carb1Obj.carb) * 100) : 0;
-            const carb2Grams = carb2Key !== 'none' ? Math.round(((netStarchCarbs * cRatio2) / carb2Obj.carb) * 100) : 0;
+            const carb1Grams = hasValidCarb1 ? Math.round(((netStarchCarbs * cRatio1) / (carb1Obj.carb || 25)) * 100) : 0;
+            const carb2Grams = hasValidCarb2 ? Math.round(((netStarchCarbs * cRatio2) / (carb2Obj.carb || 25)) * 100) : 0;
 
             document.getElementById('customCarb1Result').innerText = carb1Grams;
             document.getElementById('customCarb1Name').innerText = carb1Obj.name;
@@ -4284,38 +4307,43 @@
                 costItems.push({ group: 'Đạm 2', label: `${meat2Grams}g ${meat2Obj.name}`, weekQty: `${((meat2Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
             }
             if (wholeEggs > 0) {
-                const c = Math.round(wholeEggs * customPrices.whole_egg);
-                costItems.push({ group: 'Trứng', label: `${wholeEggs} quả trứng gà nguyên`, weekQty: `${wholeEggs * 7} quả`, unitPrice: `${customPrices.whole_egg.toLocaleString()}đ/quả`, cost: c });
+                const pEgg = getFoodPriceSafe('whole_egg', 3500);
+                const c = Math.round(wholeEggs * pEgg);
+                costItems.push({ group: 'Trứng', label: `${wholeEggs} quả trứng gà nguyên`, weekQty: `${wholeEggs * 7} quả`, unitPrice: `${pEgg.toLocaleString()}đ/quả`, cost: c });
             }
             if (eggWhites > 0) {
-                const c = Math.round(eggWhites * customPrices.egg_white);
-                costItems.push({ group: 'Lòng trắng', label: `${eggWhites} lòng trắng trứng`, weekQty: `${eggWhites * 7} lòng`, unitPrice: `${customPrices.egg_white.toLocaleString()}đ/lòng`, cost: c });
+                const pWhite = getFoodPriceSafe('egg_white', 2000);
+                const c = Math.round(eggWhites * pWhite);
+                costItems.push({ group: 'Lòng trắng', label: `${eggWhites} lòng trắng trứng`, weekQty: `${eggWhites * 7} lòng`, unitPrice: `${pWhite.toLocaleString()}đ/lòng`, cost: c });
             }
             if (wheyScoops > 0) {
-                const c = Math.round(wheyScoops * customPrices.whey_scoop);
-                costItems.push({ group: 'Whey', label: `${wheyScoops} muỗng Whey Protein`, weekQty: `${wheyScoops * 7} muỗng`, unitPrice: `${customPrices.whey_scoop.toLocaleString()}đ/muỗng`, cost: c });
+                const pWhey = getFoodPriceSafe('whey_scoop', 28000);
+                const c = Math.round(wheyScoops * pWhey);
+                costItems.push({ group: 'Whey', label: `${wheyScoops} muỗng Whey Protein`, weekQty: `${wheyScoops * 7} muỗng`, unitPrice: `${pWhey.toLocaleString()}đ/muỗng`, cost: c });
             }
             if (subFixedKey && subFixedWeight > 0) {
-                const c = Math.round((subFixedWeight / 1000) * customPrices[subFixedKey]);
-                costItems.push({ group: 'Đạm phụ', label: `${subFixedWeight}g ${FOOD_DB[subFixedKey].name}`, weekQty: `${((subFixedWeight * 7)/1000).toFixed(2)} kg`, unitPrice: `${customPrices[subFixedKey].toLocaleString()}đ/kg`, cost: c });
+                const subObj = getFoodDbItemSafe(subFixedKey, { name: subFixedKey, defaultPrice: 35000 });
+                const subPrice = getFoodPriceSafe(subFixedKey, subObj.defaultPrice || 35000);
+                const c = Math.round((subFixedWeight / 1000) * subPrice);
+                costItems.push({ group: 'Đạm phụ', label: `${subFixedWeight}g ${subObj.name}`, weekQty: `${((subFixedWeight * 7)/1000).toFixed(2)} kg`, unitPrice: `${subPrice.toLocaleString()}đ/kg`, cost: c });
             }
             if (carb1Grams > 0 && carb1Key !== 'none') {
-                const priceVal = customPrices[carb1Key] || carb1Obj.defaultPrice || 15000;
+                const priceVal = getFoodPriceSafe(carb1Key, carb1Obj.defaultPrice || 15000);
                 const c = Math.round((carb1Grams / 1000) * priceVal);
                 costItems.push({ group: 'Tinh bột 1', label: `${carb1Grams}g ${carb1Obj.name}`, weekQty: `${((carb1Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
             }
             if (carb2Grams > 0 && carb2Key !== 'none') {
-                const priceVal = customPrices[carb2Key] || carb2Obj.defaultPrice || 30000;
+                const priceVal = getFoodPriceSafe(carb2Key, carb2Obj.defaultPrice || 30000);
                 const c = Math.round((carb2Grams / 1000) * priceVal);
                 costItems.push({ group: 'Tinh bột 2', label: `${carb2Grams}g ${carb2Obj.name}`, weekQty: `${((carb2Grams * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
             }
-            if (veg1G > 0 && veg1Key !== 'none') {
-                const priceVal = customPrices[veg1Key] || veg1Obj?.defaultPrice || 30000;
+            if (veg1G > 0 && veg1Key !== 'none' && FOOD_DB[veg1Key]) {
+                const priceVal = getFoodPriceSafe(veg1Key, veg1Obj?.defaultPrice || 30000);
                 const c = Math.round((veg1G / 1000) * priceVal);
                 costItems.push({ group: 'Rau củ 1', label: `${veg1G}g ${veg1Obj.name}`, weekQty: `${((veg1G * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
             }
-            if (veg2G > 0 && veg2Key !== 'none') {
-                const priceVal = customPrices[veg2Key] || veg2Obj?.defaultPrice || 25000;
+            if (veg2G > 0 && veg2Key !== 'none' && FOOD_DB[veg2Key]) {
+                const priceVal = getFoodPriceSafe(veg2Key, veg2Obj?.defaultPrice || 25000);
                 const c = Math.round((veg2G / 1000) * priceVal);
                 costItems.push({ group: 'Rau củ 2', label: `${veg2G}g ${veg2Obj.name}`, weekQty: `${((veg2G * 7)/1000).toFixed(2)} kg`, unitPrice: `${priceVal.toLocaleString()}đ/kg`, cost: c });
             }
@@ -4324,7 +4352,7 @@
                 if (customFatObj) {
                     const fatRatio = Math.max(0.1, (parseFloat(customFatObj.fat) || 100) / 100);
                     const rawFatFoodGrams = Math.round(addedFat / fatRatio);
-                    const pricePerKg = customPrices[fatSourceSelect] || customFatObj.defaultPrice || 200000;
+                    const pricePerKg = getFoodPriceSafe(fatSourceSelect, customFatObj.defaultPrice || 200000);
                     const c = Math.round((rawFatFoodGrams / 1000) * pricePerKg);
                     costItems.push({
                         group: 'Chất béo tốt',
@@ -4334,8 +4362,9 @@
                         cost: c
                     });
                 } else {
-                    const c = Math.round((addedFat / 100) * customPrices.good_fat);
-                    costItems.push({ group: 'Chất béo tốt', label: `${addedFat}g Fat (Dầu oliu / Hạt)`, weekQty: `${addedFat * 7}g Fat`, unitPrice: `${customPrices.good_fat.toLocaleString()}đ/100g`, cost: c });
+                    const pGoodFat = getFoodPriceSafe('good_fat', 35000);
+                    const c = Math.round((addedFat / 100) * pGoodFat);
+                    costItems.push({ group: 'Chất béo tốt', label: `${addedFat}g Fat (Dầu oliu / Hạt)`, weekQty: `${addedFat * 7}g Fat`, unitPrice: `${pGoodFat.toLocaleString()}đ/100g`, cost: c });
                 }
             }
 
@@ -5180,10 +5209,11 @@
                 }
 
                 if (idx === mealConfigs.length - 1 && ctx.subFixedKey && ctx.subFixedWeight > 0) {
+                    const subFoodName = FOOD_DB[ctx.subFixedKey]?.name || ctx.subFixedKey;
                     if (isHouseholdPortionMode) {
                         items.push(formatHouseholdPortion(ctx.subFixedKey, ctx.subFixedWeight, { detailedHtml: true }));
                     } else {
-                        items.push(`🧀 <strong>${ctx.subFixedWeight}g ${FOOD_DB[ctx.subFixedKey].name}</strong>`);
+                        items.push(`🧀 <strong>${ctx.subFixedWeight}g ${subFoodName}</strong>`);
                     }
                 }
 
@@ -5434,16 +5464,21 @@
         // =========================================================================
         function migrateLegacyProfiles() {
             const v11Raw = localStorage.getItem('macro_profiles_v11');
-            let v11Profiles = v11Raw ? JSON.parse(v11Raw) : {};
+            let v11Profiles = (typeof safeJsonParse === 'function') ? safeJsonParse(v11Raw, {}) : {};
+            if (!v11Profiles || typeof v11Profiles !== 'object' || Array.isArray(v11Profiles)) {
+                v11Profiles = {};
+            }
 
             ['macro_profiles_v2', 'macro_profiles_v3', 'macro_profiles_v4', 'macro_profiles_v5', 'macro_profiles_v6', 'macro_profiles_v8', 'macro_profiles_v9', 'macro_profiles_v10'].forEach(oldKey => {
                 const oldRaw = localStorage.getItem(oldKey);
                 if (oldRaw) {
                     try {
                         const oldData = JSON.parse(oldRaw);
-                        Object.keys(oldData).forEach(profileName => {
-                            if (!v11Profiles[profileName]) v11Profiles[profileName] = oldData[profileName];
-                        });
+                        if (oldData && typeof oldData === 'object') {
+                            Object.keys(oldData).forEach(profileName => {
+                                if (!v11Profiles[profileName]) v11Profiles[profileName] = oldData[profileName];
+                            });
+                        }
                     } catch (e) {}
                 }
             });
@@ -5455,9 +5490,9 @@
                 return _inMemoryProfilesCache;
             }
             const raw = localStorage.getItem('macro_profiles_v11');
-            const parsed = raw ? JSON.parse(raw) : {};
+            const parsed = (typeof safeJsonParse === 'function') ? safeJsonParse(raw, {}) : {};
             const normalized = {};
-            if (parsed && typeof parsed === 'object') {
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
                 Object.keys(parsed).forEach(k => {
                     normalized[k] = normalizeProfileSchema(parsed[k], k);
                 });
@@ -6323,7 +6358,7 @@ function loadSelectedProfile() {
                 return;
             }
             const canvas = document.getElementById('weightChart');
-            if (!canvas) return;
+            if (!canvas || typeof Chart === 'undefined') return;
             const ctx = canvas.getContext('2d');
             const labels = currentWeightLogs.map(item => item.date.slice(5));
             const data = currentWeightLogs.map(item => item.weight);

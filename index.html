@@ -14,8 +14,6 @@
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/icons/icon-192.png">
     <link rel="stylesheet" href="./assets/css/tailwind.min.css">
     <link rel="stylesheet" href="./assets/css/app.css">
-    <script defer src="./assets/vendor/chart.umd.min.js"></script>
-    <script defer src="./assets/vendor/html2canvas.min.js"></script>
 </head>
 <body class="min-h-screen">
 
@@ -4368,6 +4366,8 @@
     <!-- Container ẩn cho Google Translate online (khi người dùng bật chuyển ngôn ngữ) -->
     <div id="google_translate_element" class="hidden" aria-hidden="true"></div>
 
+    <script src="./assets/vendor/chart.umd.min.js"></script>
+    <script src="./assets/vendor/html2canvas.min.js"></script>
     <script src="./js/data/static-data.js"></script>
     <script src="./js/core/storage-sync.js"></script>
     <script src="./js/modules/pt-analytics.js"></script>
@@ -4399,8 +4399,7 @@
                 }
             }
 
-            // Bước 2 sau khi đăng nhập: kiểm tra phiên bản Service Worker mới trước khi đồng bộ dữ liệu
-            window.checkAppVersionUpdateAfterLogin = async function() {
+            async function ensureServiceWorkerUpdated() {
                 if (!('serviceWorker' in navigator)) return { hasUpdate: false };
                 const isAllowedProtocol = window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
                 if (!isAllowedProtocol) return { hasUpdate: false };
@@ -4412,15 +4411,18 @@
                     const reg = await swRegPromise;
                     if (!reg) return { hasUpdate: false };
 
-                    reg.addEventListener('updatefound', () => {
-                        const newWorker = reg.installing;
-                        if (!newWorker) return;
-                        newWorker.addEventListener('statechange', () => {
-                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                                showSwUpdatePrompt(newWorker);
-                            }
+                    if (!reg._macroUpdateBound) {
+                        reg._macroUpdateBound = true;
+                        reg.addEventListener('updatefound', () => {
+                            const newWorker = reg.installing;
+                            if (!newWorker) return;
+                            newWorker.addEventListener('statechange', () => {
+                                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                    showSwUpdatePrompt(newWorker);
+                                }
+                            });
                         });
-                    });
+                    }
 
                     try { await reg.update(); } catch (eUpd) {}
 
@@ -4429,10 +4431,20 @@
                         return { hasUpdate: true };
                     }
                 } catch (err) {
-                    console.warn('[PWA] Post-login version check failed:', err);
+                    console.warn('[PWA] Service Worker update check failed:', err);
                 }
                 return { hasUpdate: false };
-            };
+            }
+
+            // Tự động đăng ký & kiểm tra bản cập nhật SW ngay khi mở trang để tránh kẹt cache cũ trước đăng nhập
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => {
+                    ensureServiceWorkerUpdated().catch(() => {});
+                });
+            }
+
+            // Bước 2 sau khi đăng nhập: kiểm tra phiên bản Service Worker mới trước khi đồng bộ dữ liệu
+            window.checkAppVersionUpdateAfterLogin = ensureServiceWorkerUpdated;
         })();
     </script>
 </body>

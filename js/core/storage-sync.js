@@ -6,6 +6,31 @@
         const DEFAULT_FIXED_FIREBASE_URL = 'https://macro-workout-pro-default-rtdb.asia-southeast1.firebasedatabase.app/';
         let cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
 
+        function safeJsonParse(raw, fallback) {
+            if (raw === null || raw === undefined || raw === '') return fallback;
+            try {
+                const parsed = JSON.parse(raw);
+                return (parsed !== null && parsed !== undefined) ? parsed : fallback;
+            } catch (_err) {
+                return fallback;
+            }
+        }
+
+        async function fetchWithSafeTimeout(url, fetchOptions = {}, timeoutMs = 12000) {
+            if (typeof AbortController === 'undefined') {
+                return await fetch(url, fetchOptions);
+            }
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => {
+                try { controller.abort(); } catch (_e) {}
+            }, timeoutMs);
+            try {
+                return await fetch(url, { ...fetchOptions, signal: controller.signal });
+            } finally {
+                clearTimeout(timeoutId);
+            }
+        }
+
         function normalizeWorkoutPlanSchema(rawPlan) {
             if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) return {};
             const existingKeys = Object.keys(rawPlan);
@@ -743,7 +768,7 @@
                 const idbProfiles = await idbGetItem('macro_profiles_v11');
                 if (idbProfiles && typeof idbProfiles === 'object' && Object.keys(idbProfiles).length > 0) {
                     const lsRaw = localStorage.getItem('macro_profiles_v11');
-                    const lsProfiles = lsRaw ? JSON.parse(lsRaw) : {};
+                    const lsProfiles = safeJsonParse(lsRaw, {});
                     const combined = {};
                     Object.keys(lsProfiles).forEach(k => {
                         combined[k] = normalizeProfileSchema(lsProfiles[k], k);
@@ -754,7 +779,7 @@
                     _inMemoryProfilesCache = stripPhotosFromProfilesMap(combined);
                 } else {
                     const lsRaw = localStorage.getItem('macro_profiles_v11');
-                    const parsed = lsRaw ? JSON.parse(lsRaw) : {};
+                    const parsed = safeJsonParse(lsRaw, {});
                     const normalized = {};
                     Object.keys(parsed).forEach(k => {
                         normalized[k] = normalizeProfileSchema(parsed[k], k);
@@ -1022,17 +1047,11 @@
                     };
                     const cleanSectionPatch = JSON.parse(JSON.stringify(stripPhotosFromProfile(sectionPatchPayload)));
 
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-                    const res = await fetch(primaryGetUrl, {
+                    const res = await fetchWithSafeTimeout(primaryGetUrl, {
                         method: 'PATCH',
                         headers: { 'Content-Type': 'application/json;charset=utf-8' },
-                        body: JSON.stringify(cleanSectionPatch),
-                        signal: controller.signal
-                    });
-
-                    clearTimeout(timeoutId);
+                        body: JSON.stringify(cleanSectionPatch)
+                    }, 12000);
                     if (res.status === 401 && !options._retriedAfterAuthRefresh) {
                         const refreshedToken = await ensureValidFirebaseIdToken(true);
                         if (refreshedToken) {
@@ -1121,15 +1140,11 @@
                     memberPermissions: memberPermissions || {}
                 }));
 
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 12000);
-                const res = await fetch(targetUrl, {
+                const res = await fetchWithSafeTimeout(targetUrl, {
                     method: isFirebase ? ((options.usePut || options.isCleanReplace) ? 'PUT' : 'PATCH') : 'POST',
                     headers: { 'Content-Type': isFirebase ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload),
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
+                    body: JSON.stringify(payload)
+                }, 12000);
                 if (res.status === 401 && !options._retriedAfterAuthRefresh) {
                     const refreshedToken = await ensureValidFirebaseIdToken(true);
                     if (refreshedToken) {
@@ -1713,10 +1728,7 @@
                 await ensureValidFirebaseIdToken();
                 updateCloudStatusBadges('⏳ Kiểm tra sai lệch...');
                 const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 8000);
-                const res = await fetch(targetUrl, { signal: controller.signal });
-                clearTimeout(timeoutId);
+                const res = await fetchWithSafeTimeout(targetUrl, {}, 8000);
 
                 if (res.status === 401 && !_retriedAfterAuthRefresh) {
                     const refreshedToken = await ensureValidFirebaseIdToken(true);

@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const CACHE_NAME = 'macro-pro-v13.6.2';
+const CACHE_NAME = 'macro-pro-v13.6.3';
 
 const PRECACHE_ASSETS = [
     './',
@@ -38,6 +38,7 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
             .then((cache) => cache.addAll(PRECACHE_ASSETS))
+            .then(() => self.skipWaiting())
     );
 });
 
@@ -66,7 +67,37 @@ function isNetworkOnlyHost(hostname) {
     return NETWORK_ONLY_HOSTS.some((domain) => hostname === domain || hostname.endsWith('.' + domain));
 }
 
-// Cache-First kết hợp cập nhật nền (Stale-While-Revalidate) cho tài nguyên tĩnh cùng origin
+// HTML, App JS, CSS và manifest dùng Network-First để GitHub Pages luôn nhận bản sửa lỗi mới nhất ngay khi có mạng
+function shouldUseNetworkFirst(request, url) {
+    if (request.mode === 'navigate') return true;
+    const pathname = url.pathname || '';
+    if (pathname.endsWith('/') || pathname.endsWith('.html') || pathname.endsWith('manifest.json')) return true;
+    if (pathname.includes('/assets/vendor/')) return false;
+    return pathname.endsWith('.js') || pathname.endsWith('.css');
+}
+
+async function networkFirstWithCacheFallback(request) {
+    const cache = await caches.open(CACHE_NAME);
+    try {
+        const networkResponse = await fetch(request, { cache: 'no-cache' });
+        if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
+            cache.put(request, networkResponse.clone());
+        }
+        return networkResponse;
+    } catch (_err) {
+        const cachedResponse = await cache.match(request, { ignoreSearch: true });
+        if (cachedResponse) {
+            return cachedResponse;
+        }
+        if (request.mode === 'navigate') {
+            const fallback = await cache.match('./index.html');
+            if (fallback) return fallback;
+        }
+        return new Response('Offline', { status: 503, statusText: 'Service Unavailable (Offline)' });
+    }
+}
+
+// Cache-First kết hợp cập nhật nền cho font, icon và vendor tĩnh
 async function cacheFirstWithBackgroundRevalidate(request) {
     const cache = await caches.open(CACHE_NAME);
     const cachedResponse = await cache.match(request, { ignoreSearch: true });
@@ -89,11 +120,6 @@ async function cacheFirstWithBackgroundRevalidate(request) {
         return freshResponse;
     }
 
-    if (request.mode === 'navigate') {
-        const fallback = await cache.match('./index.html');
-        if (fallback) return fallback;
-    }
-
     return new Response('Offline', { status: 503, statusText: 'Service Unavailable (Offline)' });
 }
 
@@ -109,8 +135,11 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Cache-First + Revalidate cho toàn bộ tài nguyên tĩnh cùng origin
     if (url.origin === self.location.origin) {
-        event.respondWith(cacheFirstWithBackgroundRevalidate(request));
+        if (shouldUseNetworkFirst(request, url)) {
+            event.respondWith(networkFirstWithCacheFallback(request));
+        } else {
+            event.respondWith(cacheFirstWithBackgroundRevalidate(request));
+        }
     }
 });
