@@ -950,6 +950,129 @@ function verifyTypographySystem() {
   }
 }
 
+async function verifyV1390Features(vmCtx) {
+  // 1. Verify modular split files exist and are wired in index.html & sw.js
+  const moduleFiles = [
+    'js/modules/auth-accounts.js',
+    'js/modules/workout-engine.js',
+    'js/modules/nutrition-macros.js',
+    'js/modules/charts-photos.js',
+    'js/modules/gym-companion.js',
+    'js/app.js'
+  ];
+  const indexHtml = readFile('index.html');
+  const swJs = readFile('sw.js');
+  for (const mod of moduleFiles) {
+    assertExists(mod, 'verifyV1390Features');
+    if (!indexHtml.includes(`./${mod}`)) {
+      throw new Error(`index.html missing modular script "./${mod}"`);
+    }
+    if (!swJs.includes(`./${mod}`)) {
+      throw new Error(`sw.js PRECACHE_ASSETS missing modular script "./${mod}"`);
+    }
+  }
+
+  // 2. Verify real email helpers, cloud sync email preservation & Firebase password reset function
+  if (typeof vmCtx.sendFirebasePasswordResetEmail !== 'function') {
+    throw new Error('sendFirebasePasswordResetEmail is not defined in global scope');
+  }
+  if (typeof vmCtx.sendAccountFirebaseResetLink !== 'function') {
+    throw new Error('sendAccountFirebaseResetLink is not defined in global scope');
+  }
+  const emailCheck = vm.runInContext(`(() => {
+    const accReal = { username: 'hv_minh', email: 'Minh.Fitness@gmail.com' };
+    const accLegacy = { username: 'hv_cu', firebaseEmail: 'hv_cu@macropro.app' };
+    const merged = mergeAccountRecordPreservingPassword(
+      { username: 'hv_minh', password: 'secret123', email: 'minh@gmail.com', firebaseEmail: 'minh@gmail.com' },
+      { username: 'hv_minh', password: 'secret123', displayName: 'Minh Updated' }
+    );
+    return {
+      realResolved: resolveAccountFirebaseEmail(accReal),
+      realOnly: getAccountRealEmail(accReal),
+      legacyReal: getAccountRealEmail(accLegacy),
+      legacyResolved: resolveAccountFirebaseEmail(accLegacy),
+      mergedEmail: merged.email
+    };
+  })()`, vmCtx);
+
+  if (emailCheck.realResolved !== 'minh.fitness@gmail.com' || emailCheck.realOnly !== 'minh.fitness@gmail.com') {
+    throw new Error(`Real email resolution failed: ${JSON.stringify(emailCheck)}`);
+  }
+  if (emailCheck.legacyReal !== '' || emailCheck.legacyResolved !== 'hv_cu@macropro.app') {
+    throw new Error(`Legacy email fallback failed: ${JSON.stringify(emailCheck)}`);
+  }
+  if (emailCheck.mergedEmail !== 'minh@gmail.com') {
+    throw new Error(`mergeAccountRecordPreservingPassword dropped real email: ${JSON.stringify(emailCheck)}`);
+  }
+
+  // 3. Verify Male < 1500 kcal non-blocking safety warning
+  const maleWarnCheck = vm.runInContext(`(() => ({
+    maleLow: evaluateMaleCalorieSafetyWarning({ gender: 'male', targetCal: 1380 }),
+    maleExact: evaluateMaleCalorieSafetyWarning({ gender: 'male', targetCal: 1500 }),
+    femaleLow: evaluateMaleCalorieSafetyWarning({ gender: 'female', targetCal: 1300 })
+  }))()`, vmCtx);
+  if (!maleWarnCheck.maleLow.showWarning || maleWarnCheck.maleLow.currentKcal !== 1380) {
+    throw new Error(`Male < 1500 kcal warning should trigger while preserving 1380: ${JSON.stringify(maleWarnCheck.maleLow)}`);
+  }
+  if (maleWarnCheck.maleExact.showWarning || maleWarnCheck.femaleLow.showWarning) {
+    throw new Error(`Male >= 1500 kcal or Female should not trigger male floor warning: ${JSON.stringify(maleWarnCheck)}`);
+  }
+
+  // 4. Verify 5-metric body measurement series toggle logic
+  const measCheck = vm.runInContext(`(() => {
+    window.bodyMeasVisibleSeries = ['waist', 'hip'];
+    toggleBodyMeasSeries('chest');
+    toggleBodyMeasSeries('arm');
+    toggleBodyMeasSeries('thigh');
+    const allFive = [...getVisibleBodyMeasSeries()];
+    // Turn off 4 leaving 1, then try turning off the last 1 (must stay at 1)
+    toggleBodyMeasSeries('hip');
+    toggleBodyMeasSeries('chest');
+    toggleBodyMeasSeries('arm');
+    toggleBodyMeasSeries('thigh');
+    toggleBodyMeasSeries('waist');
+    const keptOne = [...getVisibleBodyMeasSeries()];
+    return { configCount: BODY_MEASUREMENT_SERIES_CONFIG.length, allFive, keptOne };
+  })()`, vmCtx);
+  if (measCheck.configCount !== 5 || measCheck.allFive.length !== 5 || measCheck.keptOne.length !== 1) {
+    throw new Error(`5-metric body measurement series toggle failed: ${JSON.stringify(measCheck)}`);
+  }
+
+  // 5. Verify .ics weekly calendar export (PT Agenda matched time vs 18:00 default fallback)
+  const icsCheck = vm.runInContext(`(() => {
+    const plan = {
+      mon: { title: 'Ngực & Vai', items: [{ name: 'Bench Press', sets: 4, reps: '8-10', weight: 60 }] },
+      wed: { title: 'Chân & Mông', items: [{ name: 'Back Squat', sets: 4, reps: '6-8', weight: 80 }] },
+      fri: { title: 'Nghỉ ngơi', items: [] }
+    };
+    const withPt = buildWeeklyWorkoutIcsContent({
+      clientName: 'Nguyễn Văn A',
+      workoutPlan: plan,
+      splitMode: 'calendar',
+      agendaSlots: [{ id: 's1', time: '07:30 - 08:30', clientName: 'Nguyễn Văn A', focusTopic: 'Thứ 2 Ngực', note: 'Khởi động kỹ vai' }],
+      referenceDate: new Date(2026, 11, 7, 10, 0, 0)
+    });
+    const noPt = buildWeeklyWorkoutIcsContent({
+      clientName: 'Trần Minh B',
+      workoutPlan: { mon: plan.mon },
+      splitMode: 'calendar',
+      agendaSlots: [],
+      referenceDate: new Date(2026, 11, 7, 10, 0, 0)
+    });
+    return { withPt, noPt };
+  })()`, vmCtx);
+
+  if (icsCheck.withPt.eventCount !== 2 || icsCheck.withPt.ptMatchedCount !== 2 || !icsCheck.withPt.icsContent.includes('T073000') || !icsCheck.withPt.icsContent.includes('T083000')) {
+    throw new Error(`.ics export failed PT Agenda time matching: ${JSON.stringify({ eventCount: icsCheck.withPt.eventCount, ptMatchedCount: icsCheck.withPt.ptMatchedCount, usedTimes: icsCheck.withPt.usedTimes })}`);
+  }
+  if (icsCheck.noPt.eventCount !== 1 || icsCheck.noPt.defaultTimeCount !== 1 || !icsCheck.noPt.icsContent.includes('T180000') || !icsCheck.noPt.icsContent.includes('T190000')) {
+    throw new Error(`.ics export failed 18:00 default fallback: ${JSON.stringify({ eventCount: icsCheck.noPt.eventCount, defaultTimeCount: icsCheck.noPt.defaultTimeCount, usedTimes: icsCheck.noPt.usedTimes })}`);
+  }
+  if (!icsCheck.noPt.icsContent.includes('BEGIN:VCALENDAR') || !icsCheck.noPt.icsContent.includes('RRULE:FREQ=WEEKLY;BYDAY=MO') || !icsCheck.noPt.icsContent.includes('TRIGGER:-PT30M')) {
+    throw new Error('.ics export missing required RFC 5545 VCALENDAR / RRULE / VALARM tags');
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -963,7 +1086,8 @@ function verifyTypographySystem() {
   await verifyUxPolishRefinements(vmCtx);
   await verifyWorkoutScheduleAnd1RMAutoFill(vmCtx);
   await verifyScheduleRedesignAndRealData(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill & real-data schedule verification passed.');
+  await verifyV1390Features(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule & v13.9.0 verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

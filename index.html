@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Macro &amp; Workout Pro v13.8.0 - Offline-First PWA</title>
+    <title>Macro &amp; Workout Pro v13.9.0 - Offline-First PWA</title>
     <!-- === PWA META TAGS & MANIFEST === -->
     <meta name="theme-color" content="#ea580c">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -38,8 +38,8 @@
 
             <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tài khoản (ID)</label>
-                    <input type="text" id="loginUsername" required placeholder="Nhập ID đăng nhập..." class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-xl px-4 py-3 text-sm outline-none transition">
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tài khoản (ID hoặc Email)</label>
+                    <input type="text" id="loginUsername" required placeholder="Nhập ID đăng nhập hoặc Email thật..." class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-xl px-4 py-3 text-sm outline-none transition">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Mật khẩu</label>
@@ -636,6 +636,15 @@
                             <input type="number" id="targetWeight" value="68" min="30" max="200" step="0.5" oninput="onTargetWeightChange()" class="w-24 bg-white border border-zinc-300 rounded-lg p-2 text-center text-sm font-extrabold text-zinc-900 outline-none">
                         </div>
                         <div id="weightGoalSummary" class="text-xs text-slate-700 bg-white p-2.5 rounded-lg border border-slate-200"></div>
+                        <div id="maleCalorieSafetyAlert" role="alert" class="hidden rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs text-rose-900 space-y-1">
+                            <div class="font-extrabold flex items-center justify-between gap-2">
+                                <span>⚠️ Cảnh báo sàn Calo an toàn cho Nam (&lt; 1.500 kcal)</span>
+                                <span id="maleCalorieSafetyAlertValue" class="tabular-nums font-black text-rose-700"></span>
+                            </div>
+                            <p class="text-[11px] leading-relaxed text-rose-800">
+                                Mức năng lượng hiện tại thấp hơn ngưỡng khuyến nghị tối thiểu <strong>1.500 kcal/ngày</strong> cho nam giới — có thể gây mất cơ, mệt mỏi và tụt trao đổi chất nếu kéo dài. Ứng dụng <strong>vẫn giữ nguyên số liệu bạn đã nhập</strong> để PT chủ động điều chỉnh khi cần.
+                            </p>
+                        </div>
                     </div>
 
                     <div>
@@ -1873,6 +1882,9 @@
                                     <button type="button" onclick="openFitnessCardModal(); toggleWorkoutScheduleMoreMenu();" class="w-full text-left px-3 py-2 rounded-xl font-bold text-zinc-900 hover:bg-zinc-50 flex items-center gap-2 transition">
                                         <span>📸 Xuất Thẻ ảnh Check-in</span>
                                     </button>
+                                    <button type="button" id="btnExportWorkoutIcs" onclick="exportWeeklyWorkoutToIcs(); toggleWorkoutScheduleMoreMenu();" class="w-full text-left px-3 py-2 rounded-xl font-bold text-orange-700 hover:bg-orange-50 flex items-center gap-2 transition">
+                                        <span>📅 Xuất lịch tuần sang Lịch (.ics)</span>
+                                    </button>
                                     <button type="button" onclick="printCleanStudentHandoutPDF(); toggleWorkoutScheduleMoreMenu();" class="w-full text-left px-3 py-2 rounded-xl font-semibold text-slate-700 hover:bg-slate-100 flex items-center gap-2 transition">
                                         <span>🖨️ In Phiếu Lịch Tập A4</span>
                                     </button>
@@ -2340,21 +2352,39 @@
                             </button>
                         </div>
 
-                        <!-- U3 (v13.3.0): Biểu đồ xu hướng Vòng Eo & Vòng Mông (Recomp) -->
-                        <div id="bodyMeasurementChartBox" class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                        <!-- Biểu đồ xu hướng 5 số đo cơ thể (Eo, Mông, Ngực, Tay, Đùi) -->
+                        <div id="bodyMeasurementChartBox" class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
                             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
-                                <span>📉 Xu hướng Vòng Eo &amp; Vòng Mông (cm) <span class="text-[10px] font-semibold text-slate-500 ml-1">🟠 Eo · 🟣 Mông</span></span>
+                                <span>📉 Xu hướng số đo cơ thể (cm)</span>
                                 <div id="bodyMeasChartRangeGroup" class="inline-flex items-center bg-white border border-slate-200 rounded-lg p-0.5 text-[10px] no-print">
                                     <button type="button" data-meas-range="30d" onclick="setBodyMeasChartRange('30d')" class="px-2 py-0.5 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition">30 ngày</button>
                                     <button type="button" data-meas-range="90d" onclick="setBodyMeasChartRange('90d')" class="px-2 py-0.5 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition">90 ngày</button>
                                     <button type="button" data-meas-range="all" onclick="setBodyMeasChartRange('all')" class="px-2 py-0.5 rounded-md font-bold bg-zinc-900 text-white transition">Tất cả</button>
                                 </div>
                             </div>
-                            <div class="relative h-40 w-full">
+                            <div id="bodyMeasSeriesToggleGroup" class="flex flex-wrap items-center gap-1.5 no-print" role="group" aria-label="Chọn đường số đo hiển thị">
+                                <button type="button" data-meas-series="waist" aria-pressed="true" onclick="toggleBodyMeasSeries('waist')" class="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border border-zinc-900 bg-zinc-900 text-white text-[11px] font-bold transition">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:#ea580c"></span><span>Eo</span>
+                                </button>
+                                <button type="button" data-meas-series="hip" aria-pressed="true" onclick="toggleBodyMeasSeries('hip')" class="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border border-zinc-900 bg-zinc-900 text-white text-[11px] font-bold transition">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:#2563eb"></span><span>Mông</span>
+                                </button>
+                                <button type="button" data-meas-series="chest" aria-pressed="false" onclick="toggleBodyMeasSeries('chest')" class="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900 text-[11px] font-semibold transition">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:#059669"></span><span>Ngực</span>
+                                </button>
+                                <button type="button" data-meas-series="arm" aria-pressed="false" onclick="toggleBodyMeasSeries('arm')" class="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900 text-[11px] font-semibold transition">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:#7c3aed"></span><span>Tay</span>
+                                </button>
+                                <button type="button" data-meas-series="thigh" aria-pressed="false" onclick="toggleBodyMeasSeries('thigh')" class="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900 text-[11px] font-semibold transition">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:#db2777"></span><span>Đùi</span>
+                                </button>
+                            </div>
+                            <div class="relative h-44 w-full">
                                 <canvas id="bodyMeasurementsTrendCanvas"></canvas>
                             </div>
+                            <div id="bodyMeasurementChartSeriesHint" class="hidden text-[11px] text-slate-500"></div>
                             <div id="bodyMeasurementChartEmptyHint" class="hidden text-center text-[11px] text-slate-400 italic py-4">
-                                Nhập ít nhất 2 mốc số đo để vẽ đường xu hướng Eo – Mông.
+                                Nhập ít nhất 2 mốc số đo để vẽ đường xu hướng cơ thể (Eo, Mông, Ngực, Tay, Đùi).
                             </div>
                         </div>
 
@@ -2711,7 +2741,8 @@ service firebase.storage {
                             <input type="text" id="newAccUsername" placeholder="Tên đăng nhập (VD: pt_nam hoặc hv_minh)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none">
                             <input type="password" id="newAccPassword" autocomplete="new-password" placeholder="Mật khẩu (>= 6 ký tự)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none">
                             <input type="text" id="newAccDisplayName" placeholder="Tên hiển thị (VD: PT Nam / Học viên Minh)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none">
-                            <select id="newAccRole" onchange="onNewAccRoleChange()" class="bg-white border border-slate-300 rounded-lg px-3 py-2 font-semibold outline-none">
+                            <input type="email" id="newAccEmail" placeholder="Email thật (VD: minh@gmail.com — dùng gửi link reset MK)" class="bg-white border border-slate-300 rounded-lg px-3 py-2 outline-none">
+                            <select id="newAccRole" onchange="onNewAccRoleChange()" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-2 font-semibold outline-none">
                                 <option value="member">👤 Thành viên (Học viên)</option>
                                 <option value="pt">🏋️ Huấn luyện viên (PT — Chỉ thấy HV mình tạo)</option>
                                 <option value="admin">👑 Quản trị viên (Admin — Toàn quyền)</option>
@@ -2734,11 +2765,11 @@ service firebase.storage {
                         <table class="w-full text-left border-collapse text-xs">
                             <thead>
                                 <tr class="border-b border-slate-200 text-slate-500">
-                                    <th class="py-2 px-2">Tài khoản (ID)</th>
+                                    <th class="py-2 px-2">Tài khoản &amp; Email</th>
                                     <th class="py-2 px-2">Mật khẩu</th>
                                     <th class="py-2 px-2">Vai trò</th>
                                     <th class="py-2 px-2">Hồ sơ / Phạm vi</th>
-                                    <th class="py-2 px-2 text-right">Thao tác (MK / Xóa)</th>
+                                    <th class="py-2 px-2 text-right">Thao tác (Reset / MK / Xóa)</th>
                                 </tr>
                             </thead>
                             <tbody id="accountsTableBody" class="divide-y divide-slate-100"></tbody>
@@ -4533,6 +4564,11 @@ service firebase.storage {
     <script src="./js/data/static-data.js"></script>
     <script src="./js/core/storage-sync.js"></script>
     <script src="./js/modules/pt-analytics.js"></script>
+    <script src="./js/modules/auth-accounts.js"></script>
+    <script src="./js/modules/workout-engine.js"></script>
+    <script src="./js/modules/nutrition-macros.js"></script>
+    <script src="./js/modules/charts-photos.js"></script>
+    <script src="./js/modules/gym-companion.js"></script>
     <script src="./js/app.js"></script>
     <script src="./js/modules/focus-workout.js"></script>
     <script>

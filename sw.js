@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const SW_APP_VERSION = '13.8.0';
+const SW_APP_VERSION = '13.9.0';
 const CACHE_NAME = `macro-pro-v${SW_APP_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -22,6 +22,11 @@ const PRECACHE_ASSETS = [
     './js/data/static-data.js',
     './js/core/storage-sync.js',
     './js/modules/pt-analytics.js',
+    './js/modules/auth-accounts.js',
+    './js/modules/workout-engine.js',
+    './js/modules/nutrition-macros.js',
+    './js/modules/charts-photos.js',
+    './js/modules/gym-companion.js',
     './js/app.js',
     './js/modules/focus-workout.js'
 ];

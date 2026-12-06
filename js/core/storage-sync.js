@@ -339,6 +339,65 @@
             };
         }
 
+        function isValidEmailAddress(email) {
+            const raw = String(email || '').trim().toLowerCase();
+            return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw);
+        }
+
+        function getAccountRealEmail(acc) {
+            if (!acc || typeof acc !== 'object') return '';
+            const primary = String(acc.email || '').trim().toLowerCase();
+            if (isValidEmailAddress(primary) && !primary.endsWith('@macropro.app')) return primary;
+            const fbEmail = String(acc.firebaseEmail || '').trim().toLowerCase();
+            if (isValidEmailAddress(fbEmail) && !fbEmail.endsWith('@macropro.app')) return fbEmail;
+            return '';
+        }
+
+        function resolveAccountFirebaseEmail(accOrUsername) {
+            if (accOrUsername && typeof accOrUsername === 'object') {
+                const real = getAccountRealEmail(accOrUsername);
+                if (real) return real;
+                if (isValidEmailAddress(accOrUsername.firebaseEmail)) return String(accOrUsername.firebaseEmail).trim().toLowerCase();
+                return usernameToFirebaseEmail(accOrUsername.username || '');
+            }
+            return usernameToFirebaseEmail(accOrUsername);
+        }
+
+        async function sendFirebasePasswordResetEmail(emailRaw) {
+            const apiKey = (firebaseWebApiKey || localStorage.getItem('macro_fb_api_key_v11') || document.getElementById('firebaseApiKeyInput')?.value || '').trim();
+            if (!apiKey) {
+                const err = new Error('NO_API_KEY');
+                err.code = 'NO_API_KEY';
+                throw err;
+            }
+            const normalizedEmail = String(emailRaw || '').trim().toLowerCase();
+            if (!isValidEmailAddress(normalizedEmail) || normalizedEmail.endsWith('@macropro.app')) {
+                const err = new Error('INVALID_EMAIL');
+                err.code = 'INVALID_EMAIL';
+                throw err;
+            }
+            const url = `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    requestType: 'PASSWORD_RESET',
+                    email: normalizedEmail
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                const errMsg = data?.error?.message || `HTTP_${res.status}`;
+                const err = new Error(errMsg);
+                err.code = errMsg;
+                throw err;
+            }
+            return {
+                email: data.email || normalizedEmail,
+                sentAt: Date.now()
+            };
+        }
+
         let hasCompletedInitialCloudFetch = false;
         let _initialCloudFetchPromise = null;
 
@@ -413,6 +472,14 @@
 
             if (!merged.uid && (incomingAcc.uid || baseAcc.uid)) {
                 merged.uid = incomingAcc.uid || baseAcc.uid;
+            }
+            if (!hasNonEmptyCredential(merged.email)) {
+                if (hasNonEmptyCredential(incomingAcc.email)) merged.email = incomingAcc.email;
+                else if (hasNonEmptyCredential(baseAcc.email)) merged.email = baseAcc.email;
+            }
+            if (!hasNonEmptyCredential(merged.firebaseEmail)) {
+                if (hasNonEmptyCredential(incomingAcc.firebaseEmail)) merged.firebaseEmail = incomingAcc.firebaseEmail;
+                else if (hasNonEmptyCredential(baseAcc.firebaseEmail)) merged.firebaseEmail = baseAcc.firebaseEmail;
             }
             return merged;
         }
