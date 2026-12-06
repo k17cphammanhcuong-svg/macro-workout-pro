@@ -167,15 +167,73 @@ function verifySharedGlobalScope() {
     vm.runInContext(m[1], ctx, { filename: `index.html#inline-${idx}` });
   });
 
-  const requiredGlobals = ['window.onload', 'handleLoginSubmit', 'calculateAll', 'safeJsonParse', 'getFoodDbItemSafe'];
+  const requiredGlobals = ['window.onload', 'handleLoginSubmit', 'calculateAll', 'safeJsonParse', 'getFoodDbItemSafe', 'syncAppVersionBadges', 'getAppVersionInfo'];
   for (const sym of requiredGlobals) {
     const t = vm.runInContext(`typeof ${sym}`, ctx);
     if (t !== 'function') {
       throw new Error(`Expected global function "${sym}" after loading scripts, got ${t}`);
     }
   }
+
+  return ctx;
+}
+
+function verifyVersionConsistency(ctx) {
+  const appVersion = vm.runInContext(`typeof APP_VERSION === 'string' ? APP_VERSION : ''`, ctx).replace(/^v/i, '');
+  if (!appVersion) {
+    throw new Error('APP_VERSION is missing or empty in js/data/static-data.js');
+  }
+
+  const pkg = JSON.parse(readFile('package.json'));
+  if (pkg.version !== appVersion) {
+    throw new Error(`package.json version (${pkg.version}) does not match APP_VERSION (${appVersion})`);
+  }
+
+  const sw = readFile('sw.js');
+  const swVerMatch = sw.match(/const\s+SW_APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (!swVerMatch || swVerMatch[1] !== appVersion) {
+    throw new Error(`sw.js SW_APP_VERSION (${swVerMatch ? swVerMatch[1] : 'missing'}) does not match APP_VERSION (${appVersion})`);
+  }
+  if (!sw.includes('self.skipWaiting()') || !sw.includes('self.clients.claim()')) {
+    throw new Error('sw.js must call self.skipWaiting() and self.clients.claim() to activate updates and purge stale caches');
+  }
+
+  const html = readFile('index.html');
+  const expectedTitle = `<title>Macro &amp; Workout Pro v${appVersion} - Offline-First PWA</title>`;
+  if (!html.includes(expectedTitle)) {
+    throw new Error(`index.html <title> does not match expected version v${appVersion}`);
+  }
+
+  // Test dynamic DOM binding via syncAppVersionBadges()
+  const mockBadges = ['cloud', 'pro', 'safety', 'label', 'plain'].map((mode) => ({
+    mode,
+    innerText: '',
+    getAttribute(attr) { return attr === 'data-app-version' ? mode : null; }
+  }));
+  const origQueryAll = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (sel) => (sel === '[data-app-version]' ? mockBadges : origQueryAll(sel));
+  vm.runInContext('syncAppVersionBadges()', ctx);
+  ctx.document.querySelectorAll = origQueryAll;
+
+  if (ctx.document.title !== `Macro & Workout Pro v${appVersion} - Offline-First PWA`) {
+    throw new Error(`syncAppVersionBadges() produced unexpected document.title: ${ctx.document.title}`);
+  }
+  const byMode = Object.fromEntries(mockBadges.map((b) => [b.mode, b.innerText]));
+  const expectedMap = {
+    cloud: `PRO v${appVersion} CLOUD`,
+    pro: `PRO v${appVersion}`,
+    safety: `Chuẩn cá nhân hóa v${appVersion}`,
+    label: `Phiên bản v${appVersion}`,
+    plain: appVersion
+  };
+  for (const [mode, expectedText] of Object.entries(expectedMap)) {
+    if (byMode[mode] !== expectedText) {
+      throw new Error(`syncAppVersionBadges() mode "${mode}" produced "${byMode[mode]}", expected "${expectedText}"`);
+    }
+  }
 }
 
 verifyStaticAssets();
-verifySharedGlobalScope();
-console.log('Global-scope & static asset verification passed.');
+const vmCtx = verifySharedGlobalScope();
+verifyVersionConsistency(vmCtx);
+console.log('Global-scope, static asset & version consistency verification passed.');

@@ -2472,16 +2472,36 @@
             }
         }
 
+        function getAppVersionInfo() {
+            const raw = (typeof APP_VERSION !== 'undefined' && APP_VERSION)
+                ? String(APP_VERSION).trim().replace(/^v/i, '')
+                : '';
+            const display = raw ? `v${raw}` : '';
+            return { raw, display };
+        }
+
         function syncAppVersionBadges() {
-            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : 'v12.4.0';
-            document.title = `Macro & Workout Pro ${ver} - Offline-First PWA`;
+            const { raw, display } = getAppVersionInfo();
+            if (!raw) return;
+            document.title = `Macro & Workout Pro ${display} - Offline-First PWA`;
             document.querySelectorAll('[data-app-version]').forEach(el => {
                 const mode = el.getAttribute('data-app-version');
-                if (mode === 'cloud') el.innerText = `PRO ${ver} CLOUD`;
-                else if (mode === 'pro') el.innerText = `PRO ${ver}`;
-                else if (mode === 'safety') el.innerText = `Chuẩn cá nhân hóa ${ver}`;
-                else el.innerText = ver;
+                if (mode === 'cloud') el.innerText = `PRO ${display} CLOUD`;
+                else if (mode === 'pro') el.innerText = `PRO ${display}`;
+                else if (mode === 'safety') el.innerText = `Chuẩn cá nhân hóa ${display}`;
+                else if (mode === 'label') el.innerText = `Phiên bản ${display}`;
+                else if (mode === 'plain') el.innerText = raw;
+                else if (mode === 'tag') el.innerText = (typeof APP_VERSION_TAG !== 'undefined' && APP_VERSION_TAG) ? APP_VERSION_TAG : display;
+                else el.innerText = display;
             });
+        }
+
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', syncAppVersionBadges);
+            } else {
+                syncAppVersionBadges();
+            }
         }
 
         function getInjuryAssessment(id) {
@@ -6188,9 +6208,10 @@ function loadSelectedProfile() {
                 return;
             }
             // Mặc định xuất file JSON nhẹ không chứa Base64 ảnh Before/After
+            const { raw: appVerRaw, display: appVerDisplay } = getAppVersionInfo();
             const backupPayload = {
                 app: 'Macro_Workout_Pro',
-                version: '11.0',
+                version: appVerRaw,
                 exportedAt: new Date().toISOString(),
                 profiles: stripPhotosFromProfilesMap(getProfiles()),
                 customPrices: customPrices,
@@ -6205,7 +6226,7 @@ function loadSelectedProfile() {
             const link = document.createElement('a');
             const dateTag = new Date().toISOString().slice(0, 10);
             link.href = URL.createObjectURL(blob);
-            link.download = `Backup_HeThong_MacroPro_v11_${dateTag}.json`;
+            link.download = `Backup_HeThong_MacroPro_${appVerDisplay || 'latest'}_${dateTag}.json`;
             link.click();
             showToastNotification('Đã tải file sao lưu (.json) thành công!', '📥');
         }
@@ -7336,8 +7357,9 @@ function loadSelectedProfile() {
 
         function exportCSV() {
             const name = document.getElementById('clientName').value.trim() || 'Hoc_Vien';
+            const { display: appVerDisplay } = getAppVersionInfo();
             const rows = [
-                ["BAO CAO DINH DUONG, BENH LY & GIAO AN TAP LUYEN (PRO V11.0)"],
+                [`BAO CAO DINH DUONG, BENH LY & GIAO AN TAP LUYEN (PRO ${(appVerDisplay || '').toUpperCase()})`],
                 ["Ho so hoc vien", name],
                 ["Can nang hien tai (kg)", document.getElementById('weight').value, "Can nang muc tieu (kg)", document.getElementById('targetWeight').value],
                 ["TDEE (kcal)", document.getElementById('tdeeResult').innerText, "Calo Muc tieu (kcal)", document.getElementById('targetCalResult').innerText],

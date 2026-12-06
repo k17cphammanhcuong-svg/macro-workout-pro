@@ -1,11 +1,12 @@
 // =========================================================================
-// MACRO & WORKOUT PRO v13.6.0 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
+// MACRO & WORKOUT PRO v13.6.6 — DỮ LIỆU TĨNH & HẰNG SỐ HỆ THỐNG
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Thực đơn thân thiện & Supplement Tags, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án)
 // =========================================================================
 
-        const APP_VERSION = 'v13.6.0';
-        const APP_BUILD_DATE = '2026-12-04';
-        const APP_VERSION_TAG = `${APP_VERSION} · Multi-PT & Password Control`;
+        const APP_VERSION = '13.6.6';
+        const APP_VERSION_DISPLAY = `v${APP_VERSION}`;
+        const APP_BUILD_DATE = '2026-12-06';
+        const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · Multi-PT & Password Control`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 
