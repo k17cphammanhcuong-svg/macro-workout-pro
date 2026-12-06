@@ -289,6 +289,172 @@
             if (typeof setUnsavedChangesFlag === 'function') {
                 setUnsavedChangesFlag(false);
             }
+            if (typeof updateActiveStudentContextBar === 'function') {
+                updateActiveStudentContextBar();
+            }
+        }
+
+        function toggleLoginPasswordVisibility() {
+            const input = document.getElementById('loginPassword');
+            const btn = document.getElementById('btnToggleLoginPasswordVisibility');
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            if (btn) {
+                btn.innerText = isHidden ? '🙈' : '👁️';
+                btn.title = isHidden ? 'Ẩn mật khẩu' : 'Hiện mật khẩu';
+            }
+        }
+
+        function updateActiveStudentContextBar() {
+            const bar = document.getElementById('activeStudentContextBar');
+            if (!bar) return;
+            const isCoachView = !!(currentUser && (currentUser.role === 'admin' || currentUser.role === 'pt'));
+            const activeTab = window.currentActiveMainTab || 'today';
+            const showOnTabs = ['today', 'nutrition', 'workout', 'injury', 'cost'];
+            if (!isCoachView || !showOnTabs.includes(activeTab)) {
+                bar.classList.add('hidden');
+                return;
+            }
+
+            const selectedName = (document.getElementById('profileList')?.value || currentActiveProfileName || '').trim();
+            const inputName = (document.getElementById('clientName')?.value || '').trim();
+            const activeName = selectedName || inputName;
+            bar.classList.remove('hidden');
+
+            if (!activeName) {
+                bar.className = 'sticky top-2 z-30 rounded-2xl px-3.5 py-2.5 shadow-sm border border-amber-300 bg-amber-50/95 backdrop-blur-md transition flex flex-wrap items-center justify-between gap-2 text-xs no-print';
+                bar.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-base">👋</span>
+                        <div class="min-w-0">
+                            <div class="font-extrabold text-amber-900">Chưa chọn học viên nào</div>
+                            <div class="text-[11px] text-amber-900/80">Chọn 1 học viên để xem/sửa đúng hồ sơ hoặc tạo mới.</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button type="button" onclick="openQuickStudentPickerModal()" class="min-h-[36px] px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl transition shadow-xs">
+                            🔍 Chọn học viên
+                        </button>
+                        <button type="button" onclick="startCreateNewStudentFromPicker()" class="min-h-[36px] px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl transition">
+                            ➕ Tạo mới
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            const prof = (typeof getProfiles === 'function') ? getProfiles()[activeName] : null;
+            const pkg = prof && prof.ptPackage ? prof.ptPackage : null;
+            const totalS = pkg ? (parseInt(pkg.totalSessions) || 24) : null;
+            const usedS = pkg ? (parseInt(pkg.usedSessions) || 0) : null;
+            const remS = totalS !== null ? Math.max(0, totalS - usedS) : null;
+            const safeLabel = activeName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const isDirty = Boolean(typeof _hasUnsavedProfileChanges !== 'undefined' && _hasUnsavedProfileChanges);
+
+            bar.className = `sticky top-2 z-30 rounded-2xl px-3.5 py-2 shadow-sm border ${isDirty ? 'border-orange-300 bg-orange-50/95' : 'border-slate-200 bg-white/95'} backdrop-blur-md transition flex flex-wrap items-center justify-between gap-2 text-xs no-print`;
+            bar.innerHTML = `
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <span class="inline-flex items-center gap-1 font-extrabold text-slate-900 truncate">
+                        <span>👤</span>
+                        <span class="text-slate-500 font-semibold hidden sm:inline">Đang xem:</span>
+                        <span class="truncate max-w-[180px] sm:max-w-[260px]">${safeLabel}</span>
+                    </span>
+                    ${remS !== null ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${remS <= 3 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}">🎟️ Còn ${remS}/${totalS} buổi</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">Hồ sơ mới chưa lưu</span>'}
+                    ${isDirty ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-600 text-white">• Chưa lưu</span>' : ''}
+                </div>
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button type="button" onclick="openQuickStudentPickerModal()" class="min-h-[34px] px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition">
+                        🔍 Đổi HV
+                    </button>
+                    ${isDirty ? `<button type="button" onclick="saveProfile()" class="min-h-[34px] px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl shadow-xs transition">💾 Lưu ngay</button>` : ''}
+                </div>
+            `;
+        }
+
+        function openQuickStudentPickerModal() {
+            const modal = document.getElementById('modalQuickStudentPicker');
+            const input = document.getElementById('quickStudentSearchInput');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            if (input) {
+                input.value = '';
+                setTimeout(() => { try { input.focus(); } catch (_e) {} }, 60);
+            }
+            renderQuickStudentPickerList();
+        }
+
+        function closeQuickStudentPickerModal() {
+            document.getElementById('modalQuickStudentPicker')?.classList.add('hidden');
+        }
+
+        function renderQuickStudentPickerList() {
+            const listEl = document.getElementById('quickStudentPickerList');
+            if (!listEl) return;
+            const query = (document.getElementById('quickStudentSearchInput')?.value || '').trim().toLowerCase();
+            const profiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+            const activeName = (document.getElementById('profileList')?.value || currentActiveProfileName || '').trim();
+            const names = Object.keys(profiles).filter((name) => {
+                const p = profiles[name];
+                if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(p, name)) return false;
+                if (!query) return true;
+                const haystack = `${name} ${p?.goal || ''} ${p?.coachReviewNote || ''}`.toLowerCase();
+                return haystack.includes(query);
+            }).sort((a, b) => a.localeCompare(b, 'vi'));
+
+            if (names.length === 0) {
+                listEl.innerHTML = `<div class="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">${query ? 'Không tìm thấy học viên nào khớp từ khóa.' : 'Chưa có hồ sơ học viên nào.'}</div>`;
+                return;
+            }
+
+            listEl.innerHTML = names.map((name) => {
+                const p = profiles[name] || {};
+                const pkg = p.ptPackage || {};
+                const total = Math.max(1, parseInt(pkg.totalSessions) || 24);
+                const used = Math.max(0, parseInt(pkg.usedSessions) || 0);
+                const rem = Math.max(0, total - used);
+                const isSelected = name === activeName;
+                const safeHtml = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const safeJs = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                return `
+                    <button type="button" onclick="selectStudentFromQuickPicker('${safeJs}')" class="w-full text-left p-2.5 rounded-xl border ${isSelected ? 'border-orange-500 bg-orange-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'} transition flex items-center justify-between gap-2 min-h-[44px]">
+                        <div class="min-w-0">
+                            <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate flex items-center gap-1.5">
+                                <span>${isSelected ? '✅' : '👤'}</span>
+                                <span class="truncate">${safeHtml}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">${p.weight ? `${p.weight}kg` : '--kg'} • ${p.gender === 'female' ? 'Nữ' : 'Nam'}${p.age ? ` • ${p.age}t` : ''}</div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ${rem <= 3 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}">Còn ${rem}/${total}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function selectStudentFromQuickPicker(clientName) {
+            closeQuickStudentPickerModal();
+            const pList = document.getElementById('profileList');
+            if (pList) {
+                pList.value = clientName;
+            }
+            if (typeof loadSelectedProfile === 'function') {
+                loadSelectedProfile();
+            }
+            updateActiveStudentContextBar();
+        }
+
+        function startCreateNewStudentFromPicker() {
+            closeQuickStudentPickerModal();
+            clearActiveProfileSelection({ clearStorage: false });
+            const drawer = document.getElementById('studentDetailsDrawer');
+            if (drawer) drawer.classList.remove('hidden');
+            const nameInput = document.getElementById('clientName');
+            if (nameInput) {
+                setTimeout(() => { try { nameInput.focus(); } catch (_e) {} }, 60);
+            }
+            if (typeof showToastNotification === 'function') {
+                showToastNotification('Nhập tên học viên mới rồi bấm Lưu để tạo hồ sơ!', '➕');
+            }
         }
 
         async function runPostLoginBootstrap({ isAutoLogin = false } = {}) {
@@ -1619,12 +1785,26 @@
                 });
             }
 
-            // 5. LUỒNG 3B - TAB TIẾN ĐỘ
+            // 5. LUỒNG 3B - TAB TIẾN ĐỘ (Thu gọn biểu đồ nâng cao với Học viên để màn hình thoáng, dễ hiểu)
             const priceEditor = document.getElementById('cardPriceEditor');
             const bodyMeas = document.getElementById('cardBodyMeasurements');
             const shoppingCost = document.getElementById('cardShoppingCost');
+            const heatmapCard = document.getElementById('cardWorkoutHeatmap12W');
+            const strengthCard = document.getElementById('cardStrengthProgressChart');
+            const progressExtrasWrap = document.getElementById('memberProgressExtrasWrap');
+            const progressExtrasBtn = document.getElementById('btnToggleMemberProgressExtras');
+            const collapseProgressExtras = isMemberMode && !window._memberProgressExtrasExpanded;
+
             if (priceEditor) priceEditor.classList.toggle('hidden', isMemberMode);
             if (bodyMeas) bodyMeas.classList.toggle('hidden', isMemberMode);
+            if (heatmapCard) heatmapCard.classList.toggle('hidden', collapseProgressExtras);
+            if (strengthCard) strengthCard.classList.toggle('hidden', collapseProgressExtras);
+            if (progressExtrasWrap) progressExtrasWrap.classList.toggle('hidden', !isMemberMode);
+            if (progressExtrasBtn) {
+                progressExtrasBtn.innerHTML = window._memberProgressExtrasExpanded
+                    ? '<span>✨ Thu gọn về Cân nặng &amp; Ảnh Before/After</span>'
+                    : '<span>📊 Xem thêm bản đồ chuyên cần 12 tuần &amp; biểu đồ sức mạnh</span>';
+            }
             if (shoppingCost && shoppingCost.tagName === 'DETAILS') {
                 if (isMemberMode) {
                     shoppingCost.open = false;
@@ -1648,6 +1828,16 @@
             }
 
             renderMemberTodayActionCard();
+            if (typeof updateActiveStudentContextBar === 'function') updateActiveStudentContextBar();
+        }
+
+        function toggleMemberProgressExtras() {
+            window._memberProgressExtrasExpanded = !window._memberProgressExtrasExpanded;
+            applyMemberLeanUI(!!(currentUser && currentUser.role === 'member'));
+            if (window._memberProgressExtrasExpanded) {
+                if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
+                if (typeof renderStrengthProgressionChart === 'function') renderStrengthProgressionChart();
+            }
         }
 
         function applyMemberSimpleModeUI() {
@@ -2296,6 +2486,7 @@
                 if (activeEl) translateAppDomTree(activeEl, 'en');
             }
             if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
+            if (typeof updateActiveStudentContextBar === 'function') updateActiveStudentContextBar();
             if (typeof renderMuscleRecoveryHeatmap === 'function' && activeTab === 'workout') renderMuscleRecoveryHeatmap();
         }
 
@@ -6283,6 +6474,8 @@ function loadSelectedProfile() {
                 if (typeof loadClientPhotosFromIdb === 'function') loadClientPhotosFromIdb(name);
             } finally {
                 _isLoadingProfile = false;
+                if (typeof setUnsavedChangesFlag === 'function') setUnsavedChangesFlag(false);
+                if (typeof updateActiveStudentContextBar === 'function') updateActiveStudentContextBar();
             }
         }
 
@@ -7678,12 +7871,31 @@ function loadSelectedProfile() {
             _hasUnsavedProfileChanges = !!isDirty;
             const dot = document.getElementById('unsavedChangesDot');
             const saveBtn = document.getElementById('btnSaveProfile');
+            const saveLabel = document.getElementById('btnSaveProfileLabel');
+            const floatBar = document.getElementById('unsavedChangesFloatingBar');
+            const floatText = document.getElementById('unsavedChangesFloatingText');
+
             if (dot) dot.classList.toggle('hidden', !_hasUnsavedProfileChanges);
+            if (saveLabel) saveLabel.innerText = _hasUnsavedProfileChanges ? 'Lưu*' : 'Lưu';
             if (saveBtn) {
+                saveBtn.classList.toggle('ring-2', _hasUnsavedProfileChanges);
+                saveBtn.classList.toggle('ring-orange-300', _hasUnsavedProfileChanges);
                 saveBtn.title = _hasUnsavedProfileChanges
                     ? 'Có thay đổi chưa lưu lên Cloud — Bấm để Lưu ngay!'
                     : 'Lưu hồ sơ & đồng bộ Cloud';
             }
+
+            const isCoachView = !!(currentUser && (currentUser.role === 'admin' || currentUser.role === 'pt'));
+            const activeName = (document.getElementById('profileList')?.value || document.getElementById('clientName')?.value || '').trim();
+            if (floatBar) {
+                const shouldShowFloat = _hasUnsavedProfileChanges && isCoachView && Boolean(activeName);
+                floatBar.classList.toggle('hidden', !shouldShowFloat);
+                if (shouldShowFloat && floatText) {
+                    floatText.innerText = `Thay đổi chưa lưu • ${activeName}`;
+                }
+            }
+            if (typeof updateActiveStudentContextBar === 'function') updateActiveStudentContextBar();
+            if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
         }
 
         // U2 (v13.2.0): Cảnh báo nhẹ trước khi đóng tab nếu còn thay đổi chưa lưu lên Cloud
@@ -12879,28 +13091,76 @@ function loadSelectedProfile() {
         });
     }
 
-    // 3.1. FLOATING DOCK MANAGER (QUẢN LÝ CHỐNG CHỒNG CHÉO CÁC WIDGET NỔI GÓC DƯỚI)
+    // 3.1. FLOATING DOCK MANAGER (XẾP TẦNG TỰ ĐỘNG CHỐNG ĐÈ NHAU HOÀN TOÀN TRÊN MOBILE & DESKTOP)
     function updateFloatingDockManager() {
         const restWidget = document.getElementById('gymRestTimerWidget');
         const pwaBanner = document.getElementById('pwaInstallBanner');
         const pipWidget = document.getElementById('floatingPipVideoWidget');
+        const offlineBar = document.getElementById('offlineModeIndicator');
+        const unsavedBar = document.getElementById('unsavedChangesFloatingBar');
+        const swBanner = document.getElementById('swUpdateToastBanner');
 
         const mobileNavEl = document.getElementById('mobileBottomNavBar');
-        const isPwaBannerVisible = !!(pwaBanner && !pwaBanner.classList.contains('hidden'));
         const isMobileViewport = !!(mobileNavEl && window.getComputedStyle(mobileNavEl).display !== 'none') || window.innerWidth < 768;
+        const isVisible = (el) => !!(el && !el.classList.contains('hidden'));
 
-        if (isPwaBannerVisible && pwaBanner) {
-            const bannerHeight = pwaBanner.offsetHeight || 136;
-            const pwaOffsetPx = bannerHeight + 14;
-            pwaBanner.style.bottom = isMobileViewport ? '68px' : '12px';
-            const baseBottomPx = (isMobileViewport ? 68 : 16) + pwaOffsetPx;
-            if (restWidget) restWidget.style.bottom = `${baseBottomPx}px`;
-            if (pipWidget) pipWidget.style.bottom = `${baseBottomPx + 8}px`;
+        const baseBottom = isMobileViewport ? 74 : 16;
+        const gap = 10;
+
+        if (isMobileViewport) {
+            // Trên điện thoại màn hình hẹp: xếp tất cả khối nổi đang mở thành 1 cột dọc rõ ràng không bao giờ đè nhau
+            let cursorBottom = baseBottom;
+            const orderedMobileStack = [
+                { el: offlineBar, fallbackH: 38 },
+                { el: unsavedBar, fallbackH: 52 },
+                { el: swBanner, fallbackH: 52 },
+                { el: pwaBanner, fallbackH: 136 },
+                { el: restWidget, fallbackH: 140 },
+                { el: pipWidget, fallbackH: 150 }
+            ];
+            orderedMobileStack.forEach(({ el, fallbackH }) => {
+                if (!el) return;
+                if (isVisible(el)) {
+                    el.style.bottom = `${cursorBottom}px`;
+                    cursorBottom += (el.offsetHeight || fallbackH) + gap;
+                } else {
+                    el.style.bottom = '';
+                }
+            });
         } else {
-            if (pwaBanner) pwaBanner.style.bottom = '';
-            // Cho phép class CSS bottom-20 md:bottom-5 hoạt động tự nhiên
-            if (restWidget) restWidget.style.bottom = '';
-            if (pipWidget) pipWidget.style.bottom = '';
+            // Trên Desktop: xếp riêng cột trái (Offline + PiP) và cột phải (PWA + Unsaved + Rest Timer)
+            let rightCursor = baseBottom;
+            [
+                { el: pwaBanner, fallbackH: 130 },
+                { el: unsavedBar, fallbackH: 52 },
+                { el: restWidget, fallbackH: 140 }
+            ].forEach(({ el, fallbackH }) => {
+                if (!el) return;
+                if (isVisible(el)) {
+                    el.style.bottom = `${rightCursor}px`;
+                    rightCursor += (el.offsetHeight || fallbackH) + gap;
+                } else {
+                    el.style.bottom = '';
+                }
+            });
+
+            let leftCursor = baseBottom;
+            [
+                { el: offlineBar, fallbackH: 38 },
+                { el: pipWidget, fallbackH: 150 }
+            ].forEach(({ el, fallbackH }) => {
+                if (!el) return;
+                if (isVisible(el)) {
+                    el.style.bottom = `${leftCursor}px`;
+                    leftCursor += (el.offsetHeight || fallbackH) + gap;
+                } else {
+                    el.style.bottom = '';
+                }
+            });
+
+            if (swBanner) {
+                swBanner.style.bottom = isVisible(swBanner) ? `${baseBottom}px` : '';
+            }
         }
     }
 
@@ -12908,7 +13168,14 @@ function loadSelectedProfile() {
     function initFloatingDockObserver() {
         updateFloatingDockManager();
         window.addEventListener('resize', () => updateFloatingDockManager());
-        const targets = ['gymRestTimerWidget', 'pwaInstallBanner', 'floatingPipVideoWidget'];
+        const targets = [
+            'gymRestTimerWidget',
+            'pwaInstallBanner',
+            'floatingPipVideoWidget',
+            'offlineModeIndicator',
+            'unsavedChangesFloatingBar',
+            'swUpdateToastBanner'
+        ];
         if (typeof MutationObserver !== 'undefined') {
             const obs = new MutationObserver(() => {
                 if (_isUpdatingFloatingDock) return;

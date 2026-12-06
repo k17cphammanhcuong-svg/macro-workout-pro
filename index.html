@@ -41,7 +41,12 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Mật khẩu</label>
-                    <input type="password" id="loginPassword" required placeholder="Nhập mật khẩu..." class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-xl px-4 py-3 text-sm outline-none transition">
+                    <div class="relative">
+                        <input type="password" id="loginPassword" required placeholder="Nhập mật khẩu..." class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-xl pl-4 pr-11 py-3 text-sm outline-none transition">
+                        <button type="button" id="btnToggleLoginPasswordVisibility" onclick="toggleLoginPasswordVisibility()" aria-label="Hiện hoặc ẩn mật khẩu" title="Hiện / Ẩn mật khẩu" class="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition text-sm">
+                            👁️
+                        </button>
+                    </div>
                 </div>
 
                 <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
@@ -151,9 +156,12 @@
                 <!-- Chọn học viên nhanh + 3 hành động cốt lõi -->
                 <div class="header-actions-bar flex flex-wrap items-center gap-1.5 no-print">
                     <div id="profileSelectorGroup" class="flex items-center gap-1.5">
-                        <select id="profileList" onchange="loadSelectedProfile()" translate="no" class="notranslate bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none min-w-[155px] max-w-[210px]">
+                        <select id="profileList" onchange="loadSelectedProfile()" translate="no" class="notranslate bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none min-w-[140px] max-w-[195px]">
                             <option value="">-- Chọn học viên --</option>
                         </select>
+                        <button type="button" id="btnOpenQuickStudentPicker" onclick="openQuickStudentPickerModal()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition whitespace-nowrap" title="Tìm nhanh học viên theo tên hoặc tạo mới">
+                            🔍
+                        </button>
                         <button type="button" id="btnToggleStudentDrawer" onclick="document.getElementById('studentDetailsDrawer').classList.toggle('hidden')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition whitespace-nowrap" title="Mở thông tin hồ sơ, Gói Coaching & Streak">
                             Hồ sơ ▾
                         </button>
@@ -164,7 +172,7 @@
                     </button>
 
                     <button id="btnSaveProfile" onclick="saveProfile()" class="relative inline-flex items-center gap-1.5 px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl transition whitespace-nowrap shadow-sm" title="Lưu hồ sơ &amp; đồng bộ Cloud">
-                        <span>Lưu</span>
+                        <span id="btnSaveProfileLabel">Lưu</span>
                         <span id="unsavedChangesDot" class="hidden unsaved-dot-pulse" title="Có thay đổi chưa lưu lên Cloud"></span>
                     </button>
 
@@ -363,6 +371,11 @@
             <button id="btnTab_settings" onclick="switchMainTab('settings')" class="hidden">
                 <span>Cài Đặt</span>
             </button>
+        </div>
+
+        <!-- THANH GHIM NGỮ CẢNH HỌC VIÊN CHO PT / ADMIN (BIẾT RÕ ĐANG SỬA AI HOẶC NHẮC CHỌN HỌC VIÊN) -->
+        <div id="activeStudentContextBar" class="hidden sticky top-2 z-30 rounded-2xl px-3.5 py-2.5 shadow-sm border transition flex flex-wrap items-center justify-between gap-2 text-xs no-print">
+            <!-- Rendered by updateActiveStudentContextBar() -->
         </div>
 
         <!-- ========================================================================= -->
@@ -2077,6 +2090,13 @@
                             </div>
                             <div id="weightHistoryList" class="max-h-44 overflow-y-auto space-y-1.5 text-xs pr-1"></div>
                         </div>
+                    </div>
+
+                    <!-- Nút mở rộng biểu đồ nâng cao cho Học viên (mặc định thu gọn để Tab Tiến Độ gọn nhẹ, dễ nhìn) -->
+                    <div id="memberProgressExtrasWrap" class="hidden no-print">
+                        <button type="button" id="btnToggleMemberProgressExtras" onclick="toggleMemberProgressExtras()" class="w-full py-2.5 px-4 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl text-xs font-extrabold text-slate-700 flex items-center justify-center gap-1.5 shadow-2xs transition">
+                            <span>📊 Xem thêm bản đồ chuyên cần 12 tuần &amp; biểu đồ sức mạnh</span>
+                        </button>
                     </div>
 
                     <!-- 1B. BẢN ĐỒ NHIỆT CHUYÊN CẦN 12 TUẦN (WORKOUT HEATMAP - C3 v13.0.0) -->
@@ -4390,6 +4410,42 @@
     </div>
 
     
+
+    <!-- Modal Tìm Nhanh & Chuyển Học Viên 1 Chạm (PT / Admin) -->
+    <div id="modalQuickStudentPicker" class="hidden fixed inset-0 z-[120] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print" onclick="if(event.target===this) closeQuickStudentPickerModal()">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full p-4 sm:p-5 space-y-3 max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+                <div>
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900">🔍 Tìm &amp; Chọn Nhanh Học Viên</h3>
+                    <p class="text-[11px] text-slate-500">Gõ tên để lọc tức thì hoặc tạo hồ sơ học viên mới</p>
+                </div>
+                <button type="button" onclick="closeQuickStudentPickerModal()" class="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">✕</button>
+            </div>
+            <input type="text" id="quickStudentSearchInput" oninput="renderQuickStudentPickerList()" placeholder="Nhập tên học viên cần tìm..." class="w-full bg-slate-50 border border-slate-300 focus:border-orange-500 focus:bg-white rounded-xl px-3.5 py-2.5 text-sm font-semibold outline-none">
+            <div id="quickStudentPickerList" class="flex-1 overflow-y-auto space-y-1.5 pr-0.5 max-h-[50vh]">
+                <!-- Rendered by JS -->
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                <button type="button" onclick="startCreateNewStudentFromPicker()" class="flex-1 min-h-[42px] px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-extrabold transition shadow-xs">
+                    ➕ Tạo hồ sơ học viên mới
+                </button>
+                <button type="button" onclick="closeQuickStudentPickerModal()" class="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thanh nhắc nổi "Có thay đổi chưa lưu" cho PT / Admin (được điều phối chống đè bởi Floating Dock) -->
+    <div id="unsavedChangesFloatingBar" class="hidden fixed bottom-20 md:bottom-5 left-3 right-3 md:left-auto md:right-5 z-[152] bg-slate-900 text-white border border-orange-500/60 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-3 max-w-md no-print">
+        <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse flex-shrink-0"></span>
+            <span id="unsavedChangesFloatingText" class="text-xs font-bold truncate">Có thay đổi chưa lưu lên Cloud</span>
+        </div>
+        <button type="button" onclick="saveProfile()" class="min-h-[36px] px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold rounded-xl shadow transition whitespace-nowrap flex-shrink-0">
+            💾 Lưu ngay
+        </button>
+    </div>
 
     <!-- Thanh báo trạng thái Offline khi mất mạng ở phòng gym (tự ẩn khi có mạng) -->
     <div id="offlineModeIndicator" class="hidden fixed bottom-20 md:bottom-5 left-3 z-[155] bg-amber-600 text-white rounded-xl px-3 py-2 shadow-lg flex items-center gap-2 text-xs font-extrabold no-print" role="status" aria-live="polite">

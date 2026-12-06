@@ -578,6 +578,68 @@ async function verifyGroup4CoachingUpgrades(ctx) {
   }
 }
 
+async function verifyUxPolishRefinements(ctx) {
+  const res = vm.runInContext(`
+    // 1. Login password toggle
+    const pwdEl = document.getElementById('loginPassword');
+    pwdEl.type = 'password';
+    toggleLoginPasswordVisibility();
+    const afterShowType = pwdEl.type;
+    toggleLoginPasswordVisibility();
+    const afterHideType = pwdEl.type;
+
+    // 2. Active student context bar empty state + selected state
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    window.currentActiveMainTab = 'nutrition';
+    clearActiveProfileSelection({ clearStorage: false });
+    const emptyBarHtml = document.getElementById('activeStudentContextBar').innerHTML;
+
+    // 3. Quick student picker renders & filters scoped profiles
+    saveProfilesSafe({
+      'Anh Minh': { clientName: 'Anh Minh', ownerPt: 'cuong8000', weight: 75, ptPackage: { totalSessions: 12, usedSessions: 2 } },
+      'Chi Lan': { clientName: 'Chi Lan', ownerPt: 'cuong8000', weight: 55, ptPackage: { totalSessions: 12, usedSessions: 10 } }
+    });
+    document.getElementById('quickStudentSearchInput').value = 'Lan';
+    renderQuickStudentPickerList();
+    const pickerHtml = document.getElementById('quickStudentPickerList').innerHTML;
+
+    // 4. Unsaved changes floating bar shows with client name & stacks without overlap
+    document.getElementById('profileList').value = 'Chi Lan';
+    document.getElementById('clientName').value = 'Chi Lan';
+    setUnsavedChangesFlag(true);
+    const unsavedHidden = document.getElementById('unsavedChangesFloatingBar').classList.contains('hidden');
+    const saveLabel = document.getElementById('btnSaveProfileLabel').innerText;
+
+    // 5. Floating dock stacks multiple visible mobile widgets at distinct bottom offsets
+    window.innerWidth = 390;
+    document.getElementById('offlineModeIndicator').classList.remove('hidden');
+    document.getElementById('gymRestTimerWidget').classList.remove('hidden');
+    updateFloatingDockManager();
+    const offBottom = document.getElementById('offlineModeIndicator').style.bottom;
+    const unsavedBottom = document.getElementById('unsavedChangesFloatingBar').style.bottom;
+    const restBottom = document.getElementById('gymRestTimerWidget').style.bottom;
+
+    JSON.stringify({
+      afterShowType, afterHideType,
+      hasEmptyPrompt: emptyBarHtml.includes('Chưa chọn học viên'),
+      pickerFiltered: pickerHtml.includes('Chi Lan') && !pickerHtml.includes('Anh Minh'),
+      unsavedHidden, saveLabel,
+      distinctBottoms: new Set([offBottom, unsavedBottom, restBottom]).size === 3
+    });
+  `, ctx);
+
+  const parsed = JSON.parse(res);
+  if (parsed.afterShowType !== 'text' || parsed.afterHideType !== 'password') {
+    throw new Error(`toggleLoginPasswordVisibility() failed: ${res}`);
+  }
+  if (!parsed.hasEmptyPrompt || !parsed.pickerFiltered) {
+    throw new Error(`Context bar or quick student picker failed: ${res}`);
+  }
+  if (parsed.unsavedHidden || parsed.saveLabel !== 'Lưu*' || !parsed.distinctBottoms) {
+    throw new Error(`Unsaved bar or floating dock anti-overlap failed: ${res}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   const vmCtx = verifySharedGlobalScope();
@@ -587,7 +649,8 @@ async function verifyGroup4CoachingUpgrades(ctx) {
   await verifyGroup2MobileUxFixes(vmCtx);
   await verifyGroup3PwaAndIdbFixes(vmCtx);
   await verifyGroup4CoachingUpgrades(vmCtx);
-  console.log('Global-scope, static asset, version, password safety & Groups 1-4 verification passed.');
+  await verifyUxPolishRefinements(vmCtx);
+  console.log('Global-scope, static asset, version, password safety, Groups 1-4 & 5 UX refinements verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
