@@ -3,10 +3,10 @@
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Thực đơn thân thiện & Supplement Tags, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án)
 // =========================================================================
 
-        const APP_VERSION = '13.6.6';
+        const APP_VERSION = '13.8.0';
         const APP_VERSION_DISPLAY = `v${APP_VERSION}`;
         const APP_BUILD_DATE = '2026-12-06';
-        const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · Multi-PT & Password Control`;
+        const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · Strict Auth, Fast PT & Cloud Photos`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 

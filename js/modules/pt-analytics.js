@@ -74,24 +74,7 @@
             }
         }
         if (!raw) {
-            const profiles = getScopedPtProfiles();
-            const names = Object.keys(profiles);
-            if (names.length === 0) {
-                return [];
-            }
-            const realSlots = names.slice(0, 3).map((clientName, idx) => {
-                const p = profiles[clientName] || {};
-                const firstDayPlan = resolveFirstActiveWorkoutDayPlan(p);
-                return {
-                    id: 'slot_' + (idx + 1),
-                    time: ['17:30', '18:45', '20:00'][idx] || '18:00',
-                    clientName,
-                    focusTopic: firstDayPlan.title || p.goal || 'Buổi tập 1-1',
-                    note: p.injuryClinicalNotes || `Gói ${p.ptPackage?.usedSessions || 0}/${p.ptPackage?.totalSessions || 24} buổi`
-                };
-            });
-            try { localStorage.setItem(scopedKey, JSON.stringify(realSlots)); } catch (_e) {}
-            return realSlots;
+            return [];
         }
         try {
             const parsed = JSON.parse(raw);
@@ -394,7 +377,8 @@
             const isInjured = injuries.length > 0;
             const wCur = parseFloat(p.weight) || 0;
             const wTarget = parseFloat(p.targetWeight) || 0;
-            const isFatLoss = p.goal === 'cut' || p.goal === 'fat_loss' || (wCur > 0 && wTarget > 0 && wTarget < wCur);
+            const goalNum = parseFloat(p.goal);
+            const isFatLoss = p.goal === 'cut' || p.goal === 'fat_loss' || (!Number.isNaN(goalNum) && goalNum < 0) || (wCur > 0 && wTarget > 0 && wTarget < wCur);
             const isLowSessions = remaining <= 3;
             const isInactive = daysElapsed > 3;
             const isUnpaid = pkg.paymentStatus !== 'paid';
@@ -1232,7 +1216,7 @@
                     const pctTone = pct >= 80 ? 'text-emerald-700' : (pct >= 40 ? 'text-amber-700' : 'text-slate-600');
                     return `
                         <tr>
-                            <td class="sticky left-0 z-10 bg-white p-2.5 font-extrabold text-slate-800 whitespace-nowrap border-r border-slate-100">${escapeHtmlVi(c.name)}</td>
+                            <td class="sticky left-0 z-10 bg-white p-2.5 font-extrabold text-slate-800 whitespace-nowrap max-w-[140px] sm:max-w-[180px] truncate border-r border-slate-100" title="${escapeHtmlVi(c.name)}">${escapeHtmlVi(c.name)}</td>
                             ${cellsHtml}
                             <td class="p-2.5 text-center font-black tabular-nums ${pctTone}">${pct}%</td>
                             <td class="p-2.5 text-center whitespace-nowrap">
@@ -1265,13 +1249,16 @@
 
         const prListEl = document.getElementById('biPrBreakersList');
         if (prListEl) {
-            if (sortedByTonnage.length === 0) {
-                prListEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-slate-400 text-xs">Chưa có kỷ lục PR nào được ghi nhận.</div>`;
+            const prBreakers = [...clients]
+                .filter(c => (c.prCount || 0) > 0)
+                .sort((a, b) => (b.prCount - a.prCount) || (b.weeklyTonnage - a.weeklyTonnage));
+            if (prBreakers.length === 0) {
+                prListEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-slate-400 text-xs">Chưa có học viên nào ghi nhận kỷ lục PR mới.</div>`;
             } else {
-                prListEl.innerHTML = sortedByTonnage.slice(0, 5).map(c => `
-                    <div class="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200">
-                        <span class="font-extrabold text-slate-800">🔥 ${escapeHtmlVi(c.name)}</span>
-                        <span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[11px]">🏆 ${escapeHtmlVi(c.bestPrLabel)}</span>
+                prListEl.innerHTML = prBreakers.slice(0, 5).map(c => `
+                    <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                        <span class="font-extrabold text-slate-800 truncate">🔥 ${escapeHtmlVi(c.name)}</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-100 text-black font-extrabold text-[11px] whitespace-nowrap">🏆 ${escapeHtmlVi(c.bestPrLabel)} (${c.prCount} PR)</span>
                     </div>
                 `).join('');
             }

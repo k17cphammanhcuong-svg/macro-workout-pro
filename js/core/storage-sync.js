@@ -221,16 +221,63 @@
             return `${url}${sep}auth=${encodeURIComponent(token)}`;
         }
 
+        let firebaseAuthStrictMode = (typeof localStorage !== 'undefined' && localStorage.getItem('macro_fb_strict_auth_v12') === 'true');
+        let firebaseStorageBucket = (typeof localStorage !== 'undefined' && localStorage.getItem('macro_fb_storage_bucket_v12')) || '';
+
+        function isStrictFirebaseAuthActive() {
+            return !!(firebaseWebApiKey && String(firebaseWebApiKey).trim() && firebaseAuthStrictMode);
+        }
+
+        function deriveDefaultFirebaseStorageBucket(rtdbUrl = '') {
+            const raw = String(rtdbUrl || cloudEndpointUrl || '').trim();
+            if (!raw) return '';
+            try {
+                const host = new URL(raw).hostname || '';
+                let projectId = '';
+                const rtdbMatch = host.match(/^([a-z0-9-]+?)(?:-default-rtdb)?\.[a-z0-9-]+\.firebasedatabase\.app$/i);
+                const legacyMatch = host.match(/^([a-z0-9-]+)\.firebaseio\.com$/i);
+                if (rtdbMatch && rtdbMatch[1]) projectId = rtdbMatch[1];
+                else if (legacyMatch && legacyMatch[1]) projectId = legacyMatch[1];
+                return projectId ? `${projectId}.firebasestorage.app` : '';
+            } catch (_e) {
+                return '';
+            }
+        }
+
+        function getActiveFirebaseStorageBucket() {
+            const explicit = String(
+                firebaseStorageBucket
+                || document.getElementById('firebaseStorageBucketInput')?.value
+                || (typeof localStorage !== 'undefined' ? localStorage.getItem('macro_fb_storage_bucket_v12') : '')
+                || ''
+            ).trim().replace(/^gs:\/\//i, '').replace(/\/+$/, '');
+            return explicit || deriveDefaultFirebaseStorageBucket(cloudEndpointUrl);
+        }
+
         function updateFirebaseAuthModeUI() {
             const badge = document.getElementById('fbAuthModeBadge');
             const uidInput = document.getElementById('currentAdminUidDisplay');
             const keyInput = document.getElementById('firebaseApiKeyInput');
             const loginKeyInput = document.getElementById('loginFirebaseApiKeyInput');
+            const strictChk = document.getElementById('firebaseAuthStrictToggle');
+            const bucketInput = document.getElementById('firebaseStorageBucketInput');
             if (keyInput && keyInput.value.trim() !== firebaseWebApiKey) {
                 keyInput.value = firebaseWebApiKey;
             }
             if (loginKeyInput && loginKeyInput.value.trim() !== firebaseWebApiKey) {
                 loginKeyInput.value = firebaseWebApiKey;
+            }
+            if (strictChk) {
+                strictChk.checked = !!firebaseAuthStrictMode;
+            }
+            if (bucketInput) {
+                if (firebaseStorageBucket && bucketInput.value.trim() !== firebaseStorageBucket) {
+                    bucketInput.value = firebaseStorageBucket;
+                }
+                const derived = deriveDefaultFirebaseStorageBucket(cloudEndpointUrl);
+                if (derived) {
+                    bucketInput.placeholder = `Tự nhận: ${derived} (hoặc nhập bucket riêng)`;
+                }
             }
             const activeUid = currentUser?.uid || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '';
             if (uidInput) {
@@ -239,10 +286,13 @@
             if (badge) {
                 if (firebaseWebApiKey) {
                     const hasToken = !!getActiveFirebaseIdToken();
+                    const strictLabel = firebaseAuthStrictMode ? ' · Strict No-Plaintext' : '';
                     badge.className = hasToken
                         ? 'text-[10px] bg-zinc-900 text-white px-2.5 py-0.5 rounded-full font-extrabold'
                         : 'text-[10px] bg-zinc-100 text-black border border-zinc-300 px-2.5 py-0.5 rounded-full font-bold';
-                    badge.innerText = hasToken ? '🔐 Firebase Auth Active (/users/{uid})' : '🔑 Đã lưu API Key (Chờ đăng nhập)';
+                    badge.innerText = hasToken
+                        ? `🔐 Firebase Auth Active${strictLabel}`
+                        : `🔑 Đã lưu API Key${strictLabel} (Chờ đăng nhập)`;
                 } else {
                     badge.className = 'text-[10px] bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full font-bold';
                     badge.innerText = '⚡ Fallback Local Mode (Chưa nhập API Key)';
@@ -421,10 +471,19 @@
                 ? mergeAccountsListsPreservingPasswords(accountsList, remoteAccountsList, options)
                 : (Array.isArray(accountsList) ? accountsList.filter(a => a && a.username) : []);
 
+            const stripPlaintextForStrictAuth = typeof isStrictFirebaseAuthActive === 'function' && isStrictFirebaseAuthActive();
+
             return merged.map(acc => {
                 const copy = { ...acc };
-                // KHÔNG xóa trường password khi đồng bộ Cloud để tránh mất mật khẩu Học viên & PT
-                if (copy.uid) copy.authProtected = true;
+                if (stripPlaintextForStrictAuth) {
+                    // Chế độ Bảo mật cao (Firebase Auth Only): tuyệt đối không đẩy mật khẩu dạng chữ lên RTDB
+                    delete copy.password;
+                    copy.authProtected = true;
+                    copy.authManagedByFirebase = true;
+                } else {
+                    // Chế độ tương thích Local/Offline không dùng API Key: giữ mật khẩu khi đồng bộ để tránh mất đăng nhập
+                    if (copy.uid) copy.authProtected = true;
+                }
                 return copy;
             });
         }
@@ -753,7 +812,7 @@
             ],
             weightLogs: [
                 'weight', 'targetWeight', 'weightLogs', 'bodyMeasurementLogs',
-                'beforePhotoLabel', 'afterPhotoLabel', 'photoUpdatedAt', 'weeklyCheckinNote', 'coachReviewNote'
+                'beforePhotoLabel', 'afterPhotoLabel', 'photoUpdatedAt', 'photoCloudUrls', 'weeklyCheckinNote', 'coachReviewNote'
             ],
             package: [
                 'ownerPt', 'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState', 'isAccountLocked'
@@ -1109,10 +1168,40 @@
             return clean;
         }
 
-        function getSafePhotoClientKey(clientName) {
+        function hashStringShortHex(input) {
+            let h = 2166136261;
+            const s = String(input || '');
+            for (let i = 0; i < s.length; i++) {
+                h ^= s.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return (h >>> 0).toString(16).padStart(8, '0');
+        }
+
+        function getLegacyPhotoClientKey(clientName) {
             const raw = String(clientName || document.getElementById('clientName')?.value || localStorage.getItem('macro_active_profile_v11') || 'default').trim().toLowerCase();
             const safe = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'default';
             return `macro_photos_v12_${safe}`;
+        }
+
+        function getSafePhotoClientKey(clientName) {
+            const raw = String(clientName || document.getElementById('clientName')?.value || localStorage.getItem('macro_active_profile_v11') || 'default').trim().normalize('NFC').toLowerCase();
+            const safe = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'default';
+            const hash = hashStringShortHex(raw);
+            return `macro_photos_v12_${safe}_${hash}`;
+        }
+
+        function hasLegacyPhotoKeyCollision(clientName) {
+            const targetLegacy = getLegacyPhotoClientKey(clientName);
+            const names = Object.keys(typeof getProfiles === 'function' ? getProfiles() : {});
+            let matches = 0;
+            for (const n of names) {
+                if (getLegacyPhotoClientKey(n) === targetLegacy) {
+                    matches++;
+                    if (matches > 1) return true;
+                }
+            }
+            return false;
         }
 
         function estimateBase64SizeKB(dataUrl) {
@@ -1153,7 +1242,14 @@
         async function deleteClientPhotosFromIdb(clientName) {
             if (!clientName) return false;
             const key = getSafePhotoClientKey(clientName);
-            const deleted = (typeof idbDeleteItem === 'function') ? await idbDeleteItem(key) : false;
+            let deleted = (typeof idbDeleteItem === 'function') ? await idbDeleteItem(key) : false;
+            if (typeof idbDeleteItem === 'function' && !hasLegacyPhotoKeyCollision(clientName)) {
+                const legacyKey = getLegacyPhotoClientKey(clientName);
+                if (legacyKey !== key) {
+                    const legacyDel = await idbDeleteItem(legacyKey);
+                    deleted = deleted || legacyDel;
+                }
+            }
             if (typeof renderPhotoStorageStatsUI === 'function') {
                 renderPhotoStorageStatsUI().catch(() => {});
             }
@@ -1211,9 +1307,16 @@
             const names = Array.isArray(validProfileNames)
                 ? validProfileNames
                 : Object.keys(typeof getProfiles === 'function' ? getProfiles() : {});
-            const validKeys = new Set(names.map((n) => getSafePhotoClientKey(n)));
+            const validKeys = new Set();
+            names.forEach((n) => {
+                validKeys.add(getSafePhotoClientKey(n));
+                validKeys.add(getLegacyPhotoClientKey(n));
+            });
             const activeName = (document.getElementById('clientName')?.value || '').trim();
-            if (activeName) validKeys.add(getSafePhotoClientKey(activeName));
+            if (activeName) {
+                validKeys.add(getSafePhotoClientKey(activeName));
+                validKeys.add(getLegacyPhotoClientKey(activeName));
+            }
 
             const keys = await idbGetAllKeys();
             const photoKeys = keys.filter((k) => typeof k === 'string' && (k.startsWith('macro_photos_v12_') || k === 'macro_before_after_photos_v11'));
@@ -1244,6 +1347,18 @@
             let record = null;
             if (typeof idbGetItem === 'function') {
                 record = await idbGetItem(key);
+                // Di trú an toàn từ khóa slug cũ không dấu (chỉ khi không trùng với học viên khác)
+                if (!record && clientName && !hasLegacyPhotoKeyCollision(clientName)) {
+                    const legacySlugKey = getLegacyPhotoClientKey(clientName);
+                    if (legacySlugKey !== key) {
+                        const legacySlugRec = await idbGetItem(legacySlugKey);
+                        if (legacySlugRec && typeof legacySlugRec === 'object' && (legacySlugRec.before || legacySlugRec.after)) {
+                            record = legacySlugRec;
+                            await idbSetItem(key, record);
+                            await idbDeleteItem(legacySlugKey);
+                        }
+                    }
+                }
                 // Di trú mềm 1 lần từ khóa cũ (v11) rồi xóa khóa cũ để tránh tự dán ảnh sang các học viên khác
                 if (!record && clientName) {
                     const legacy = await idbGetItem('macro_before_after_photos_v11');
@@ -1261,15 +1376,23 @@
                 }
             }
             if (typeof beforeAfterPhotoData !== 'undefined') {
-                beforeAfterPhotoData = (record && typeof record === 'object')
-                    ? {
-                        before: record.before || null,
-                        after: record.after || null,
-                        beforeSizeKB: record.before ? (record.beforeSizeKB || estimateBase64SizeKB(record.before)) : 0,
-                        afterSizeKB: record.after ? (record.afterSizeKB || estimateBase64SizeKB(record.after)) : 0,
-                        updatedAt: record.updatedAt || null
-                    }
-                    : { before: null, after: null, beforeSizeKB: 0, afterSizeKB: 0, updatedAt: null };
+                const profRec = (clientName && typeof getProfiles === 'function') ? getProfiles()[clientName] : null;
+                const cloudUrls = (profRec && profRec.photoCloudUrls && typeof profRec.photoCloudUrls === 'object') ? profRec.photoCloudUrls : {};
+                const localBefore = (record && typeof record === 'object') ? (record.before || null) : null;
+                const localAfter = (record && typeof record === 'object') ? (record.after || null) : null;
+                const cloudBefore = (typeof cloudUrls.before === 'string' && /^https:\/\//i.test(cloudUrls.before)) ? cloudUrls.before : null;
+                const cloudAfter = (typeof cloudUrls.after === 'string' && /^https:\/\//i.test(cloudUrls.after)) ? cloudUrls.after : null;
+                beforeAfterPhotoData = {
+                    before: localBefore || cloudBefore,
+                    after: localAfter || cloudAfter,
+                    beforeCloudUrl: cloudBefore,
+                    afterCloudUrl: cloudAfter,
+                    beforeSource: localBefore ? 'local' : (cloudBefore ? 'cloud' : null),
+                    afterSource: localAfter ? 'local' : (cloudAfter ? 'cloud' : null),
+                    beforeSizeKB: localBefore ? ((record && record.beforeSizeKB) || estimateBase64SizeKB(localBefore)) : 0,
+                    afterSizeKB: localAfter ? ((record && record.afterSizeKB) || estimateBase64SizeKB(localAfter)) : 0,
+                    updatedAt: (record && record.updatedAt) || profRec?.photoUpdatedAt || null
+                };
             }
             if (typeof renderBeforeAfterPhotoPreviews === 'function') {
                 renderBeforeAfterPhotoPreviews();
@@ -1476,9 +1599,18 @@
                 }
                 cloudEndpointUrl = rawUrl;
                 firebaseWebApiKey = (document.getElementById('firebaseApiKeyInput')?.value || '').trim();
+                const strictChk = document.getElementById('firebaseAuthStrictToggle');
+                if (strictChk) {
+                    firebaseAuthStrictMode = !!strictChk.checked && !!firebaseWebApiKey;
+                } else if (!firebaseWebApiKey) {
+                    firebaseAuthStrictMode = false;
+                }
+                firebaseStorageBucket = (document.getElementById('firebaseStorageBucketInput')?.value || '').trim().replace(/^gs:\/\//i, '').replace(/\/+$/, '');
                 resetInitialCloudFetchState();
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
                 localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
+                localStorage.setItem('macro_fb_strict_auth_v12', firebaseAuthStrictMode ? 'true' : 'false');
+                localStorage.setItem('macro_fb_storage_bucket_v12', firebaseStorageBucket);
                 const loginCloudEl = document.getElementById('loginCloudUrlInput');
                 if (loginCloudEl) loginCloudEl.value = cloudEndpointUrl;
                 const loginApiKeyEl = document.getElementById('loginFirebaseApiKeyInput');
@@ -1594,7 +1726,7 @@
 
                     let mergedFromRemote = false;
                     try {
-                        const checkRes = await fetch(primaryGetUrl);
+                        const checkRes = await fetchWithSafeTimeout(primaryGetUrl, {}, 10000);
                         if (checkRes.ok) {
                             const remoteProf = await safeParseJsonResponse(checkRes);
                             if (remoteProf && typeof remoteProf === 'object') {
@@ -1657,11 +1789,11 @@
 
                     if (targetUid && primaryGetUrl.includes('/users/')) {
                         try {
-                            await fetch(formatCloudProfileBranchUrl(cloudEndpointUrl, clientName), {
+                            await fetchWithSafeTimeout(formatCloudProfileBranchUrl(cloudEndpointUrl, clientName), {
                                 method: 'PATCH',
                                 headers: { 'Content-Type': 'application/json;charset=utf-8' },
                                 body: JSON.stringify(cleanSectionPatch)
-                            });
+                            }, 10000);
                         } catch (e2) {}
                     }
 
@@ -1712,8 +1844,15 @@
                     return true;
                 }
 
-                // 1C. CHỈ CẬP NHẬT NHÁNH PROFILES KHI XÓA TOÀN BỘ HỒ SƠ (TUYỆT ĐỐI KHÔNG CHẠM VÀO userAccounts)
+                const isSuperAdminRole = !!(currentUser && currentUser.actualRole === 'admin');
+
+                // 1C. CHỈ CẬP NHẬT NHÁNH PROFILES KHI XÓA TOÀN BỘ HỒ SƠ (CHỈ ADMIN ĐƯỢC PHÉP, KHÔNG CHẠM VÀO userAccounts)
                 if (isFirebase && options.onlyProfilesReplace) {
+                    if (!isSuperAdminRole) {
+                        updateCloudStatusBadges('🔒 Chỉ Admin được ghi đè toàn bộ hồ sơ');
+                        if (showAlert) showToastNotification('Chỉ tài khoản Admin mới được ghi đè toàn bộ danh sách hồ sơ trên Cloud.', '🔒');
+                        return false;
+                    }
                     const cleanProfilesPayload = JSON.parse(JSON.stringify({
                         updatedAt: new Date().toISOString(),
                         profiles: options.profilesPayload || {}
@@ -1729,6 +1868,15 @@
                     }
                     updateCloudStatusBadges('✅ Đã cập nhật hồ sơ Cloud');
                     return true;
+                }
+
+                // CHẶN TUYỆT ĐỐI: Tài khoản không phải Admin (PT / Học viên) không được rơi vào nhánh đồng bộ toàn hệ thống khi chưa chọn học viên
+                if (isFirebase && !isSuperAdminRole) {
+                    updateCloudStatusBadges('ℹ️ Chọn hồ sơ HV để đồng bộ');
+                    if (showAlert) {
+                        showToastNotification('Hãy chọn một hồ sơ học viên trước khi đẩy lên Cloud — tài khoản PT/Học viên chỉ đồng bộ theo từng hồ sơ để tránh ghi đè dữ liệu hệ thống.', '🛡️');
+                    }
+                    return false;
                 }
 
                 // 2. KHI ADMIN ĐỒNG BỘ TOÀN HỆ THỐNG (LUÔN DÙNG PATCH + TRỘN BẢO TOÀN MẬT KHẨU TỪ CLOUD)
@@ -1902,7 +2050,7 @@
                 // 1. Nếu Học viên đã đăng nhập Firebase Auth (/users/{uid})
                 if (isMemberRole && activeUid && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                     const userBranchUrl = formatCloudUserUidBranchUrl(cloudEndpointUrl, activeUid);
-                    const uRes = await fetch(userBranchUrl);
+                    const uRes = await fetchWithSafeTimeout(userBranchUrl, {}, 12000);
                     if (uRes.status === 401 && !options._retriedAfterAuthRefresh) {
                         const refreshedToken = await ensureValidFirebaseIdToken(true);
                         if (refreshedToken) {
@@ -1938,7 +2086,7 @@
 
                 // 2. Tải toàn bộ dữ liệu từ /macro_pro_v11.json
                 const targetUrl = formatCloudFetchUrl(cloudEndpointUrl);
-                const res = await fetch(targetUrl);
+                const res = await fetchWithSafeTimeout(targetUrl, {}, 15000);
                 if (res.status === 401 && !options._retriedAfterAuthRefresh) {
                     const refreshedToken = await ensureValidFirebaseIdToken(true);
                     if (refreshedToken) {
@@ -2005,7 +2153,7 @@
                     if (!isMemberRole && currentUser && firebaseWebApiKey && getActiveFirebaseIdToken()) {
                         try {
                             const usersRootUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/users.json`);
-                            const uAllRes = await fetch(usersRootUrl);
+                            const uAllRes = await fetchWithSafeTimeout(usersRootUrl, {}, 10000);
                             if (uAllRes.ok) {
                                 const uAllData = await safeParseJsonResponse(uAllRes);
                                 if (uAllData && typeof uAllData === 'object') {
@@ -2149,6 +2297,10 @@
                         }
                     }
                 }
+                // PT hoặc Học viên khi chưa chọn hồ sơ cụ thể -> chỉ kéo dữ liệu mới nhất từ Cloud, tuyệt đối không đẩy đè toàn hệ thống
+                if ((isMemberRole || isPtOnly) && !currentName) {
+                    return await pullAllDataFromCloud(true);
+                }
                 // Học viên nếu chưa chỉnh sửa gì trên máy -> ưu tiên kéo bản mới nhất từ PT/Cloud trước
                 if (isMemberRole && changedSections.length === 0) {
                     const pulled = await pullAllDataFromCloud(true);
@@ -2194,7 +2346,7 @@
                 if (!initialReady) return;
                 const flushed = await flushOfflinePendingQueue();
                 if (!flushed) {
-                    syncWithCloudNow();
+                    pullAllDataFromCloud(false);
                 }
             }
         });
@@ -2710,7 +2862,7 @@
                     saveProfilesSafe(mergedProfiles);
                     if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
 
-                    const parsedCloudAccs = normalizeCloudAccountsList(cloudData.userAccounts);
+                    const parsedCloudAccs = normalizeCloudAccountsList(cloudData.userAccounts, cloudData.userAccountsById);
                     if (parsedCloudAccs && parsedCloudAccs.length > 0) {
                         userAccounts = mergeAccountsListsPreservingPasswords(userAccounts, parsedCloudAccs, { preferRemote: false });
                         if (typeof ensureDefaultAccountsIntegrity === 'function') {
