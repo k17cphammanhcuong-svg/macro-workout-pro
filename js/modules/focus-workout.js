@@ -710,8 +710,11 @@
             const submitBtn = document.getElementById('btnAppInputPromptSubmit');
             if (!modal || !fieldEl) return;
 
+            const inputType = opts.inputType || 'text';
             if (titleEl) titleEl.innerText = opts.title || 'Nhập thông tin';
             if (descEl) descEl.innerText = opts.desc || '';
+            fieldEl.type = inputType;
+            fieldEl.autocomplete = inputType === 'password' ? 'new-password' : 'off';
             fieldEl.value = opts.defaultValue != null ? String(opts.defaultValue) : '';
             fieldEl.placeholder = opts.placeholder || 'Nhập nội dung...';
             if (submitBtn) submitBtn.innerText = opts.confirmText || 'Xác nhận';
@@ -720,12 +723,17 @@
             modal.classList.remove('hidden');
             setTimeout(() => {
                 fieldEl.focus();
-                fieldEl.select();
+                if (fieldEl.value) fieldEl.select();
             }, 30);
         }
 
         function closeAppInputPromptModal() {
             const modal = document.getElementById('appInputPromptModal');
+            const fieldEl = document.getElementById('appInputPromptField');
+            if (fieldEl) {
+                fieldEl.value = '';
+                fieldEl.type = 'text';
+            }
             if (modal) modal.classList.add('hidden');
             _activeInputPromptCallback = null;
         }

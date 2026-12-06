@@ -233,7 +233,109 @@ function verifyVersionConsistency(ctx) {
   }
 }
 
-verifyStaticAssets();
-const vmCtx = verifySharedGlobalScope();
-verifyVersionConsistency(vmCtx);
-console.log('Global-scope, static asset & version consistency verification passed.');
+async function verifyAccountPasswordSafety(ctx) {
+  // 1. sanitizeUserAccountsForCloud must NEVER strip passwords
+  const sanitized = vm.runInContext(`sanitizeUserAccountsForCloud([
+    { username: 'pt_nam', password: 'ptSecret99', role: 'pt' },
+    { username: 'hv_an', password: 'hvSecret88', role: 'member' }
+  ])`, ctx);
+  if (sanitized[0]?.password !== 'ptSecret99' || sanitized[1]?.password !== 'hvSecret88') {
+    throw new Error('sanitizeUserAccountsForCloud() stripped or mutated account passwords');
+  }
+
+  // 2. mergeAccountRecordPreservingPassword keeps old password when incoming omits it
+  const mergedKeep = vm.runInContext(`mergeAccountRecordPreservingPassword(
+    { username: 'hv_an', password: 'hvSecret88', displayName: 'An', role: 'member' },
+    { username: 'hv_an', displayName: 'An Updated', assignedProfile: 'An Pro', role: 'member' },
+    { preferIncoming: true }
+  )`, ctx);
+  if (mergedKeep.password !== 'hvSecret88' || mergedKeep.assignedProfile !== 'An Pro') {
+    throw new Error('mergeAccountRecordPreservingPassword() failed to preserve password during profile/account update');
+  }
+
+  // 3. saveUserAccountsSafe preserves existing localStorage password if incoming object lacks password
+  vm.runInContext(`
+    localStorage.setItem('macro_accounts_v11', JSON.stringify([
+      { username: 'pt_nam', password: 'ptSecret99', role: 'pt' }
+    ]));
+    saveUserAccountsSafe([{ username: 'pt_nam', displayName: 'PT Nam Pro', role: 'pt' }]);
+  `, ctx);
+  const storedAfterSave = JSON.parse(ctx.localStorage.getItem('macro_accounts_v11'));
+  if (!storedAfterSave[0] || storedAfterSave[0].password !== 'ptSecret99') {
+    throw new Error('saveUserAccountsSafe() lost existing password from localStorage');
+  }
+
+  // 4. ensureDefaultAccountsIntegrity must NOT seed sample hocvien01 before initial Cloud fetch completes
+  vm.runInContext(`
+    cloudEndpointUrl = 'https://example-rtdb.firebasedatabase.app/';
+    resetInitialCloudFetchState();
+    localStorage.removeItem('macro_accounts_v11');
+    userAccounts = [];
+    ensureDefaultAccountsIntegrity();
+  `, ctx);
+  const hasSampleBeforeFetch = vm.runInContext(`userAccounts.some(a => a.username === 'hocvien01')`, ctx);
+  if (hasSampleBeforeFetch) {
+    throw new Error('ensureDefaultAccountsIntegrity() seeded sample account hocvien01 before initial Cloud fetch');
+  }
+
+  // 5. pushAllDataToCloud MUST block writing to Firebase if initial fetch fails
+  let writeAttempted = false;
+  const origFetch = ctx.fetch;
+  ctx.fetch = async (_url, opts) => {
+    if (opts && opts.method && opts.method !== 'GET') {
+      writeAttempted = true;
+    }
+    throw new Error('Simulated offline network error');
+  };
+  const pushedWhenOffline = await vm.runInContext(`pushAllDataToCloud(false, { onlyAccounts: true })`, ctx);
+  if (pushedWhenOffline !== false || writeAttempted) {
+    throw new Error('pushAllDataToCloud() attempted to write to Firebase before initial Cloud fetch succeeded');
+  }
+
+  // 6. After initial Cloud fetch succeeds, pushAllDataToCloud merges remote passwords & uses PATCH (never PUT)
+  let capturedMethod = '';
+  let capturedBody = null;
+  ctx.fetch = async (_url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    if (method === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          userAccounts: [
+            { username: 'cuong8000', password: 'adminRealPwd', role: 'admin' },
+            { username: 'pt_nam', password: 'ptCloudPwd77', role: 'pt' }
+          ]
+        })
+      };
+    }
+    capturedMethod = method;
+    capturedBody = JSON.parse(opts.body);
+    return { ok: true, status: 200, text: async () => '{}' };
+  };
+  vm.runInContext(`
+    resetInitialCloudFetchState();
+    userAccounts = [{ username: 'pt_nam', displayName: 'PT Nam Edited', role: 'pt' }];
+  `, ctx);
+  const pushedOk = await vm.runInContext(`pushAllDataToCloud(false, { onlyAccounts: true })`, ctx);
+  ctx.fetch = origFetch;
+
+  if (!pushedOk || capturedMethod !== 'PATCH') {
+    throw new Error(`Expected PATCH after initial fetch, got pushedOk=${pushedOk}, method=${capturedMethod}`);
+  }
+  const pushedPt = (capturedBody?.userAccounts || []).find((a) => a.username === 'pt_nam');
+  if (!pushedPt || pushedPt.password !== 'ptCloudPwd77') {
+    throw new Error('pushAllDataToCloud() failed to preserve remote password during PATCH merge');
+  }
+}
+
+(async () => {
+  verifyStaticAssets();
+  const vmCtx = verifySharedGlobalScope();
+  verifyVersionConsistency(vmCtx);
+  await verifyAccountPasswordSafety(vmCtx);
+  console.log('Global-scope, static asset, version & account password safety verification passed.');
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

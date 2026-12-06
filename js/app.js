@@ -121,8 +121,14 @@
         // =========================================================================
         // 2. ENGINE ĐỒNG BỘ ĐÁM MÂY (FIREBASE REALTIME DB / GOOGLE APPS SCRIPT)
         // =========================================================================
-        function ensureDefaultAccountsIntegrity() {
+        function ensureDefaultAccountsIntegrity(options = {}) {
             if (!Array.isArray(userAccounts)) userAccounts = [];
+            const isCloudConfigured = !!(typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && String(cloudEndpointUrl).trim());
+            const isInitialCloudDone = !!(typeof hasCompletedInitialCloudFetch !== 'undefined' && hasCompletedInitialCloudFetch);
+            const allowSeedSample = options.allowSeedSample !== undefined
+                ? !!options.allowSeedSample
+                : (!isCloudConfigured);
+
             const adminIdx = userAccounts.findIndex(a => a && a.username === 'cuong8000');
             if (adminIdx === -1) {
                 userAccounts.unshift({
@@ -133,13 +139,15 @@
                     assignedProfile: ''
                 });
             } else {
-                // Tự động nâng cấp mật khẩu mặc định cũ cuong8001 -> cuong8001a (tôn trọng mật khẩu riêng nếu Admin đã tự đổi)
-                if (!firebaseWebApiKey && (!userAccounts[adminIdx].password || userAccounts[adminIdx].password === 'cuong8001')) {
+                // Chỉ điền mật khẩu mặc định cho Admin nếu hoàn toàn chưa có mật khẩu và chưa từng bị xóa chủ động
+                if (!firebaseWebApiKey && !userAccounts[adminIdx].password && userAccounts[adminIdx].passwordCleared !== true) {
                     userAccounts[adminIdx].password = 'cuong8001a';
                 }
                 userAccounts[adminIdx].role = 'admin';
             }
-            if (userAccounts.length === 1) {
+
+            // TUYỆT ĐỐI không tự động nạp tài khoản mẫu hocvien01 khi đang dùng Cloud trước khi initial fetch hoàn tất
+            if (allowSeedSample && (!isCloudConfigured || isInitialCloudDone) && userAccounts.length === 1) {
                 userAccounts.push({
                     username: 'hocvien01',
                     password: '123456',
@@ -330,17 +338,17 @@
                 } catch (eVer) {}
             }
 
-            // BƯỚC 3: ĐẨY HÀNG ĐỢI OFFLINE & ĐỒNG BỘ CLOUD THEO VAI TRÒ
+            // BƯỚC 3: TẢI DỮ LIỆU BAN ĐẦU TỪ CLOUD TRƯỚC, CHỈ ĐẨY HÀNG ĐỢI OFFLINE SAU KHI INITIAL FETCH THÀNH CÔNG
             if (cloudEndpointUrl) {
                 if (!isAutoLogin) showToastNotification('☁️ Bước 3/3: Đang cập nhật dữ liệu mới nhất...', '☁️');
                 try {
-                    if (typeof flushOfflinePendingQueue === 'function') {
-                        await flushOfflinePendingQueue();
-                    }
                     if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member')) {
                         await pullAllDataFromCloud(false);
                     } else {
                         await checkCloudVsLocalDiscrepancy(true, false);
+                    }
+                    if (typeof hasCompletedInitialCloudFetch !== 'undefined' && hasCompletedInitialCloudFetch && typeof flushOfflinePendingQueue === 'function') {
+                        await flushOfflinePendingQueue();
                     }
                 } catch (eCloud) {}
             }
@@ -565,7 +573,22 @@
             if (btn) btn.innerText = '🔐 Đăng Nhập Vào Ứng Dụng';
 
             // BƯỚC 1: XÁC THỰC ĐĂNG NHẬP TRƯỚC TIÊN
-            const existingByUser = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase());
+            // Nếu máy mới chưa có danh sách tài khoản hoặc mật khẩu PT/Học viên chưa tải từ Cloud -> chủ động kéo Cloud trước khi từ chối đăng nhập
+            let existingByUser = userAccounts.find(acc => acc && acc.username && acc.username.toLowerCase() === u.toLowerCase());
+            const needsPreLoginCloudPull = cloudEndpointUrl
+                && typeof pullAllDataFromCloud === 'function'
+                && (
+                    !existingByUser
+                    || (!existingByUser.password && existingByUser.passwordCleared !== true)
+                    || (existingByUser.password && existingByUser.password !== p && typeof hasCompletedInitialCloudFetch !== 'undefined' && !hasCompletedInitialCloudFetch)
+                );
+            if (needsPreLoginCloudPull) {
+                try {
+                    await pullAllDataFromCloud(false, { fromLoginScreen: true });
+                    existingByUser = userAccounts.find(acc => acc && acc.username && acc.username.toLowerCase() === u.toLowerCase());
+                } catch (_ePull) {}
+            }
+
             if (existingByUser && !existingByUser.password && !(fbAuthResult && fbAuthResult.idToken)) {
                 if (errBox) {
                     errBox.innerText = '🔒 Tài khoản này đã bị xóa/khóa mật khẩu — vui lòng liên hệ Quản trị viên để cấp lại!';
@@ -573,11 +596,14 @@
                 }
                 return;
             }
-            let found = userAccounts.find(acc => acc.username.toLowerCase() === u.toLowerCase() && ((acc.password && acc.password === p) || (fbAuthResult && fbAuthResult.idToken)));
+            let found = userAccounts.find(acc => acc && acc.username && acc.username.toLowerCase() === u.toLowerCase() && ((acc.password && acc.password === p) || (fbAuthResult && fbAuthResult.idToken)));
             if (!found && fbAuthResult && fbAuthResult.idToken) {
                 const inferredRole = (u.toLowerCase() === 'cuong8000') ? 'admin' : 'member';
                 found = {
                     username: u,
+                    password: p,
+                    passwordUpdatedAt: Date.now(),
+                    passwordCleared: false,
                     displayName: u,
                     role: inferredRole,
                     assignedProfile: inferredRole === 'member' ? u : '',
@@ -597,6 +623,10 @@
 
             if (fbAuthResult && fbAuthResult.localId) {
                 found.uid = fbAuthResult.localId;
+                if (p && !found.password) {
+                    found.password = p;
+                    found.passwordCleared = false;
+                }
                 saveUserAccountsSafe();
             }
 
@@ -616,7 +646,7 @@
                 try {
                     const adminRuleUrl = appendFirebaseAuthParam(`${getFirebaseBaseRootUrl(cloudEndpointUrl)}/admins/${encodeURIComponent(currentUser.uid)}.json`);
                     fetch(adminRuleUrl, {
-                        method: 'PUT',
+                        method: 'PATCH',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ username: currentUser.username, role: 'admin', updatedAt: new Date().toISOString() })
                     }).catch(() => {});
@@ -628,6 +658,7 @@
 
         function logoutUser() {
             currentUser = null;
+            if (typeof resetInitialCloudFetchState === 'function') resetInitialCloudFetchState();
             if (typeof closeCloudReconciliationModal === 'function') closeCloudReconciliationModal();
             clearActiveProfileSelection({ clearStorage: true });
             ['macro_current_user_v11', 'macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at', 'macro_active_profile_v11', 'macro_last_active_profile_v11'].forEach(k => {
@@ -1625,7 +1656,7 @@
             memberPermissions[key] = val;
             localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
             applyRolePermissionsUI();
-            if (cloudEndpointUrl) pushAllDataToCloud(false);
+            if (cloudEndpointUrl) pushAllDataToCloud(false, { skipUserAccounts: true });
         }
 
         const _revealedAccountPasswordIdx = new Set();
@@ -1678,19 +1709,36 @@
                 showToastNotification('⛔ Bạn không có quyền đổi mật khẩu cho tài khoản này!', '🔒');
                 return;
             }
+            const hasExistingPassword = !!(acc.password && String(acc.password).trim());
             openAppInputPromptModal({
                 title: `🔑 Đổi mật khẩu: ${acc.username}`,
-                desc: `Nhập mật khẩu mới cho "${acc.displayName || acc.username}" (tối thiểu 6 ký tự):`,
-                defaultValue: acc.password || '',
-                placeholder: 'VD: matkhau123 (>= 6 ký tự)...',
-                confirmText: 'Lưu mật khẩu mới',
+                desc: hasExistingPassword
+                    ? `Nhập mật khẩu mới cho "${acc.displayName || acc.username}" (>= 6 ký tự). Nếu để trống ô này và bấm Lưu, hệ thống sẽ giữ nguyên mật khẩu cũ.`
+                    : `Tài khoản "${acc.displayName || acc.username}" chưa có mật khẩu. Nhập mật khẩu mới (>= 6 ký tự):`,
+                inputType: 'password',
+                defaultValue: '',
+                placeholder: hasExistingPassword
+                    ? '•••••••• (Để trống để giữ nguyên mật khẩu cũ)'
+                    : 'Nhập mật khẩu mới (>= 6 ký tự)...',
+                confirmText: 'Lưu mật khẩu',
                 onConfirm: async (newPwdRaw) => {
                     const newPwd = String(newPwdRaw || '').trim();
+                    // Nếu ô mật khẩu để trống lúc lưu chỉnh sửa -> giữ nguyên mật khẩu cũ, tuyệt đối không xóa/ghi đè
+                    if (!newPwd) {
+                        if (hasExistingPassword) {
+                            showToastNotification(`🔒 Đã giữ nguyên mật khẩu hiện tại cho tài khoản "${acc.username}".`, '🔒');
+                        } else {
+                            showToastNotification('Chưa nhập mật khẩu mới nên tài khoản giữ nguyên trạng thái hiện tại.', 'ℹ️');
+                        }
+                        return;
+                    }
                     if (newPwd.length < 6) {
-                        showToastNotification('Mật khẩu mới cần tối thiểu 6 ký tự!', '⚠️');
+                        showToastNotification('Mật khẩu mới cần tối thiểu 6 ký tự (hoặc để trống để giữ nguyên mật khẩu cũ)!', '⚠️');
                         return;
                     }
                     acc.password = newPwd;
+                    acc.passwordCleared = false;
+                    acc.passwordUpdatedAt = Date.now();
                     saveUserAccountsSafe();
                     if (currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
                         persistCurrentUserSession(currentUser, localStorage.getItem('macro_remember_login_v11') !== 'false');
@@ -1716,7 +1764,7 @@
 
                     renderAccountsTableUI();
                     if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                        await pushAllDataToCloud(false);
+                        await pushAllDataToCloud(false, { onlyAccounts: true });
                     }
                     showToastNotification(`🔑 Đã cập nhật mật khẩu mới cho tài khoản "${acc.username}"!`, '✅');
                 }
@@ -1902,7 +1950,7 @@
             showToastNotification(`Đã gắn hồ sơ "${newProfile || 'Tất cả'}" cho tài khoản "${acc.username}"!`, '🔗');
 
             if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                await pushAllDataToCloud(false);
+                await pushAllDataToCloud(false, { onlyAccounts: true });
             }
         }
 
@@ -1980,6 +2028,8 @@
             const newAccountObj = {
                 username: u,
                 password: p,
+                passwordUpdatedAt: Date.now(),
+                passwordCleared: false,
                 displayName: d || u,
                 role: r,
                 assignedProfile: targetProfileName
@@ -2060,7 +2110,12 @@
             renderAccountsTableUI();
             if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
             if (typeof updateSavedProfilesBadges === 'function') updateSavedProfilesBadges();
-            if (cloudEndpointUrl) await pushAllDataToCloud(false);
+            if (cloudEndpointUrl) {
+                await pushAllDataToCloud(false, { onlyAccounts: true });
+                if (r === 'member' && targetProfileName) {
+                    await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: targetProfileName });
+                }
+            }
 
             const roleLabel = r === 'pt' ? 'Huấn luyện viên (PT)' : (r === 'admin' ? 'Quản trị viên (Admin)' : 'Học viên');
             showToastNotification(
@@ -3538,7 +3593,7 @@
                     if (sel) sel.value = key;
                     renderWorkoutProgramBanner(key);
                     if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                        pushAllDataToCloud(false);
+                        pushAllDataToCloud(false, { skipUserAccounts: true });
                     }
                     showToastNotification(`⭐ Đã lưu "${name.trim()}" vào Giáo án riêng của PT & đồng bộ Cloud!`, '💾');
                 }
@@ -3558,7 +3613,7 @@
             const sel = document.getElementById('excelWorkoutTemplateSelect');
             if (sel) sel.value = '';
             if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                pushAllDataToCloud(false);
+                pushAllDataToCloud(false, { skipUserAccounts: true });
             }
             showToastNotification(`🗑️ Đã xóa giáo án mẫu riêng "${target.title}".`, '🗑️');
         }
@@ -6260,8 +6315,11 @@ function loadSelectedProfile() {
                         renderPriceInputs();
                     }
                     if (Array.isArray(data.userAccounts)) {
-                        userAccounts = data.userAccounts;
-                        initAuthAndPermissions();
+                        userAccounts = (typeof mergeAccountsListsPreservingPasswords === 'function')
+                            ? mergeAccountsListsPreservingPasswords(userAccounts, data.userAccounts, { preferRemote: true })
+                            : data.userAccounts;
+                        saveUserAccountsSafe(userAccounts);
+                        ensureDefaultAccountsIntegrity({ allowSeedSample: false });
                     }
                     if (data.memberPermissions) {
                         memberPermissions = { ...memberPermissions, ...data.memberPermissions };
@@ -6316,9 +6374,12 @@ function loadSelectedProfile() {
             const cName = document.getElementById('clientName').value.trim();
             if (cName) {
                 const profiles = getProfiles();
-                profiles[cName] = collectCurrentScreenState();
+                const prevProf = profiles[cName] || null;
+                profiles[cName] = (typeof stampChangedProfileSections === 'function')
+                    ? stampChangedProfileSections(prevProf, collectCurrentScreenState(), ['weightLogs'])
+                    : collectCurrentScreenState();
                 saveProfilesSafe(profiles);
-                if (cloudEndpointUrl) await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: cName });
+                if (cloudEndpointUrl) await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName: cName, changedSections: ['weightLogs'] });
             }
             showToastNotification(`Đã ghi nhận mốc cân nặng ${weightInput}kg!`, '📈');
         }
@@ -7733,11 +7794,14 @@ function loadSelectedProfile() {
             if (fromModal) renderSavedProfilesManagerList();
 
             if (cloudEndpointUrl) {
-                const syncFullSystem = accountsChanged && isCurrentUserSuperAdmin();
-                const pushed = await pushAllDataToCloud(false, syncFullSystem
-                    ? { mergeRemote: true }
-                    : { onlyCurrentProfile: true, clientName: name, changedSections: sectionsToStamp }
-                );
+                const pushed = await pushAllDataToCloud(false, {
+                    onlyCurrentProfile: true,
+                    clientName: name,
+                    changedSections: sectionsToStamp
+                });
+                if (accountsChanged && isCurrentUserCoachOrAdmin()) {
+                    await pushAllDataToCloud(false, { onlyAccounts: true });
+                }
                 if (pushed) {
                     showToastNotification(`Đã lưu hồ sơ "${name}" & đồng bộ Cloud thành công!`, '☁️');
                 } else {
@@ -7949,11 +8013,13 @@ function loadSelectedProfile() {
                     return;
                 }
                 acc.password = '';
-                if (_revealedAccountPasswordIdx === target) _revealedAccountPasswordIdx = null;
+                acc.passwordCleared = true;
+                acc.passwordUpdatedAt = Date.now();
+                _revealedAccountPasswordIdx.delete(target);
                 saveUserAccountsSafe();
                 renderAccountsTableUI();
                 if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                    await pushAllDataToCloud(false);
+                    await pushAllDataToCloud(false, { onlyAccounts: true });
                 }
                 showToastNotification(`🧹 Đã xóa mật khẩu của "${acc.username}" (tài khoản tạm khóa cho tới khi cấp MK mới)!`, '🔒');
                 return;
@@ -7972,11 +8038,15 @@ function loadSelectedProfile() {
                 }
                 const removedUsername = acc.username;
                 userAccounts.splice(target, 1);
-                if (_revealedAccountPasswordIdx === target) _revealedAccountPasswordIdx = null;
+                _revealedAccountPasswordIdx.clear();
                 saveUserAccountsSafe();
                 renderAccountsTableUI();
                 if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
-                    await pushAllDataToCloud(false, isCurrentUserSuperAdmin() ? { isCleanReplace: true, usePut: true } : {});
+                    await pushAllDataToCloud(false, {
+                        onlyAccounts: true,
+                        allowAccountDeletion: true,
+                        deletedUsernames: [removedUsername]
+                    });
                 }
                 showToastNotification(`🗑️ Đã xóa tài khoản "${removedUsername}"!`, '✅');
                 return;
@@ -8018,9 +8088,6 @@ function loadSelectedProfile() {
                             if (targetUserUrl) await fetch(targetUserUrl, { method: 'DELETE' });
                         }
                     } catch (eDel) { console.warn('Cloud delete profile branch error:', eDel); }
-                    if (isCurrentUserSuperAdmin()) {
-                        await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
-                    }
                 }
                 showToastNotification(`Đã xóa hồ sơ "${target}" trên cả máy và Cloud!`, '🗑️');
             } else if (action === 'delete_all_profiles') {
@@ -8029,7 +8096,7 @@ function loadSelectedProfile() {
                 renderAccountsTableUI();
                 renderSavedProfilesManagerList();
                 updateSavedProfilesBadges();
-                if (cloudEndpointUrl) await pushAllDataToCloud(false, { isCleanReplace: true, usePut: true });
+                if (cloudEndpointUrl) await pushAllDataToCloud(false, { onlyProfilesReplace: true, profilesPayload: {} });
                 showToastNotification('Đã xóa toàn bộ danh sách hồ sơ học viên!', '🗑️');
             } else if (action === 'factory_reset') {
                 saveProfilesSafe({});
