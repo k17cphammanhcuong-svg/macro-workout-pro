@@ -794,12 +794,19 @@
                     pendingSectionChangesQueue = idbQueue;
                     pendingOfflineCloudSync = Object.keys(pendingSectionChangesQueue).length > 0;
                 }
-                // Tự động nạp đúng cặp ảnh của học viên đang chọn từ IndexedDB (macro_photos_v12_${safeClientKey})
-                const activeName = document.getElementById('clientName')?.value?.trim()
-                    || localStorage.getItem('macro_active_profile_v11')
-                    || localStorage.getItem('macro_last_active_profile_v11')
-                    || '';
-                await loadClientPhotosFromIdb(activeName);
+                // Chỉ tự động nạp trước ảnh học viên khi có phiên không phải Admin (Admin luôn bắt đầu với hồ sơ rỗng)
+                const rawSavedUser = sessionStorage.getItem('macro_current_user_v11') || localStorage.getItem('macro_current_user_v11');
+                const savedUserObj = safeJsonParse(rawSavedUser, null);
+                const savedRole = savedUserObj ? (savedUserObj.actualRole || savedUserObj.role || '') : '';
+                if (savedUserObj && savedRole !== 'admin') {
+                    const activeName = document.getElementById('clientName')?.value?.trim()
+                        || localStorage.getItem('macro_active_profile_v11')
+                        || localStorage.getItem('macro_last_active_profile_v11')
+                        || '';
+                    if (activeName) {
+                        await loadClientPhotosFromIdb(activeName);
+                    }
+                }
             } catch (e) {}
         }
 
@@ -1401,7 +1408,15 @@
                         if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
                         if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
                         if (typeof renderPermissionsSettingsUI === 'function') renderPermissionsSettingsUI();
-                        if (typeof restoreActiveProfileAndWorkoutPlan === 'function') restoreActiveProfileAndWorkoutPlan();
+                        if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                        if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                        const isAdminUser = !!(currentUser && currentUser.actualRole === 'admin');
+                        if (!isAdminUser || window.currentActiveProfileName) {
+                            if (typeof restoreActiveProfileAndWorkoutPlan === 'function') restoreActiveProfileAndWorkoutPlan();
+                        } else {
+                            const pList = document.getElementById('profileList');
+                            if (pList) pList.value = '';
+                        }
                     }
                     updateCloudStatusBadges('✅ Đã đồng bộ Cloud');
                     if (showAlert) showToastNotification('Đã tải & hợp nhất dữ liệu từ Đám mây thành công!', '✅');

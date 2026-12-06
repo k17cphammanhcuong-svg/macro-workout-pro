@@ -239,8 +239,50 @@
             return true;
         }
 
+        let currentActiveProfileName = null;
+
+        function isAdminAccountSession(user = currentUser) {
+            return !!(user && user.actualRole === 'admin');
+        }
+
+        function clearActiveProfileSelection({ clearStorage = true } = {}) {
+            currentActiveProfileName = null;
+            window.currentActiveProfileName = null;
+
+            const pList = document.getElementById('profileList');
+            if (pList) {
+                pList.value = '';
+                if (isAdminAccountSession()) pList.disabled = false;
+            }
+            const nameEl = document.getElementById('clientName');
+            if (nameEl) nameEl.value = '';
+
+            if (typeof selectedInjuries !== 'undefined') selectedInjuries = [];
+            if (typeof currentWeightLogs !== 'undefined') currentWeightLogs = [];
+            if (typeof bodyMeasurementLogs !== 'undefined') bodyMeasurementLogs = [];
+            if (typeof beforeAfterPhotoData !== 'undefined') beforeAfterPhotoData = { before: null, after: null };
+            if (typeof createEmptyWeeklyWorkoutPlan === 'function') {
+                weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
+            }
+            if (typeof renderBeforeAfterPhotoPreviews === 'function') {
+                try { renderBeforeAfterPhotoPreviews(); } catch (_e) {}
+            }
+
+            if (clearStorage) {
+                ['macro_active_profile_v11', 'macro_last_active_profile_v11'].forEach(k => {
+                    try { localStorage.removeItem(k); } catch (_e) {}
+                    try { sessionStorage.removeItem(k); } catch (_e) {}
+                });
+            }
+            if (typeof setUnsavedChangesFlag === 'function') {
+                setUnsavedChangesFlag(false);
+            }
+        }
+
         async function runPostLoginBootstrap({ isAutoLogin = false } = {}) {
             if (!currentUser) return;
+
+            const isAdminLogin = isAdminAccountSession(currentUser);
 
             updateFirebaseAuthModeUI();
             document.getElementById('loginGateOverlay')?.classList.add('hidden');
@@ -249,15 +291,31 @@
             // Hiển thị ngay dữ liệu cục bộ để không bị màn hình trắng
             applyRolePermissionsUI();
             updateProfileDropdown();
-            const restored = restoreActiveProfileAndWorkoutPlan();
-            if (!restored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
-                initDefaultWorkoutPlan();
+
+            if (isAdminLogin) {
+                // Admin đăng nhập mới hoặc F5: luôn đặt hồ sơ đang chọn về rỗng, không tự lấy clients[0] hay localStorage
+                clearActiveProfileSelection({ clearStorage: true });
+                if (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0) {
+                    initDefaultWorkoutPlan();
+                }
+                onInjuryChange();
+                calculateAll();
+                renderDaySelector();
+                renderCurrentDayWorkout();
+                if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                switchMainTab('analytics');
+            } else {
+                const restored = restoreActiveProfileAndWorkoutPlan();
+                if (!restored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
+                    initDefaultWorkoutPlan();
+                }
+                onInjuryChange();
+                calculateAll();
+                renderDaySelector();
+                renderCurrentDayWorkout();
+                switchMainTab('today');
             }
-            onInjuryChange();
-            calculateAll();
-            renderDaySelector();
-            renderCurrentDayWorkout();
-            switchMainTab('today');
             if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
 
             // Áp dụng ngôn ngữ đã lưu ngay khi vào ứng dụng
@@ -288,7 +346,16 @@
             }
 
             updateProfileDropdown();
-            restoreActiveProfileAndWorkoutPlan();
+            if (isAdminLogin) {
+                if (currentActiveProfileName) {
+                    restoreActiveProfileAndWorkoutPlan();
+                } else {
+                    const pList = document.getElementById('profileList');
+                    if (pList) pList.value = '';
+                }
+            } else {
+                restoreActiveProfileAndWorkoutPlan();
+            }
             applyRolePermissionsUI();
             calculateAll();
             renderDaySelector();
@@ -562,6 +629,7 @@
         function logoutUser() {
             currentUser = null;
             if (typeof closeCloudReconciliationModal === 'function') closeCloudReconciliationModal();
+            clearActiveProfileSelection({ clearStorage: true });
             ['macro_current_user_v11', 'macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at', 'macro_active_profile_v11', 'macro_last_active_profile_v11'].forEach(k => {
                 try { sessionStorage.removeItem(k); } catch (e) {}
                 try { localStorage.removeItem(k); } catch (e) {}
@@ -5995,59 +6063,77 @@
             const allProfiles = getProfiles();
             const visibleProfiles = (typeof getVisibleProfilesForCurrentUser === 'function') ? getVisibleProfilesForCurrentUser() : allProfiles;
             const pList = document.getElementById('profileList');
-            if (currentUser) {
-                if ((currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.assignedProfile) {
-                    const pName = currentUser.assignedProfile;
-                    if (allProfiles[pName]) {
-                        if (pList) {
-                            pList.value = pName;
-                            pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
-                        }
-                        loadSelectedProfile();
-                        return true;
+            if (!currentUser) {
+                if (pList) pList.value = '';
+                return false;
+            }
+
+            if ((currentUser.role === 'member' || currentUser.actualRole === 'member') && currentUser.assignedProfile) {
+                const pName = currentUser.assignedProfile;
+                if (allProfiles[pName]) {
+                    if (pList) {
+                        pList.value = pName;
+                        pList.disabled = true; // Khóa #profileList vào hồ sơ học viên
                     }
-                } else if (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt') {
-                    if (pList) pList.disabled = false;
-                    const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-                    if (activePName && visibleProfiles[activePName]) {
-                        if (pList) pList.value = activePName;
-                        loadSelectedProfile();
-                        return true;
-                    }
-                    const visibleKeys = Object.keys(visibleProfiles);
-                    if (visibleKeys.length > 0) {
-                        if (pList) pList.value = visibleKeys[0];
-                        loadSelectedProfile();
-                        return true;
-                    }
-                    // PT mới chưa tạo học viên nào -> làm sạch form để không rò rỉ dữ liệu PT/Admin khác
-                    if (currentUser.actualRole === 'pt') {
-                        if (pList) pList.value = '';
-                        const nameEl = document.getElementById('clientName');
-                        if (nameEl) nameEl.value = '';
-                        selectedInjuries = [];
-                        currentWeightLogs = [];
-                        if (typeof createEmptyWeeklyWorkoutPlan === 'function') {
-                            weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
-                        }
-                    }
-                    return false;
+                    loadSelectedProfile();
+                    return true;
                 }
-            } else {
+                return false;
+            }
+
+            if (currentUser.actualRole === 'admin') {
+                if (pList) pList.disabled = false;
+                // Admin tuyệt đối không tự động lấy visibleKeys[0] hay khôi phục từ localStorage/sessionStorage
+                if (currentActiveProfileName && visibleProfiles[currentActiveProfileName]) {
+                    if (pList) pList.value = currentActiveProfileName;
+                    loadSelectedProfile();
+                    return true;
+                }
+                if (pList) pList.value = '';
+                return false;
+            }
+
+            if (currentUser.actualRole === 'pt') {
+                if (pList) pList.disabled = false;
                 const activePName = localStorage.getItem('macro_active_profile_v11') || localStorage.getItem('macro_last_active_profile_v11');
-                if (activePName && allProfiles[activePName]) {
+                if (activePName && visibleProfiles[activePName]) {
                     if (pList) pList.value = activePName;
                     loadSelectedProfile();
                     return true;
                 }
+                const visibleKeys = Object.keys(visibleProfiles);
+                if (visibleKeys.length > 0) {
+                    if (pList) pList.value = visibleKeys[0];
+                    loadSelectedProfile();
+                    return true;
+                }
+                // PT mới chưa tạo học viên nào -> làm sạch form để không rò rỉ dữ liệu PT/Admin khác
+                if (pList) pList.value = '';
+                const nameEl = document.getElementById('clientName');
+                if (nameEl) nameEl.value = '';
+                selectedInjuries = [];
+                currentWeightLogs = [];
+                if (typeof createEmptyWeeklyWorkoutPlan === 'function') {
+                    weeklyWorkoutPlan = createEmptyWeeklyWorkoutPlan();
+                }
+                return false;
             }
+
             return false;
         }
 
 function loadSelectedProfile() {
             const pList = document.getElementById('profileList');
             const name = pList ? pList.value : '';
-            if (!name) return;
+            if (!name) {
+                clearActiveProfileSelection({ clearStorage: true });
+                onInjuryChange();
+                calculateAll();
+                if (typeof renderDaySelector === 'function') renderDaySelector();
+                if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
+                if (typeof renderTodayTab === 'function') renderTodayTab();
+                return;
+            }
             const p = getProfiles()[name];
             if (!p) return;
             if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(p, name)) {
@@ -6057,10 +6143,14 @@ function loadSelectedProfile() {
             }
             _isLoadingProfile = true;
             try {
+                currentActiveProfileName = name;
+                window.currentActiveProfileName = name;
                 p.clientName = name;
                 applyStateToScreen(p);
-                localStorage.setItem('macro_active_profile_v11', name);
-                localStorage.setItem('macro_last_active_profile_v11', name);
+                if (!isAdminAccountSession()) {
+                    localStorage.setItem('macro_active_profile_v11', name);
+                    localStorage.setItem('macro_last_active_profile_v11', name);
+                }
                 onInjuryChange();
                 calculateAll();
                 if (typeof renderDaySelector === 'function') renderDaySelector();
@@ -7581,9 +7671,13 @@ function loadSelectedProfile() {
             setUnsavedChangesFlag(false);
             recordStudentAuditLog('save_profile', `Lưu cập nhật hồ sơ "${name}"`, { changes });
 
-            // 2. Lưu tên hồ sơ vừa lưu vào localStorage.setItem('macro_active_profile_v11', clientName)
-            localStorage.setItem('macro_active_profile_v11', name);
-            localStorage.setItem('macro_last_active_profile_v11', name);
+            // 2. Cập nhật trạng thái hồ sơ đang chọn trong phiên (Admin không lưu khóa tự động khôi phục vào localStorage)
+            currentActiveProfileName = name;
+            window.currentActiveProfileName = name;
+            if (!isAdminAccountSession()) {
+                localStorage.setItem('macro_active_profile_v11', name);
+                localStorage.setItem('macro_last_active_profile_v11', name);
+            }
 
             // 3. Sau khi gọi updateProfileDropdown(), bắt buộc gán lại document.getElementById('profileList').value = clientName
             updateProfileDropdown();
@@ -10706,9 +10800,16 @@ function loadSelectedProfile() {
             updateProfileDropdown();
             updateSavedProfilesBadges();
 
-            const profileRestored = restoreActiveProfileAndWorkoutPlan();
-            if (!profileRestored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
-                initDefaultWorkoutPlan();
+            if (!autoLoggedIn || isAdminAccountSession(currentUser)) {
+                clearActiveProfileSelection({ clearStorage: isAdminAccountSession(currentUser) });
+                if (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0) {
+                    initDefaultWorkoutPlan();
+                }
+            } else {
+                const profileRestored = restoreActiveProfileAndWorkoutPlan();
+                if (!profileRestored && (!weeklyWorkoutPlan || Object.keys(weeklyWorkoutPlan).length === 0)) {
+                    initDefaultWorkoutPlan();
+                }
             }
 
             renderPtPackageHeaderUI();
