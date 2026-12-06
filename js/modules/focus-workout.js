@@ -151,10 +151,13 @@
                 };
             }
 
+            if (typeof autoFillWeightsFrom1RM === 'function') {
+                autoFillWeightsFrom1RM({ silent: true, overwriteSets: true });
+            }
             renderGymFocusModeUI();
             saveWorkingDraftToLocal();
 
-            // Lưu trực tiếp 1RM & kỷ lục PR mới vào hồ sơ học viên hiện tại và đồng bộ nhánh workout lên Cloud
+            // Lưu trực tiếp 1RM, lịch tập đã cập nhật tạ & kỷ lục PR mới vào hồ sơ học viên hiện tại và đồng bộ nhánh workout lên Cloud
             const activeClientName = (document.getElementById('clientName')?.value || '').trim();
             if (activeClientName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
                 const profiles = getProfiles();
@@ -163,6 +166,7 @@
                     const nextProfData = {
                         ...prevProf,
                         [inputId]: rounded,
+                        workoutPlan: JSON.parse(JSON.stringify(weeklyWorkoutPlan || prevProf.workoutPlan || {})),
                         exercisePrRecords: { ...(prevProf.exercisePrRecords || {}), ...(exercisePrRecords || {}) }
                     };
                     const stampedProf = (typeof stampChangedProfileSections === 'function')

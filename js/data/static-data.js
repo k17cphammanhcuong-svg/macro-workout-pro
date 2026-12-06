@@ -513,30 +513,45 @@
         const EXERCISE_1RM_LOOKUP = {
             // Nhóm NGỰC / VAI TRƯỚC / TAY SAU (Dẫn xuất từ Bench Press 1RM)
             bench_press:           { ref: 'bench', ratio: 0.80 },  // Barbell Bench Press
-            db_bench_press:        { ref: 'bench', ratio: 0.35 },  // DB Bench Press mỗi bên
-            incline_db_press:      { ref: 'bench', ratio: 0.32 },  // Incline DB Press mỗi bên
+            db_bench_press:        { ref: 'bench', ratio: 0.34, isDumbbell: true },  // DB Bench Press mỗi bên
+            incline_db_press:      { ref: 'bench', ratio: 0.30, isDumbbell: true },  // Incline DB Press mỗi bên
+            incline_db_bench:      { ref: 'bench', ratio: 0.30, isDumbbell: true },  // Incline DB Bench mỗi bên
+            db_floor_press:        { ref: 'bench', ratio: 0.30, isDumbbell: true },  // DB Floor Press mỗi bên
+            db_pullover:           { ref: 'bench', ratio: 0.25 },                   // DB Pullover (1 quả)
             smith_incline_press:   { ref: 'bench', ratio: 0.72 },  // Smith Incline Bench Press
             smith_flat_press:      { ref: 'bench', ratio: 0.78 },  // Smith Flat / Close-Grip Press
             smith_shoulder_press:  { ref: 'bench', ratio: 0.55 },  // Smith Seated OHP
             chest_dips:            { ref: 'bench', ratio: 0.50 },  // Dips xà kép
-            push_up:               { ref: 'bench', ratio: 0.40 },  // Pushups
-            cable_fly:             { ref: 'bench', ratio: 0.15 },  // Cable Crossover Fly
+            pec_deck_fly:          { ref: 'bench', ratio: 0.25 },  // Pec Deck / Cable Crossover Fly
+            cable_fly:             { ref: 'bench', ratio: 0.15 },  // Cable Crossover Fly (mỗi bên)
             cable_fly_low_high:    { ref: 'bench', ratio: 0.14 },  // Low-to-High Cable Fly
             cable_fly_high_low:    { ref: 'bench', ratio: 0.16 },  // High-to-Low Cable Fly
             landmine_press:        { ref: 'bench', ratio: 0.35 },  // Landmine Press
             overhead_press:        { ref: 'bench', ratio: 0.55 },  // OHP Đẩy vai đòn
-            arnold_press:          { ref: 'bench', ratio: 0.25 },  // Arnold Press / DB Shoulder Press
-            lateral_raise:         { ref: 'bench', ratio: 0.10 },  // Bay vai ngang
+            db_shoulder_press:     { ref: 'bench', ratio: 0.25, isDumbbell: true },  // DB Shoulder Press mỗi bên
+            arnold_press:          { ref: 'bench', ratio: 0.24, isDumbbell: true },  // Arnold Press mỗi bên
+            thruster:              { ref: 'bench', ratio: 0.22, isDumbbell: true },  // DB Thruster mỗi bên
+            lateral_raise:         { ref: 'bench', ratio: 0.11, isDumbbell: true },  // Bay vai ngang mỗi bên
+            cable_lateral_raise:   { ref: 'bench', ratio: 0.10 },  // Bay vai cáp
+            cable_upright_row:     { ref: 'bench', ratio: 0.30 },  // Kéo cáp đứng vai
             reverse_pec_deck:      { ref: 'bench', ratio: 0.15 },  // Cross-Body Cable Rear Delt Fly
             skull_crusher:         { ref: 'bench', ratio: 0.25 },  // EZ Bar Skull Crusher
             tricep_pushdown:       { ref: 'bench', ratio: 0.25 },  // Duỗi cáp tay sau
             overhead_tricep_ext:   { ref: 'bench', ratio: 0.20 },  // Duỗi tay sau qua đầu
             cable_cross_tricep_ext:{ ref: 'bench', ratio: 0.14 },  // Duỗi cáp chéo 1 tay
-            barbell_curl:          { ref: 'bench', ratio: 0.35 },  // Cuốn tạ đòn tay trước
-            incline_db_curl:       { ref: 'bench', ratio: 0.15 },  // Cuốn tạ đơn ghế dốc
+            cable_tricep_kickback: { ref: 'bench', ratio: 0.12 },  // Đá cáp tay sau 1 tay
+            barbell_curl:          { ref: 'bench', ratio: 0.32 },  // Cuốn tạ đòn tay trước
+            incline_db_curl:       { ref: 'bench', ratio: 0.14, isDumbbell: true },  // Cuốn tạ đơn ghế dốc mỗi bên
+            hammer_curl:           { ref: 'bench', ratio: 0.15, isDumbbell: true },  // Cuốn tạ búa mỗi bên
+            concentration_curl:    { ref: 'bench', ratio: 0.12, isDumbbell: true },  // Cuốn tạ đơn tập trung mỗi bên
             preacher_curl:         { ref: 'bench', ratio: 0.25 },  // Cuốn bắp tay ghế dốc / EZ-Bar
             cable_bayesian_curl:   { ref: 'bench', ratio: 0.14 },  // Bayesian Cable Curl
-            reverse_ez_curl:       { ref: 'bench', ratio: 0.25 },  // Cuốn đòn úp tay cẳng tay
+            reverse_ez_curl:       { ref: 'bench', ratio: 0.24 },  // Cuốn đòn úp tay cẳng tay
+            seated_wrist_curl:     { ref: 'bench', ratio: 0.12, isDumbbell: true },  // Cuốn cổ tay tạ đơn
+            reverse_wrist_curl:    { ref: 'bench', ratio: 0.10, isDumbbell: true },  // Cuốn ngược cổ tay
+            behind_back_cable_wrist_curl: { ref: 'bench', ratio: 0.15 },             // Cuốn cổ tay cáp sau lưng
+            cable_woodchopper:     { ref: 'bench', ratio: 0.18 },  // Xoay eo cáp Woodchopper
+            pallof_press:          { ref: 'bench', ratio: 0.15 },  // Đẩy cáp chống xoay Pallof
 
             // Nhóm LƯNG / XÔ / CHUỖI SAU (Dẫn xuất từ Deadlift 1RM)
             deadlift:              { ref: 'deadlift', ratio: 0.80 }, // Deadlift truyền thống
@@ -544,42 +559,54 @@
             block_pull:            { ref: 'deadlift', ratio: 0.85 }, // Rack Pull / Block Pull
             romanian_deadlift:     { ref: 'deadlift', ratio: 0.60 }, // Romanian Deadlift (RDL)
             smith_rdl:             { ref: 'deadlift', ratio: 0.62 }, // Smith Machine RDL
+            db_rdl:                { ref: 'deadlift', ratio: 0.20, isDumbbell: true }, // DB RDL mỗi bên
             barbell_row:           { ref: 'deadlift', ratio: 0.50 }, // Bent-Over BB Row
             pendlay_row:           { ref: 'deadlift', ratio: 0.45 }, // Pendlay / DB Chest Supported Row
-            single_arm_db_row:     { ref: 'deadlift', ratio: 0.25 }, // Chèo tạ đơn 1 tay
+            chest_supported_row:   { ref: 'deadlift', ratio: 0.42 }, // Máy/ghế tựa ngực kéo lưng
+            single_arm_db_row:     { ref: 'deadlift', ratio: 0.22, isDumbbell: true }, // Chèo tạ đơn 1 tay
+            db_batwing_row:        { ref: 'deadlift', ratio: 0.16, isDumbbell: true }, // DB Batwing Row mỗi bên
+            renegade_row:          { ref: 'deadlift', ratio: 0.12, isDumbbell: true }, // Renegade Row mỗi bên
             seated_cable_row:      { ref: 'deadlift', ratio: 0.45 }, // Ngồi kéo cáp lưng
             pull_up:               { ref: 'deadlift', ratio: 0.45 }, // Pull-Ups / Lat Pulldown
             lat_pulldown_wide:     { ref: 'deadlift', ratio: 0.45 }, // Wide-Grip Lat Pulldown
             lat_pulldown_close:    { ref: 'deadlift', ratio: 0.48 }, // Close/Neutral Lat Pulldown
             lat_pulldown_single_arm:{ ref: 'deadlift', ratio: 0.22 }, // Single-Arm Lat Pulldown
             straight_arm_pulldown: { ref: 'deadlift', ratio: 0.20 }, // Kéo cáp tay thẳng
-            face_pull:             { ref: 'deadlift', ratio: 0.20 }, // Face Pull dây thừng
-            back_extension:        { ref: 'deadlift', ratio: 0.25 }, // Cable Pull-Through / Back Ext
-            cable_pull_through:    { ref: 'deadlift', ratio: 0.35 }, // Cable Pull-Through
+            face_pull:             { ref: 'deadlift', ratio: 0.18 }, // Face Pull dây thừng
+            back_extension:        { ref: 'deadlift', ratio: 0.22 }, // Back Extension có tạ
+            cable_pull_through:    { ref: 'deadlift', ratio: 0.30 }, // Cable Pull-Through
+            cable_crunch:          { ref: 'deadlift', ratio: 0.25 }, // Gập bụng kéo cáp
             good_morning:          { ref: 'deadlift', ratio: 0.35 }, // Good Mornings
-            kb_swing:              { ref: 'deadlift', ratio: 0.20 }, // Dumbbell Swing
-            farmer_walk_core:      { ref: 'deadlift', ratio: 0.30 }, // Pallof / Farmer Walk
+            kb_swing:              { ref: 'deadlift', ratio: 0.18 }, // Kettlebell/DB Swing
+            farmer_walk_core:      { ref: 'deadlift', ratio: 0.25, isDumbbell: true }, // Farmer Walk mỗi bên
+            farmers_walk:          { ref: 'deadlift', ratio: 0.25, isDumbbell: true }, // Farmer Walk mỗi bên
 
             // Nhóm ĐÙI / MÔNG / BẮP CHÂN (Dẫn xuất từ Squat 1RM)
             barbell_squat:         { ref: 'squat', ratio: 0.80 },  // Barbell Back Squat
             box_squat:             { ref: 'squat', ratio: 0.75 },  // Box Squat
-            goblet_squat:          { ref: 'squat', ratio: 0.25 },  // Goblet Squat
-            sissy_squat:           { ref: 'squat', ratio: 0.15 },  // Sissy Squats
+            hack_squat:            { ref: 'squat', ratio: 0.85 },  // Hack Squat máy
+            pendulum_squat:        { ref: 'squat', ratio: 0.65 },  // Pendulum Squat
+            goblet_squat:          { ref: 'squat', ratio: 0.25 },  // Goblet Squat (1 quả)
             leg_press:             { ref: 'squat', ratio: 1.50 },  // 45° Leg Press
             leg_press_high_foot:   { ref: 'squat', ratio: 1.45 },  // High-Foot Leg Press
             leg_press_single_leg:  { ref: 'squat', ratio: 0.70 },  // Single-Leg Press
             leg_press_calf_raise:  { ref: 'squat', ratio: 1.00 },  // Leg Press Calf Press
             hip_thrust:            { ref: 'squat', ratio: 0.85 },  // Barbell Hip Thrust
-            smith_hip_thrust:      { ref: 'squat', ratio: 0.95 },  // Smith Machine Hip Thrust
+            kas_glute_bridge:      { ref: 'squat', ratio: 0.80 },  // Kas Glute Bridge
+            smith_hip_thrust:      { ref: 'squat', ratio: 0.90 },  // Smith Machine Hip Thrust
             smith_split_squat:     { ref: 'squat', ratio: 0.50 },  // Smith Bulgarian Split Squat
-            glute_bridge_frog:     { ref: 'squat', ratio: 0.30 },  // Glute Bridge
             glute_kickback:        { ref: 'squat', ratio: 0.15 },  // Cable Glute Kickback
-            hip_abduction:         { ref: 'squat', ratio: 0.20 },  // Standing Cable Hip Abduction
-            bulgarian_split_squat: { ref: 'squat', ratio: 0.25 },  // Bulgarian Split Squat
-            poliquin_split_squat:  { ref: 'squat', ratio: 0.25 },  // Poliquin Split Squat
-            box_step_up:           { ref: 'squat', ratio: 0.20 },  // Box Step-Up / Lunges
+            hip_abduction:         { ref: 'squat', ratio: 0.25 },  // Hip Abduction
+            hip_adduction:         { ref: 'squat', ratio: 0.25 },  // Hip Adduction
+            bulgarian_split_squat: { ref: 'squat', ratio: 0.22, isDumbbell: true },  // Bulgarian Split Squat mỗi bên
+            poliquin_split_squat:  { ref: 'squat', ratio: 0.20, isDumbbell: true },  // Poliquin Split Squat mỗi bên
+            curtsy_lunge:          { ref: 'squat', ratio: 0.18, isDumbbell: true },  // Curtsy Lunge mỗi bên
+            box_step_up:           { ref: 'squat', ratio: 0.18, isDumbbell: true },  // Box Step-Up mỗi bên
             leg_curl_ext:          { ref: 'squat', ratio: 0.35 },  // Leg Extension / Leg Curl
-            calf_raise:            { ref: 'squat', ratio: 0.50 }   // Smith / DB Calf Raise
+            seated_leg_curl:       { ref: 'squat', ratio: 0.35 },  // Seated / Lying Leg Curl
+            leg_extension:         { ref: 'squat', ratio: 0.40 },  // Seated Leg Extension
+            calf_raise:            { ref: 'squat', ratio: 0.50 },  // Standing Calf Raise
+            seated_calf_raise:     { ref: 'squat', ratio: 0.40 }   // Seated Calf Raise
         };
 
         const SOCIAL_FOODS_DB = {

@@ -1,7 +1,32 @@
 /* =========================================================================
-           HỆ BIẾN MÀU SÁNG / TỐI CHUẨN HÓA (CSS VARIABLES - CLEAN STUDIO v12.5.1)
-           Sử dụng Native System UI Font (SF Pro / Segoe UI / Roboto) sắc nét 100% tiếng Việt
+           HỆ FONT OFFLINE-FIRST (PLUS JAKARTA SANS VARIABLE — 100% TIẾNG VIỆT)
+           & HỆ BIẾN MÀU SÁNG CHUẨN HÓA (CLEAN STUDIO)
            ========================================================================= */
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 200 800;
+            font-display: swap;
+            src: url('../fonts/plus-jakarta-sans-400-vietnamese.woff2') format('woff2');
+            unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+        }
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 200 800;
+            font-display: swap;
+            src: url('../fonts/plus-jakarta-sans-400-latin-ext.woff2') format('woff2');
+            unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+        }
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 200 800;
+            font-display: swap;
+            src: url('../fonts/plus-jakarta-sans-400-latin.woff2') format('woff2');
+            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+        }
+
         :root {
             --bg-app: #faf8f7;
             --bg-card: #ffffff;
@@ -16,14 +41,14 @@
             --macro-carbs-emerald: #10b981;
             --macro-fat-amber: #f59e0b;
             --macro-water-sky: #0ea5e9;
+            --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
         }
 
-        
-
-        body, button, input, select, textarea, #fitnessGraphicCardCanvasArea {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+        html, body, button, input, select, textarea, #fitnessGraphicCardCanvasArea {
+            font-family: var(--font-sans);
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
+            text-rendering: optimizeLegibility;
         }
         /* Giữ cố định 5 tab chính sạch sẽ (Chấn thương nằm trong Lịch tập, Cài đặt nằm trong Quản trị PT) */
         #btnTab_injury,
@@ -232,7 +257,7 @@
             color: #000000;
             border: 1.5px solid #e4e4e7;
             font-size: 11px;
-            font-weight: 800;
+            font-weight: 700;
             line-height: 1;
             margin-left: 4px;
             cursor: pointer;
@@ -259,13 +284,14 @@
             display: inline-flex;
             align-items: center;
             gap: 3px;
-            padding: 2.5px 8px;
+            padding: 3px 9px;
             border-radius: 9999px;
             background-color: #f1f5f9;
             color: #1e293b;
             border: 1px solid #cbd5e1;
-            font-size: 10px;
-            font-weight: 700;
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 1.35;
             cursor: pointer;
             transition: all 0.15s ease;
         }
@@ -364,10 +390,10 @@
         }
         .gym-toast-msg {
             color: #ffffff;
-            font-size: 12.5px;
-            font-weight: 700;
-            letter-spacing: 0.01em;
-            line-height: 1.4;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0;
+            line-height: 1.45;
         }
 
         /* 4. ĐỒNG BỘ DARK MODE CHO CÁC KHUNG THÔNG BÁO & GHI CHÚ KHÁC */
@@ -461,9 +487,10 @@
             gap: 4px;
             background: linear-gradient(135deg, #09090b, #a1a1aa);
             color: #ffffff !important;
-            font-size: 10px;
-            font-weight: 800;
-            padding: 2px 8px;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.35;
+            padding: 2.5px 9px;
             border-radius: 9999px;
             box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
         }
@@ -524,12 +551,12 @@
         }
         /* Nút bấm sạch gọn, đồng nhất */
         button {
-            letter-spacing: -0.005em;
+            letter-spacing: 0;
         }
         /* Làm gọn hàng sub-tab kiểu Segmented Control */
         .subtab-bar .subtab-btn {
-            font-weight: 700;
-            letter-spacing: -0.01em;
+            font-weight: 600;
+            letter-spacing: 0;
         }
 
         /* =========================================================================
@@ -607,10 +634,11 @@
             align-items: center;
             justify-content: center;
             gap: 3px;
-            padding: 2px 8px;
+            padding: 2.5px 8.5px;
             border-radius: 8px;
-            font-size: 11px;
-            font-weight: 800;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.35;
             border-width: 1px;
             border-style: solid;
             cursor: pointer;
@@ -725,9 +753,9 @@
             z-index: 5;
             padding: 3px 10px;
             border-radius: 9999px;
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 0.04em;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
             text-transform: uppercase;
             pointer-events: none;
             box-shadow: 0 2px 8px rgba(0,0,0,0.2);
@@ -741,8 +769,8 @@
             border: 1px solid #cbd5e1;
             background: #ffffff;
             color: #475569;
-            font-size: 11px;
-            font-weight: 800;
+            font-size: 12px;
+            font-weight: 700;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -799,8 +827,8 @@
             gap: 5px;
             padding: 5px 11px;
             border-radius: 9999px;
-            font-size: 11px;
-            font-weight: 800;
+            font-size: 12px;
+            font-weight: 600;
             border: 1px solid #e2e8f0;
             background: #ffffff;
             color: #475569;
@@ -821,7 +849,8 @@
         .pt-filter-chip-count {
             padding: 1px 6px;
             border-radius: 9999px;
-            font-size: 10px;
+            font-size: 11px;
+            font-weight: 700;
             background: rgba(15, 23, 42, 0.08);
         }
         .pt-filter-chip-active .pt-filter-chip-count {
@@ -1183,16 +1212,266 @@
                 scroll-snap-align: start;
             }
 
-            /* Nâng cỡ chữ phụ dễ đọc hơn & nhịp khoảng trắng thoáng trên màn hình dọc */
-            .text-\[10px\] {
+            /* Nâng cỡ chữ phụ dễ đọc hơn & cân bằng tỷ lệ với ô input 16px trên điện thoại */
+            .text-\[9px\] {
                 font-size: 11.5px;
                 line-height: 1.4;
             }
-            .text-\[11px\] {
+            .text-\[10px\] {
                 font-size: 12px;
+                line-height: 1.45;
+            }
+            .text-\[11px\] {
+                font-size: 12.5px;
+                line-height: 1.5;
+            }
+            .text-xs {
+                font-size: 13.5px;
+                line-height: 1.5;
+            }
+            label.block {
+                font-size: 13px;
                 line-height: 1.45;
             }
             .print-card {
                 border-radius: 1rem;
             }
         }
+
+        /* =========================================================================
+           v13.7.0 — COMPACT HORIZONTAL SESSION STRIP & EXERCISE TOOLS POPOVER
+           ========================================================================= */
+        .no-scrollbar {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        .shrink-0 {
+            flex-shrink: 0;
+        }
+        .items-stretch {
+            align-items: stretch;
+        }
+        .w-64 {
+            width: 16rem;
+        }
+        .z-40 {
+            z-index: 40;
+        }
+        .min-h-\[40px\] {
+            min-height: 40px;
+        }
+        .day-strip-tab {
+            flex: 0 0 auto;
+            min-width: 112px;
+            max-width: 172px;
+            min-height: 48px;
+            padding: 7px 11px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            color: #1e293b;
+            text-align: left;
+            transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+            cursor: pointer;
+            scroll-snap-align: start;
+        }
+        .day-strip-tab:hover {
+            border-color: #94a3b8;
+            background: #f8fafc;
+        }
+        .day-strip-tab-rest {
+            background: #f8fafc;
+            border-style: dashed;
+            border-color: #cbd5e1;
+            color: #64748b;
+        }
+        .day-strip-tab-active {
+            background: #18181b !important;
+            border-color: #18181b !important;
+            border-style: solid !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 12px rgba(24, 24, 27, 0.18);
+        }
+        .day-strip-tab-active .day-strip-sub {
+            color: #d4d4d8 !important;
+        }
+        .day-strip-tab-active .day-strip-count {
+            background: #ea580c !important;
+            color: #ffffff !important;
+        }
+        .ex-tools-menu-panel {
+            position: absolute;
+            right: 0;
+            top: calc(100% + 6px);
+            width: 248px;
+            max-width: calc(100vw - 32px);
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 14px;
+            box-shadow: 0 18px 36px -8px rgba(15, 23, 42, 0.22);
+            padding: 6px;
+            z-index: 45;
+            text-align: left;
+        }
+        .ex-tools-menu-item {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.4;
+            color: #334155;
+            background: transparent;
+            text-align: left;
+            transition: background-color 0.12s ease, color 0.12s ease;
+        }
+        .ex-tools-menu-item:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+        .ex-tools-menu-item-danger {
+            color: #be123c;
+        }
+        .ex-tools-menu-item-danger:hover {
+            background: #fff1f2;
+            color: #9f1239;
+        }
+
+        /* =========================================================================
+           TYPOGRAPHY STANDARDIZATION SYSTEM (v13.7.1)
+           - Nâng sàn cỡ chữ (bỏ hoàn toàn 9px/10px bí dấu tiếng Việt)
+           - Tối ưu line-height cho dấu thanh 2 tầng tiếng Việt
+           - Tái phân cấp độ đậm (chặn faux-bold > 800, dịu nét chữ phụ về 500–600)
+           - Bật tabular-nums cho toàn bộ số liệu, bảng tạ, macro, đồng hồ
+           - Giảm lạm dụng ALL-CAPS trên nhãn tiếng Việt dài
+           ========================================================================= */
+        body {
+            font-size: 14px;
+            line-height: 1.55;
+        }
+        h1, h2, h3 {
+            text-wrap: balance;
+            letter-spacing: -0.015em;
+            line-height: 1.3;
+        }
+
+        /* 1. Thang cỡ chữ chuẩn & giãn dòng thoáng cho tiếng Việt */
+        .text-\[9px\] {
+            font-size: 11px;
+            line-height: 1.4;
+        }
+        .text-\[10px\] {
+            font-size: 11.5px;
+            line-height: 1.45;
+        }
+        .text-\[11px\] {
+            font-size: 12.5px;
+            line-height: 1.5;
+        }
+        .text-xs {
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .text-sm {
+            font-size: 14px;
+            line-height: 1.55;
+        }
+        .text-base {
+            font-size: 15.5px;
+            line-height: 1.55;
+        }
+
+        /* 2. Tái phân cấp độ đậm — chống faux-bold (>800) và giảm mỏi mắt ở chữ nhỏ */
+        .font-black {
+            font-weight: 800;
+        }
+        .text-\[9px\].font-extrabold,
+        .text-\[9px\].font-black,
+        .text-\[10px\].font-extrabold,
+        .text-\[10px\].font-black,
+        .text-\[11px\].font-extrabold,
+        .text-\[11px\].font-black,
+        .text-\[10px\].font-bold,
+        .text-\[11px\].font-bold {
+            font-weight: 600;
+        }
+        label.font-bold,
+        label.font-extrabold,
+        th.font-bold,
+        th.font-extrabold,
+        p.text-xs.font-bold,
+        p.text-xs.font-extrabold {
+            font-weight: 600;
+        }
+        p.text-\[11px\],
+        p.text-\[10px\] {
+            font-weight: 400;
+        }
+        p.text-\[11px\].font-semibold,
+        p.text-\[11px\].font-bold,
+        p.text-\[11px\].font-extrabold {
+            font-weight: 500;
+        }
+
+        /* 3. Bỏ ép ALL-CAPS trên nhãn tiếng Việt (các mã tiếng Anh như PRO, 1RM, RPE, KG viết hoa sẵn vẫn giữ nguyên) */
+        label.uppercase,
+        div.uppercase,
+        h4.uppercase,
+        th.uppercase,
+        span.uppercase:not(.keep-uppercase) {
+            text-transform: none;
+            letter-spacing: 0.005em;
+        }
+
+        /* 4. Tabular numerals cho số liệu, cột bảng, tạ, macro và đồng hồ */
+        table,
+        th,
+        td,
+        input[type="number"],
+        .tabular-nums,
+        [id*="Kcal"],
+        [id*="Cal"],
+        [id*="Weight"],
+        [id*="Timer"],
+        [id*="Count"],
+        [id*="Pct"],
+        [id*="Val"],
+        [id*="Score"],
+        [id*="Sets"],
+        [id*="Tonnage"],
+        [id*="E1rm"],
+        [id*="Bmr"],
+        [id*="Tdee"] {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Giữ cỡ chữ mobile ưu tiên sau desktop rules */
+        @media (max-width: 767px) {
+            .text-\[9px\] {
+                font-size: 11.5px;
+                line-height: 1.4;
+            }
+            .text-\[10px\] {
+                font-size: 12px;
+                line-height: 1.45;
+            }
+            .text-\[11px\] {
+                font-size: 12.5px;
+                line-height: 1.5;
+            }
+            .text-xs {
+                font-size: 13.5px;
+                line-height: 1.5;
+            }
+        }
+
+

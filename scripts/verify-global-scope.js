@@ -78,8 +78,8 @@ function verifySharedGlobalScope() {
     setAttribute() {},
     getAttribute() { return null; },
     removeAttribute() {},
-    appendChild(c) { return c; },
-    removeChild(c) { return c; },
+    appendChild(c) { this.children.push(c); return c; },
+    removeChild(c) { const idx = this.children.indexOf(c); if (idx >= 0) this.children.splice(idx, 1); return c; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
     closest() { return null; },
@@ -640,8 +640,319 @@ async function verifyUxPolishRefinements(ctx) {
   }
 }
 
+async function verifyWorkoutScheduleAnd1RMAutoFill(ctx) {
+  const res = vm.runInContext(`
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    selectedInjuries = [];
+    document.getElementById('profileList').value = '';
+    document.getElementById('clientName').value = '';
+
+    // 1. Switch from Rolling Split (cbum_8day) -> Calendar quick template (ppl) must reset split mode & day cleanly
+    document.getElementById('rmBench').value = '100';
+    document.getElementById('rmSquat').value = '140';
+    document.getElementById('rmDeadlift').value = '180';
+    applyWorkoutTemplate('cbum_8day');
+    const rollingModeAfterCbum = workoutSplitMode;
+    applyWorkoutTemplate('ppl');
+    const calendarModeAfterPpl = workoutSplitMode;
+    const selectedDayAfterPpl = currentSelectedDay;
+
+    // 2. Verify initial 1RM auto-fill accuracy (Barbell, DB, Bodyweight exclusion)
+    const benchEx = weeklyWorkoutPlan.mon.items.find(i => i.id === 'bench_press');
+    const benchInitialSetW = benchEx?.setLogs?.[0]?.weight;
+    const dbRowRes = calculateExerciseWeightFrom1RM({ id: 'single_arm_db_row', name: 'Single-Arm Dumbbell Row' }, { bench: 100, squat: 140, deadlift: 180 });
+    const hangingLegRes = calculateExerciseWeightFrom1RM({ id: 'hanging_leg_raise', name: 'Hanging Leg Raise' }, { bench: 100, squat: 140, deadlift: 180 });
+    const cardioRes = calculateExerciseWeightFrom1RM({ id: 'cardio_treadmill', name: 'Cardio Treadmill' }, { bench: 100, squat: 140, deadlift: 180 });
+
+    // 3. Mark Set 1 as done, then change Bench 1RM from 100 -> 80 via on1RMInputChange(true)
+    // Done Set 1 MUST stay 80kg, while uncompleted Set 2..4 MUST update to 65kg (80 * 0.8 = 64 -> 65kg)
+    benchEx.setLogs[0].done = true;
+    document.getElementById('rmBench').value = '80';
+    on1RMInputChange(true);
+    const benchDoneSet1AfterChange = benchEx.setLogs[0].weight;
+    const benchUndoneSet2AfterChange = benchEx.setLogs[1].weight;
+    const benchNoteAfterChange = benchEx.note;
+
+    // 4. Mid-typing empty 1RM input must NOT revert weights to default 110kg
+    document.getElementById('rmBench').value = '';
+    on1RMInputChange(true);
+    const benchUndoneSet2AfterEmpty = benchEx.setLogs[1].weight;
+
+    // 5. Restore Bench 1RM = 100, add exercise from library & swap busy machine -> auto-fills 1RM weight
+    document.getElementById('rmBench').value = '100';
+    addExerciseFromLibrary('overhead_press');
+    const addedOhp = weeklyWorkoutPlan.mon.items[weeklyWorkoutPlan.mon.items.length - 1];
+    const addedOhpWeight = addedOhp?.setLogs?.[0]?.weight;
+
+    applyBusyMachineSwap('incline_db_press', weeklyWorkoutPlan.mon.items.length - 1, false);
+    const swappedItem = weeklyWorkoutPlan.mon.items[weeklyWorkoutPlan.mon.items.length - 1];
+    const swappedWeight = swappedItem?.setLogs?.[0]?.weight;
+
+    // 6. selectWorkoutDay helper exists and switches day cleanly (used by Focus Mode on rest days)
+    selectWorkoutDay('wed');
+    const dayAfterSelectHelper = currentSelectedDay;
+
+    // 7. Bodyweight placeholder returns empty string instead of hardcoded 52.5
+    const bwPlaceholder = getAutoProgressionPlaceholderWeight({ id: 'plank_ab_wheel', name: 'Plank', note: 'Core' });
+
+    JSON.stringify({
+      rollingModeAfterCbum,
+      calendarModeAfterPpl,
+      selectedDayAfterPpl,
+      benchInitialSetW,
+      dbRowRef: dbRowRes?.ref,
+      dbRowWeight: dbRowRes?.weightKg,
+      hangingLegIsNull: hangingLegRes === null,
+      cardioIsNull: cardioRes === null,
+      benchDoneSet1AfterChange,
+      benchUndoneSet2AfterChange,
+      benchNoteNoDuplicateRpe: !/RPE 8.*RPE 8/i.test(benchNoteAfterChange || ''),
+      benchNoteHas65: String(benchNoteAfterChange || '').includes('~65kg'),
+      benchUndoneSet2AfterEmpty,
+      addedOhpWeight,
+      swappedWeight,
+      dayAfterSelectHelper,
+      bwPlaceholder
+    });
+  `, ctx);
+
+  const p = JSON.parse(res);
+  if (p.rollingModeAfterCbum !== 'rolling' || p.calendarModeAfterPpl !== 'calendar' || p.selectedDayAfterPpl !== 'mon') {
+    throw new Error(`Template switch Rolling -> Calendar failed: ${res}`);
+  }
+  if (p.benchInitialSetW !== '80' || p.dbRowRef !== 'deadlift' || p.dbRowWeight !== 40) {
+    throw new Error(`1RM calculation accuracy failed: ${res}`);
+  }
+  if (!p.hangingLegIsNull || !p.cardioIsNull || p.bwPlaceholder !== '') {
+    throw new Error(`Bodyweight/Cardio 1RM exclusion failed: ${res}`);
+  }
+  if (p.benchDoneSet1AfterChange !== '80' || p.benchUndoneSet2AfterChange !== '65' || !p.benchNoteHas65 || !p.benchNoteNoDuplicateRpe) {
+    throw new Error(`on1RMInputChange() failed to auto-fill uncompleted sets while preserving done sets: ${res}`);
+  }
+  if (p.benchUndoneSet2AfterEmpty !== '65') {
+    throw new Error(`Empty 1RM input unexpectedly reverted weights: ${res}`);
+  }
+  if (p.addedOhpWeight !== '55' || p.swappedWeight !== '30') {
+    throw new Error(`Add/Swap exercise 1RM auto-fill failed: ${res}`);
+  }
+  if (p.dayAfterSelectHelper !== 'wed') {
+    throw new Error(`selectWorkoutDay() failed: ${res}`);
+  }
+}
+
+async function verifyScheduleRedesignAndRealData(ctx) {
+  // Verify initial default weight logs & PT package have zero fake data
+  const freshVm = verifySharedGlobalScope();
+  const initRealCheck = vm.runInContext(`
+    const defPkg = getDefaultPtPackage();
+    JSON.stringify({
+      initWeightLogsLen: Array.isArray(currentWeightLogs) ? currentWeightLogs.length : -1,
+      defPkgUsed: defPkg.usedSessions,
+      defPkgAttLen: (defPkg.attendanceLog || []).length,
+      defPkgStart: defPkg.startDate,
+      hasSimLeg: typeof simulateYesterdayHeavyLegDay !== 'undefined',
+      hasResetSimLeg: typeof resetSimulatedMuscleFatigue !== 'undefined',
+      hasSimRealtime: typeof simulateRealtimeStudentEvent !== 'undefined'
+    });
+  `, freshVm);
+  const initParsed = JSON.parse(initRealCheck);
+  if (initParsed.initWeightLogsLen !== 0) {
+    throw new Error(`currentWeightLogs should initialize empty [], got len=${initParsed.initWeightLogsLen}`);
+  }
+  if (initParsed.defPkgUsed !== 0 || initParsed.defPkgAttLen !== 0 || initParsed.defPkgStart !== '') {
+    throw new Error(`getDefaultPtPackage() contains fake defaults: ${initRealCheck}`);
+  }
+  if (initParsed.hasSimLeg || initParsed.hasResetSimLeg || initParsed.hasSimRealtime) {
+    throw new Error(`Simulator functions must be removed: ${initRealCheck}`);
+  }
+
+  // Verify workout schedule horizontal strip, weekly summary, exercise tools menu, and real-data trackers
+  const res = vm.runInContext(`
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    applyWorkoutTemplate('ppl');
+    applyWorkoutSplitModeUI();
+    document.getElementById('daySelectorBar').children = [];
+    document.getElementById('workoutDayTableBody').children = [];
+    document.getElementById('workoutDayCardsContainer').children = [];
+    renderDaySelector();
+    renderCurrentDayWorkout();
+
+    const dayBarEl = document.getElementById('daySelectorBar');
+    const dayBarClass = dayBarEl.className;
+    const dayBarChildren = dayBarEl.children || [];
+    const weeklyStripHtml = document.getElementById('workoutWeeklySummaryStrip').innerHTML;
+    const tbodyChildren = document.getElementById('workoutDayTableBody').children || [];
+    const firstRowHtml = tbodyChildren[0]?.innerHTML || '';
+    const cardsChildren = document.getElementById('workoutDayCardsContainer').children || [];
+    const firstCardHtml = cardsChildren[0]?.innerHTML || '';
+
+    // Open & close per-exercise tools dropdown
+    const menuEl = document.getElementById('exToolsMenu_desk_0');
+    menuEl.classList.add('hidden', 'ex-tools-menu-panel');
+    const origQsa = document.querySelectorAll;
+    document.querySelectorAll = (sel) => (sel === '.ex-tools-menu-panel' ? [menuEl] : []);
+    const initiallyHidden = menuEl.classList.contains('hidden');
+    toggleExerciseRowToolsMenu('exToolsMenu_desk_0');
+    const afterOpenHidden = menuEl.classList.contains('hidden');
+    closeAllExerciseRowToolsMenus();
+    const afterCloseHidden = menuEl.classList.contains('hidden');
+    document.querySelectorAll = origQsa;
+
+    // Weight chart empty state
+    currentWeightLogs = [];
+    renderWeightChart();
+    const weightEmptyHidden = document.getElementById('weightChartEmptyState').classList.contains('hidden');
+    const weightWrapHidden = document.getElementById('weightChartCanvasWrap').classList.contains('hidden');
+
+    // Body measurements: entering only waist must NOT fabricate hip=94/chest=96/arm=34/thigh=55
+    bodyMeasurementLogs = [];
+    document.getElementById('measWaistInput').value = '74';
+    document.getElementById('measHipInput').value = '';
+    document.getElementById('measChestInput').value = '';
+    document.getElementById('measArmInput').value = '';
+    document.getElementById('measThighInput').value = '';
+    addBodyMeasurementLog();
+    const firstMeas = bodyMeasurementLogs[0] || {};
+
+    // 48h Muscle Recovery Heatmap: empty -> 100%; real recent session -> fatigued; old >48h session ignored
+    workoutSessionHistory = [];
+    weeklyWorkoutPlan.mon.items.forEach(ex => (ex.setLogs || []).forEach(s => { s.done = false; }));
+    const emptyRec = computeMuscleRecovery48hScores();
+
+    workoutSessionHistory = [
+      {
+        id: 'sess_recent',
+        timestampMs: Date.now() - 3 * 3600 * 1000,
+        exerciseMetrics: {
+          barbell_squat: { key: 'barbell_squat', name: 'Barbell Back Squat', muscle: 'Đùi trước, Mông', setsCount: 6, tonnageKg: 3600, e1RM: 120, bestWeight: 100, bestReps: 6 }
+        }
+      },
+      {
+        id: 'sess_old',
+        timestampMs: Date.now() - 72 * 3600 * 1000,
+        exerciseMetrics: {
+          bench_press: { key: 'bench_press', name: 'Barbell Bench Press', muscle: 'Ngực', setsCount: 8, tonnageKg: 4000, e1RM: 100, bestWeight: 80, bestReps: 8 }
+        }
+      }
+    ];
+    const realRec = computeMuscleRecovery48hScores();
+
+    // Progression Series: 0 real sessions -> 0 points (no fake 60kg), 1 real session -> 1 point (no fake past points)
+    workoutSessionHistory = [];
+    exercisePrRecords = {};
+    const zeroProg = getExerciseProgressionSeries('bench_press');
+
+    workoutSessionHistory = [
+      {
+        id: 'sess_1',
+        timestampMs: Date.now() - 1000,
+        dateIso: '2026-12-06',
+        exerciseMetrics: {
+          bench_press: { key: 'bench_press', name: 'Barbell Bench Press', muscle: 'Ngực', setsCount: 4, tonnageKg: 2400, e1RM: 100, bestWeight: 80, bestReps: 8 }
+        }
+      }
+    ];
+    const oneProg = getExerciseProgressionSeries('bench_press');
+
+    // PT Analytics BI: no fake 500k fee, reads pricePerSession, no fake PR from default Big 3, no fake green on future days
+    const noFeeMetrics = computeRealClientMetrics('HV Chưa Nhập Phí', {
+      rmBench: 110, rmSquat: 120, rmDeadlift: 165,
+      ptPackage: { totalSessions: 12, usedSessions: 0, attendanceLog: [] }
+    });
+    const withFeeMetrics = computeRealClientMetrics('HV Có Phí', {
+      ptPackage: { totalSessions: 12, usedSessions: 2, pricePerSession: 400000, attendanceLog: [] }
+    });
+
+    JSON.stringify({
+      hasHorizontalScroll: dayBarClass.includes('overflow-x-auto') && !dayBarClass.includes('grid-cols-'),
+      hasDayStripTabs: dayBarChildren.length === 7 && dayBarChildren.every(c => String(c.className).includes('day-strip-tab')),
+      hasWeeklySummary: weeklyStripHtml.includes('buổi tập') && weeklyStripHtml.includes('hiệp'),
+      hasExerciseToolsMenu: firstRowHtml.includes('exToolsMenu_desk_0') && firstCardHtml.includes('exToolsMenu_mob_0'),
+      initiallyHidden,
+      afterOpenHidden,
+      afterCloseHidden,
+      weightEmptyHidden,
+      weightWrapHidden,
+      firstMeas,
+      emptyQuadsStatus: emptyRec.quads.status,
+      emptyQuadsSets: emptyRec.quads.sets48h,
+      realQuadsStatus: realRec.quads.status,
+      realQuadsSets: realRec.quads.sets48h,
+      oldChestSets: realRec.chest.sets48h,
+      zeroProgLen: zeroProg.points.length,
+      oneProgLen: oneProg.points.length,
+      noFeeTotal: noFeeMetrics.feeTotal,
+      noFeeConfigured: noFeeMetrics.hasFeeConfigured,
+      noFeePrCount: noFeeMetrics.prCount,
+      noFeeAdherenceValid: noFeeMetrics.adherence7d.every(st => st === 'none' || st === 'future'),
+      withFeeTotal: withFeeMetrics.feeTotal
+    });
+  `, ctx);
+
+  const p = JSON.parse(res);
+  if (!p.hasHorizontalScroll || !p.hasDayStripTabs || !p.hasWeeklySummary || !p.hasExerciseToolsMenu) {
+    throw new Error(`Redesigned workout schedule strip/menu failed: ${res}`);
+  }
+  if (p.initiallyHidden !== true || p.afterOpenHidden !== false || p.afterCloseHidden !== true) {
+    throw new Error(`Exercise tools dropdown toggle failed: ${res}`);
+  }
+  if (p.weightEmptyHidden !== false || p.weightWrapHidden !== true) {
+    throw new Error(`Weight chart empty state failed: ${res}`);
+  }
+  if (p.firstMeas.waist !== 74 || p.firstMeas.hip !== null || p.firstMeas.chest !== null || p.firstMeas.arm !== null || p.firstMeas.thigh !== null) {
+    throw new Error(`addBodyMeasurementLog() fabricated unentered measurements: ${JSON.stringify(p.firstMeas)}`);
+  }
+  if (p.emptyQuadsStatus !== 'green' || p.emptyQuadsSets !== 0 || p.realQuadsStatus !== 'red' || p.realQuadsSets !== 6 || p.oldChestSets !== 0) {
+    throw new Error(`48h Muscle Recovery real-data calculation failed: ${res}`);
+  }
+  if (p.zeroProgLen !== 0 || p.oneProgLen !== 1) {
+    throw new Error(`Exercise progression series fabricated synthetic points: ${res}`);
+  }
+  if (p.noFeeTotal !== 0 || p.noFeeConfigured !== false || p.noFeePrCount !== 0 || !p.noFeeAdherenceValid || p.withFeeTotal !== 4800000) {
+    throw new Error(`PT Analytics real-data metrics check failed: ${res}`);
+  }
+}
+
+function verifyTypographySystem() {
+  const fontFiles = [
+    'assets/fonts/plus-jakarta-sans-400-vietnamese.woff2',
+    'assets/fonts/plus-jakarta-sans-400-latin-ext.woff2',
+    'assets/fonts/plus-jakarta-sans-400-latin.woff2'
+  ];
+  for (const f of fontFiles) {
+    assertExists(f, 'verifyTypographySystem');
+  }
+  const sw = readFile('sw.js');
+  for (const f of fontFiles) {
+    if (!sw.includes(`./${f}`)) {
+      throw new Error(`sw.js PRECACHE_ASSETS is missing offline font "${f}"`);
+    }
+  }
+  const css = readFile('assets/css/app.css');
+  if (!css.includes("@font-face") || !css.includes("font-family: 'Plus Jakarta Sans'") || !css.includes('font-weight: 200 800')) {
+    throw new Error('assets/css/app.css is missing Plus Jakarta Sans variable @font-face declarations');
+  }
+  const requiredCssSnippets = [
+    "font-family: var(--font-sans)",
+    ".text-\\[9px\\]",
+    "font-size: 11px",
+    "font-size: 11.5px",
+    "font-size: 12.5px",
+    "font-size: 13px",
+    ".font-black {\n            font-weight: 800;",
+    "text-transform: none",
+    "font-variant-numeric: tabular-nums"
+  ];
+  for (const snippet of requiredCssSnippets) {
+    if (!css.includes(snippet)) {
+      throw new Error(`assets/css/app.css missing required typography standardization rule: ${snippet}`);
+    }
+  }
+}
+
 (async () => {
   verifyStaticAssets();
+  verifyTypographySystem();
   const vmCtx = verifySharedGlobalScope();
   verifyVersionConsistency(vmCtx);
   await verifyAccountPasswordSafety(vmCtx);
@@ -650,7 +961,9 @@ async function verifyUxPolishRefinements(ctx) {
   await verifyGroup3PwaAndIdbFixes(vmCtx);
   await verifyGroup4CoachingUpgrades(vmCtx);
   await verifyUxPolishRefinements(vmCtx);
-  console.log('Global-scope, static asset, version, password safety, Groups 1-4 & 5 UX refinements verification passed.');
+  await verifyWorkoutScheduleAnd1RMAutoFill(vmCtx);
+  await verifyScheduleRedesignAndRealData(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill & real-data schedule verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

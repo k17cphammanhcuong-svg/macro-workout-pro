@@ -99,11 +99,7 @@
             return plan;
         }
         let weightChartInstance = null;
-        let currentWeightLogs = [
-            { date: '2026-10-01', weight: 73.0 },
-            { date: '2026-10-10', weight: 72.5 },
-            { date: '2026-10-20', weight: 72.0 }
-        ];
+        let currentWeightLogs = [];
 
         let currentUser = null; 
         let userAccounts = [];
@@ -2522,161 +2518,167 @@
 
         function swapFlaggedExerciseInSchedule(itemIdx, newExId) {
             const newEx = EXERCISE_LIBRARY.find(e => e.id === newExId);
-            if (!newEx) return;
-            weeklyWorkoutPlan[currentSelectedDay].items[itemIdx] = {
+            if (!newEx || !weeklyWorkoutPlan[currentSelectedDay]?.items?.[itemIdx]) return;
+            const prevEx = weeklyWorkoutPlan[currentSelectedDay].items[itemIdx];
+            const swappedItem = {
                 id: newEx.id,
                 name: newEx.name,
                 muscle: newEx.muscle,
-                sets: newEx.defaultSets,
-                reps: newEx.defaultReps,
+                equipment: newEx.equipment || '',
+                sets: prevEx.sets || newEx.defaultSets,
+                reps: prevEx.reps || newEx.defaultReps,
                 note: '✅ Đã đổi bài an toàn (RPE 7.5)',
-                rest: newEx.defaultRest
+                rest: newEx.defaultRest,
+                tempo: prevEx.tempo || newEx.defaultTempo || '3-0-1-0',
+                rir: prevEx.rir || newEx.defaultRir || '1-2 RIR'
             };
+            apply1RMWeightToExerciseItem(swappedItem, null, { overwriteSets: true });
+            weeklyWorkoutPlan[currentSelectedDay].items[itemIdx] = swappedItem;
             renderCurrentDayWorkout();
             renderDaySelector();
             saveWorkingDraftToLocal();
-            showToastNotification('Đã đổi sang bài tập thay thế an toàn!', '🔄');
+            showToastNotification('Đã đổi sang bài tập thay thế an toàn & tự điền mức tạ 1RM!', '🔄');
         }
 
         // =========================================================================
         // BẢN ĐỒ ÁNH XẠ 1RM TOÀN DIỆN CHO TẤT CẢ CÁC BÀI TẬP VÀ GIÁO ÁN (EXCEL & THƯ VIỆN)
         // =========================================================================
 
-        function resolveExercise1RMConfig(ex) {
-            if (!ex) return null;
+        const BODYWEIGHT_OR_NON_1RM_IDS = new Set([
+            'cardio_brisk_walk_zone2', 'cardio_light_carry_liss', 'cardio_low_stepup_liss',
+            'cardio_shadow_mobility_liss', 'cardio_treadmill',
+            'cat_cow_thoracic', 'bird_dog', 'deadbug', 'wall_slide', 'clamshell_band',
+            'band_pull_apart', 'dead_hang_grip', 'mountain_climber', 'plank_ab_wheel',
+            'hanging_leg_raise', 'push_up', 'pushup', 'pike_pushup', 'chair_tricep_dip',
+            'inverted_row', 'trx_y_pull', 'nordic_curl', 'glute_bridge', 'glute_bridge_frog',
+            'sissy_squat', 'single_leg_calf_raise'
+        ]);
+
+        function isBodyweightOrNon1RMExercise(ex) {
+            if (!ex) return true;
             const exId = String(ex.id || '').toLowerCase().trim();
-            if (EXERCISE_1RM_LOOKUP[exId]) return EXERCISE_1RM_LOOKUP[exId];
+            if (BODYWEIGHT_OR_NON_1RM_IDS.has(exId)) return true;
+            if (exId.startsWith('cardio_')) return true;
+            const libEx = (typeof EXERCISE_LIBRARY !== 'undefined' && Array.isArray(EXERCISE_LIBRARY))
+                ? EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name)
+                : null;
+            if (libEx && libEx.cat === 'cardio') return true;
+            const nameStr = String(ex.name || '').toLowerCase();
+            if (/\b(cardio|liss|hiit|zone\s*2|treadmill|chạy bộ|đi bộ|đạp xe|plank|dead\s*bug|deadbug|bird[\s-]*dog|cat[\s-]*cow|wall\s*slide|wall\s*angel|clamshell|band\s*pull|dead\s*hang|mountain\s*climber|hanging\s*leg\s*raise|treo người nâng chân|push[\s-]*up|chống đẩy|hít đất|stretching|giãn cơ|mobility|khởi động|foam\s*roll|burpee|vacuum|hollow\s*body|nordic\s*curl|trx|inverted\s*row)\b/i.test(nameStr)) {
+                // Giữ lại các bài Cable Crunch / Weighted nếu có chữ cable hoặc barbell
+                if (!/\b(cable|cáp|barbell|tạ đòn|dumbbell|tạ đơn|smith|machine|máy)\b/i.test(nameStr)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function readCurrent1RMInputs(allowPartial = false) {
+            const rawB = document.getElementById('rmBench')?.value;
+            const rawS = document.getElementById('rmSquat')?.value;
+            const rawD = document.getElementById('rmDeadlift')?.value;
+            const parseValid = (raw, fallback) => {
+                const n = parseFloat(raw);
+                if (Number.isFinite(n) && n > 0) return n;
+                return allowPartial ? null : fallback;
+            };
+            return {
+                bench: parseValid(rawB, 110),
+                squat: parseValid(rawS, 120),
+                deadlift: parseValid(rawD, 165)
+            };
+        }
+
+        function resolveExercise1RMConfig(ex) {
+            if (!ex || isBodyweightOrNon1RMExercise(ex)) return null;
+            const exId = String(ex.id || '').toLowerCase().trim();
+            if (typeof EXERCISE_1RM_LOOKUP !== 'undefined' && EXERCISE_1RM_LOOKUP[exId]) {
+                return EXERCISE_1RM_LOOKUP[exId];
+            }
 
             // Tra cứu từ EXERCISE_LIBRARY
-            const libEx = EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name);
+            const libEx = (typeof EXERCISE_LIBRARY !== 'undefined' && Array.isArray(EXERCISE_LIBRARY))
+                ? EXERCISE_LIBRARY.find(e => e.id === ex.id || e.name === ex.name)
+                : null;
             if (libEx && libEx.rmRef) {
                 return { ref: libEx.rmRef, ratio: libEx.rmRatio || 0.7 };
             }
 
-            // Phân tích thông minh theo tên bài tập
+            // Phân tích thông minh theo tên bài tập (chỉ áp dụng khi nhận diện rõ nhóm bài có tạ)
             const nameStr = String(ex.name || '').toLowerCase();
-            if (nameStr.includes('bench') || nameStr.includes('ngực') || nameStr.includes('chest press') || nameStr.includes('dips')) {
-                return { ref: 'bench', ratio: 0.75 };
+            if (nameStr.includes('bench') || nameStr.includes('ngực') || nameStr.includes('chest press') || nameStr.includes('dips') || nameStr.includes('pec deck') || nameStr.includes('fly')) {
+                const isFly = nameStr.includes('fly') || nameStr.includes('pec deck') || nameStr.includes('ép ngực');
+                return { ref: 'bench', ratio: isFly ? 0.20 : 0.75 };
             }
-            if (nameStr.includes('shoulder') || nameStr.includes('ohp') || nameStr.includes('đẩy vai') || nameStr.includes('arnold')) {
-                return { ref: 'bench', ratio: 0.55 };
+            if (nameStr.includes('shoulder') || nameStr.includes('ohp') || nameStr.includes('đẩy vai') || nameStr.includes('arnold') || nameStr.includes('lateral') || nameStr.includes('bay vai')) {
+                const isLat = nameStr.includes('lateral') || nameStr.includes('bay vai');
+                return { ref: 'bench', ratio: isLat ? 0.11 : 0.55 };
             }
-            if (nameStr.includes('squat') || nameStr.includes('gánh tạ') || nameStr.includes('đạp đùi') || nameStr.includes('leg press') || nameStr.includes('thrust')) {
-                return { ref: 'squat', ratio: nameStr.includes('leg press') ? 1.5 : (nameStr.includes('thrust') ? 0.85 : 0.80) };
+            if (nameStr.includes('curl') || nameStr.includes('tricep') || nameStr.includes('tay trước') || nameStr.includes('tay sau') || nameStr.includes('skull crusher') || nameStr.includes('pushdown')) {
+                return { ref: 'bench', ratio: 0.25 };
             }
-            if (nameStr.includes('deadlift') || nameStr.includes('rdl') || nameStr.includes('kéo lưng') || nameStr.includes('pull') || nameStr.includes('row')) {
-                return { ref: 'deadlift', ratio: (nameStr.includes('row') || nameStr.includes('pull')) ? 0.50 : 0.80 };
+            if (nameStr.includes('squat') || nameStr.includes('gánh tạ') || nameStr.includes('đạp đùi') || nameStr.includes('leg press') || nameStr.includes('thrust') || nameStr.includes('leg extension') || nameStr.includes('leg curl') || nameStr.includes('calf') || nameStr.includes('bắp chân') || nameStr.includes('lunge') || nameStr.includes('đá đùi') || nameStr.includes('móc đùi')) {
+                if (nameStr.includes('leg press') || nameStr.includes('đạp đùi')) return { ref: 'squat', ratio: 1.50 };
+                if (nameStr.includes('thrust') || nameStr.includes('đẩy hông')) return { ref: 'squat', ratio: 0.85 };
+                if (nameStr.includes('extension') || nameStr.includes('curl') || nameStr.includes('đá đùi') || nameStr.includes('móc đùi')) return { ref: 'squat', ratio: 0.35 };
+                if (nameStr.includes('calf') || nameStr.includes('bắp chân')) return { ref: 'squat', ratio: 0.45 };
+                return { ref: 'squat', ratio: 0.80 };
+            }
+            if (nameStr.includes('deadlift') || nameStr.includes('rdl') || nameStr.includes('kéo lưng') || nameStr.includes('pulldown') || nameStr.includes('row') || nameStr.includes('kéo cáp') || nameStr.includes('xô')) {
+                return { ref: 'deadlift', ratio: (nameStr.includes('row') || nameStr.includes('pulldown') || nameStr.includes('xô')) ? 0.45 : 0.80 };
             }
             return null;
         }
 
         function calculateExerciseWeightFrom1RM(ex, optRMs = null) {
-            if (!ex) return null;
-            const bench1RM = optRMs?.bench ?? (parseFloat(document.getElementById('rmBench')?.value) || 110);
-            const squat1RM = optRMs?.squat ?? (parseFloat(document.getElementById('rmSquat')?.value) || 120);
-            const dead1RM = optRMs?.deadlift ?? (parseFloat(document.getElementById('rmDeadlift')?.value) || 165);
+            if (!ex || isBodyweightOrNon1RMExercise(ex)) return null;
+
+            const defaults = readCurrent1RMInputs(false);
+            const bench1RM = (optRMs && 'bench' in optRMs) ? optRMs.bench : defaults.bench;
+            const squat1RM = (optRMs && 'squat' in optRMs) ? optRMs.squat : defaults.squat;
+            const dead1RM = (optRMs && 'deadlift' in optRMs) ? optRMs.deadlift : defaults.deadlift;
+
+            const cfg = resolveExercise1RMConfig(ex);
+            if (!cfg) return null;
 
             const nameStr = (String(ex.name || '') + ' ' + String(ex.id || '')).toLowerCase();
-
-            // Phân biệt bài tập tạ đơn (Dumbbell - tính trọng lượng cho MỖI BÊN tay) vs Barbell/Machine
-            const isDumbbell = /dumbbell|\bdb\b|_db|\(db\)|db-|tạ đơn|dumbell|single\s*arm|1\s*tay|1\s*bên|mỗi bên/i.test(nameStr) ||
-                ['db_bench_press', 'incline_db_press', 'incline_db_bench', 'arnold_press', 'lateral_raise', 'incline_db_curl', 'hammer_curl', 'single_arm_db_row', 'bulgarian_split_squat', 'poliquin_split_squat', 'db_rdl', 'db_floor_press', 'goblet_squat', 'renegade_row', 'thruster', 'box_step_up'].includes(ex.id);
+            const isDumbbell = Boolean(cfg.isDumbbell) ||
+                /dumbbell|\bdb\b|_db|\(db\)|db-|tạ đơn|dumbell|single\s*arm|1\s*tay|1\s*bên|mỗi bên/i.test(nameStr) ||
+                ['db_bench_press', 'incline_db_press', 'incline_db_bench', 'db_shoulder_press', 'arnold_press', 'lateral_raise', 'incline_db_curl', 'hammer_curl', 'concentration_curl', 'single_arm_db_row', 'db_batwing_row', 'bulgarian_split_squat', 'poliquin_split_squat', 'curtsy_lunge', 'db_rdl', 'db_floor_press', 'renegade_row', 'thruster', 'box_step_up', 'farmer_walk_core', 'farmers_walk'].includes(ex.id);
+            const isSingleObjectDb = ['goblet_squat', 'db_pullover', 'kb_swing'].includes(ex.id);
+            const effectiveIsDumbbell = isDumbbell && !isSingleObjectDb;
 
             const warns = (typeof getExerciseWarnings === 'function') ? getExerciseWarnings(ex.id || ex.name) : [];
             const isWarn = warns.length > 0;
             const warnFactor = isWarn ? 0.85 : 1.0;
 
-            if (isDumbbell) {
-                // Nhóm DB Chân 1 bên / 2 tay (Bulgarian Split Squat, DB Lunge, DB RDL, Box Step-Up)
-                const isDbLeg = /bulgarian|split\s*squat|lunge|step[-_\s]*up|rdl|chân|đùi|mông/i.test(nameStr) ||
-                    ['bulgarian_split_squat', 'poliquin_split_squat', 'box_step_up', 'db_rdl'].includes(ex.id);
-
-                // Nhóm DB Isolation cô lập (Lateral Raise, Front Raise, Rear Delt, Fly, Curl, Hammer Curl, Tricep Extension/Kickback)
-                const isDbIso = !isDbLeg && (/lateral|bay vai|front\s*raise|rear\s*delt|fly|pec\s*deck|curl|bắp tay|tay trước|tay sau|tricep|kickback|skull\s*crusher|extension|duỗi tay/i.test(nameStr) ||
-                    ['lateral_raise', 'incline_db_curl', 'hammer_curl'].includes(ex.id));
-
-                // Nhóm DB Compound đẩy/kéo 2 tay (Bench Press, Incline Press, Shoulder Press, Row)
-                const isDbCompound = !isDbLeg && !isDbIso;
-
-                if (isDbCompound) {
-                    // Mức tạ MỖI BÊN = làm tròn bội số 2.5 kg của (Barbell_1RM * 0.32) đến 0.35 (ví dụ Bench 110kg -> ~35–37.5 kg/bên, trần tối đa 42.5 kg/bên nếu 1RM <= 130kg)
-                    const baseRM = bench1RM;
-                    const ratio = 0.33 * warnFactor;
-                    let weightKg = Math.round((baseRM * ratio) / 2.5) * 2.5;
-                    if (baseRM <= 130 && weightKg > 42.5) {
-                        weightKg = 42.5;
-                    }
-                    if (weightKg < 5) weightKg = 5;
-                    return {
-                        weightKg,
-                        isDumbbell: true,
-                        isWarn,
-                        baseRM,
-                        ref: 'bench',
-                        ratio: 0.33
-                    };
-                } else if (isDbIso) {
-                    // Mức tạ MỖI BÊN = làm tròn bội số 2.5 kg (hoặc 1–2 kg nếu dưới 10 kg) của (rmBench * 0.11) đến 0.14 (ví dụ Bench 110kg -> 12–15 kg/bên, trần tối đa 22.5 kg/bên)
-                    const baseRM = bench1RM;
-                    const ratio = 0.125 * warnFactor;
-                    let raw = baseRM * ratio;
-                    let weightKg;
-                    if (raw < 10) {
-                        weightKg = Math.round(raw);
-                    } else {
-                        weightKg = Math.round(raw / 2.5) * 2.5;
-                    }
-                    if (weightKg > 22.5) weightKg = 22.5;
-                    if (weightKg < 2) weightKg = 2;
-                    return {
-                        weightKg,
-                        isDumbbell: true,
-                        isWarn,
-                        baseRM,
-                        ref: 'bench',
-                        ratio: 0.125
-                    };
-                } else {
-                    // Nhóm DB Chân: mức tạ MỖI BÊN = làm tròn bội số 2.5 kg của (rmSquat * 0.22) đến 0.26 (ví dụ Squat 120kg -> 27.5–30 kg/bên)
-                    const baseRM = squat1RM;
-                    const ratio = 0.24 * warnFactor;
-                    let weightKg = Math.round((baseRM * ratio) / 2.5) * 2.5;
-                    if (weightKg > 40) weightKg = 40;
-                    if (weightKg < 5) weightKg = 5;
-                    return {
-                        weightKg,
-                        isDumbbell: true,
-                        isWarn,
-                        baseRM,
-                        ref: 'squat',
-                        ratio: 0.24
-                    };
-                }
-            }
-
-            // Bài tập thanh đòn (Barbell) / Máy (Machine) / Cáp (Cable)
-            const cfg = resolveExercise1RMConfig(ex);
-            let ref = cfg?.ref || 'bench';
-            let ratio = cfg?.ratio || 0.75;
-            if (!cfg) {
-                if (nameStr.includes('bench') || nameStr.includes('ngực') || nameStr.includes('chest') || nameStr.includes('dips')) {
-                    ref = 'bench'; ratio = 0.75;
-                } else if (nameStr.includes('shoulder') || nameStr.includes('ohp') || nameStr.includes('đẩy vai')) {
-                    ref = 'bench'; ratio = 0.55;
-                } else if (nameStr.includes('squat') || nameStr.includes('gánh tạ') || nameStr.includes('đạp đùi') || nameStr.includes('leg press') || nameStr.includes('thrust')) {
-                    ref = 'squat'; ratio = nameStr.includes('leg press') ? 1.5 : (nameStr.includes('thrust') ? 0.85 : 0.80);
-                } else if (nameStr.includes('deadlift') || nameStr.includes('rdl') || nameStr.includes('kéo lưng') || nameStr.includes('pull') || nameStr.includes('row')) {
-                    ref = 'deadlift'; ratio = (nameStr.includes('row') || nameStr.includes('pull')) ? 0.50 : 0.80;
-                }
-            }
-
+            const ref = cfg.ref || 'bench';
             const baseRM = ref === 'bench' ? bench1RM : (ref === 'squat' ? squat1RM : dead1RM);
-            const effectiveRatio = isWarn ? (ratio * 0.85) : ratio;
-            const weightKg = Math.round((baseRM * effectiveRatio) / 2.5) * 2.5;
+            if (!Number.isFinite(baseRM) || baseRM <= 0) return null;
+
+            let ratio = Number(cfg.ratio) || 0.70;
+            // Nếu là bài DB tự nhập (chưa có trong EXERCISE_1RM_LOOKUP) mà ratio > 0.45 (tức ratio tổng 2 tay), chia đôi sang mỗi bên
+            const inExplicitLookup = typeof EXERCISE_1RM_LOOKUP !== 'undefined' && Boolean(EXERCISE_1RM_LOOKUP[String(ex.id || '').toLowerCase().trim()]);
+            if (effectiveIsDumbbell && !inExplicitLookup && ratio > 0.45) {
+                ratio = +(ratio * 0.45).toFixed(3);
+            }
+
+            const rawWeight = baseRM * ratio * warnFactor;
+            let weightKg;
+            if (effectiveIsDumbbell) {
+                weightKg = rawWeight < 10
+                    ? Math.max(2, Math.round(rawWeight))
+                    : Math.round(rawWeight / 2.5) * 2.5;
+                if (weightKg < 2) weightKg = 2;
+            } else {
+                weightKg = rawWeight < 15
+                    ? Math.max(2.5, Math.round(rawWeight / 2.5) * 2.5)
+                    : Math.max(5, Math.round(rawWeight / 2.5) * 2.5);
+            }
 
             return {
                 weightKg,
-                isDumbbell: false,
+                isDumbbell: effectiveIsDumbbell,
                 isWarn,
                 baseRM,
                 ref,
@@ -2684,67 +2686,133 @@
             };
         }
 
+        function stripExisting1RMWeightFromNote(noteStr) {
+            let cleaned = String(noteStr || '')
+                .replace(/^(?:⚠️|🏋️)\s*~\d+(?:\.\d+)?kg(?:\s*\([^)]+\))*\s*(?:[•|]\s*)?/gi, '')
+                .replace(/~?\d+(?:\.\d+)?\s*kg(?:\s*\(mỗi bên\))?/gi, '')
+                .replace(/\(\s*RPE\s*[\d.\-]+\s*\)/gi, '')
+                .replace(/\(\s*80%\s*1RM\s*\)/gi, '')
+                .replace(/^\s*[•|,/-]+\s*/g, '')
+                .replace(/\s*[•|,/-]+\s*$/g, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+            if (/^RPE\s*[\d.\-]+$/i.test(cleaned)) {
+                cleaned = '';
+            }
+            return cleaned;
+        }
+
+        function apply1RMWeightToExerciseItem(item, rms = null, opts = {}) {
+            if (!item || typeof item !== 'object') return null;
+            const res = calculateExerciseWeightFrom1RM(item, rms);
+            if (!res || !(res.weightKg > 0)) return null;
+
+            const shouldOverwriteSets = opts.overwriteSets !== false;
+            const cleanOldNote = stripExisting1RMWeightFromNote(item.note);
+            const sideSuffix = res.isDumbbell ? ' (mỗi bên)' : '';
+            const rpeTag = res.isWarn ? 'Giảm tải RPE 6.5-7' : 'RPE 8';
+            const prefix = res.isWarn
+                ? `⚠️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})`
+                : `🏋️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})`;
+            item.note = cleanOldNote ? `${prefix} • ${cleanOldNote}` : prefix;
+
+            // Đồng bộ mức tạ vào các hiệp tập (setLogs) chưa hoàn thành, luôn bảo toàn các hiệp đã tích done
+            const numSets = Math.max(1, parseInt(item.sets) || 3);
+            if (!Array.isArray(item.setLogs)) item.setLogs = [];
+            const defaultReps = String(item.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
+            while (item.setLogs.length < numSets) {
+                item.setLogs.push({ done: false, weight: String(res.weightKg), reps: defaultReps, setType: 'S' });
+            }
+            if (item.setLogs.length > numSets) {
+                const keptDone = item.setLogs.filter(s => s && s.done);
+                if (keptDone.length <= numSets) {
+                    item.setLogs = item.setLogs.slice(0, numSets);
+                }
+            }
+            let updatedSetsCount = 0;
+            item.setLogs.forEach(s => {
+                if (!s) return;
+                if (!['S', 'W', 'D', 'F'].includes(s.setType)) s.setType = 'S';
+                if (!s.done && (shouldOverwriteSets || !s.weight)) {
+                    s.weight = String(res.weightKg);
+                    updatedSetsCount++;
+                }
+            });
+            return { ...res, updatedSetsCount };
+        }
+
         let _rmDebounceTimer = null;
-        function on1RMInputChange() {
+        function on1RMInputChange(immediate = false) {
             clearTimeout(_rmDebounceTimer);
-            _rmDebounceTimer = setTimeout(() => {
-                autoFillWeightsFrom1RM({ silent: true });
-                saveWorkingDraftToLocal();
-                const b = document.getElementById('rmBench')?.value;
-                const s = document.getElementById('rmSquat')?.value;
-                const d = document.getElementById('rmDeadlift')?.value;
-                recordStudentAuditLog('rm_change', `Cập nhật mức tạ 1RM: Bench ${b}kg, Squat ${s}kg, Deadlift ${d}kg`);
-            }, 350);
+            const runSync = () => {
+                const rms = readCurrent1RMInputs(true);
+                if (rms.bench === null && rms.squat === null && rms.deadlift === null) {
+                    const statusEl = document.getElementById('rmAutoSyncStatus');
+                    if (statusEl) {
+                        statusEl.innerText = '⏳ Nhập mức tạ 1RM hợp lệ (> 0 kg) để hệ thống tự động tính & điền vào lịch tập...';
+                    }
+                    return;
+                }
+                const summary = autoFillWeightsFrom1RM({
+                    silent: true,
+                    overwriteSets: true,
+                    rms
+                });
+                const b = rms.bench ?? '-';
+                const s = rms.squat ?? '-';
+                const d = rms.deadlift ?? '-';
+                if (typeof recordStudentAuditLog === 'function') {
+                    recordStudentAuditLog('rm_change', `Cập nhật mức tạ 1RM: Bench ${b}kg, Squat ${s}kg, Deadlift ${d}kg`);
+                }
+                if (immediate && summary.updatedCount > 0 && typeof showToastNotification === 'function') {
+                    showToastNotification(`🏋️ Đã tự động điền mức tạ 1RM mới cho ${summary.updatedCount} bài tập (${summary.updatedSetsCount} hiệp chưa tập)!`, '⚡');
+                }
+            };
+            if (immediate) {
+                runSync();
+            } else {
+                _rmDebounceTimer = setTimeout(runSync, 220);
+            }
         }
 
         function autoFillWeightsFrom1RM(opts = {}) {
-            const bench1RM = parseFloat(document.getElementById('rmBench')?.value) || 110;
-            const squat1RM = parseFloat(document.getElementById('rmSquat')?.value) || 120;
-            const dead1RM = parseFloat(document.getElementById('rmDeadlift')?.value) || 165;
-            const rms = { bench: bench1RM, squat: squat1RM, deadlift: dead1RM };
+            const rms = opts.rms || readCurrent1RMInputs(false);
+            const overwriteSets = opts.overwriteSets !== false;
 
             let updatedCount = 0;
+            let updatedSetsCount = 0;
             Object.keys(weeklyWorkoutPlan || {}).forEach(dayKey => {
                 const day = weeklyWorkoutPlan[dayKey];
                 if (!day || !Array.isArray(day.items)) return;
                 day.items.forEach(item => {
-                    const res = calculateExerciseWeightFrom1RM(item, rms);
-                    if (res && res.weightKg > 0) {
+                    const applied = apply1RMWeightToExerciseItem(item, rms, { overwriteSets });
+                    if (applied) {
                         updatedCount++;
-                        // Giữ lại ghi chú kỹ thuật gốc nếu có (VD: Drop Sets to Failure, FST-7, Superset...)
-                        let cleanOldNote = String(item.note || '')
-                            .replace(/^(?:⚠️|🏋️)\s*~\d+(?:\.\d+)?kg(?:\s*\([^)]+\))*\s*•?\s*/gi, '')
-                            .replace(/~?\d+(?:\.\d+)?kg\s*(?:\(mỗi bên\))?/gi, '')
-                            .trim();
-
-                        const sideSuffix = res.isDumbbell ? ' (mỗi bên)' : '';
-                        const rpeTag = res.isWarn ? 'Giảm tải RPE 6.5-7' : 'RPE 8';
-                        const prefix = res.isWarn 
-                            ? `⚠️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})` 
-                            : `🏋️ ~${res.weightKg}kg${sideSuffix} (${rpeTag})`;
-                        item.note = cleanOldNote ? `${prefix} • ${cleanOldNote}` : prefix;
-
-                        // Đồng bộ mức tạ vào các hiệp tập (setLogs) chưa hoàn thành
-                        const numSets = Math.max(1, parseInt(item.sets) || 3);
-                        if (!Array.isArray(item.setLogs)) item.setLogs = [];
-                        const defaultReps = String(item.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
-                        while (item.setLogs.length < numSets) {
-                            item.setLogs.push({ done: false, weight: String(res.weightKg), reps: defaultReps });
-                        }
-                        item.setLogs.forEach(s => {
-                            if (!s.done && (!s.weight || opts.overwriteSets)) {
-                                s.weight = String(res.weightKg);
-                            }
-                        });
+                        updatedSetsCount += applied.updatedSetsCount || 0;
                     }
                 });
             });
 
             if (typeof renderCurrentDayWorkout === 'function') renderCurrentDayWorkout();
-            if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
-            if (!opts.silent && typeof showToastNotification === 'function') {
-                showToastNotification(`Đã chuẩn hóa và tự động điền mức tạ cho ${updatedCount} bài tập (Barbell & Dumbbell mỗi bên)!`, '🏋️');
+            if (typeof renderWeeklyVolumeDashboard === 'function') renderWeeklyVolumeDashboard();
+            const focusOverlay = document.getElementById('gymFocusModeOverlay');
+            if (focusOverlay && !focusOverlay.classList.contains('hidden') && typeof renderGymFocusModeUI === 'function') {
+                renderGymFocusModeUI();
             }
+            if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+
+            const statusEl = document.getElementById('rmAutoSyncStatus');
+            if (statusEl) {
+                const timeStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+                statusEl.innerText = updatedCount > 0
+                    ? `✅ Đã tự động đồng bộ mức tạ 1RM cho ${updatedCount} bài tập (${updatedSetsCount} hiệp chưa tập) lúc ${timeStr} — các hiệp đã tích hoàn thành được giữ nguyên.`
+                    : 'ℹ️ Lịch hiện tại chưa có bài tập dùng tạ 1RM để tự động điền (hoặc toàn bộ là bài Bodyweight/Cardio).';
+            }
+
+            if (!opts.silent && typeof showToastNotification === 'function') {
+                showToastNotification(`Đã tự động điền mức tạ 1RM cho ${updatedCount} bài tập (${updatedSetsCount} hiệp chưa tập)!`, '🏋️');
+            }
+            return { updatedCount, updatedSetsCount };
         }
 
         function getAppVersionInfo() {
@@ -3162,13 +3230,19 @@
                         const swapEx = EXERCISE_LIBRARY.find(e => e.id === targetSwapId);
                         if (swapEx) {
                             const oldName = ex.name;
-                            items[idx] = {
+                            const nextItem = {
                                 ...ex,
                                 id: swapEx.id,
                                 name: swapEx.name,
                                 muscle: swapEx.muscle || ex.muscle,
+                                equipment: swapEx.equipment || '',
                                 note: `🔄 Đổi an toàn từ "${oldName.split('(')[0].trim()}" • RPE 7`
                             };
+                            delete nextItem.setLogs;
+                            if (typeof apply1RMWeightToExerciseItem === 'function') {
+                                apply1RMWeightToExerciseItem(nextItem, null, { overwriteSets: true });
+                            }
+                            items[idx] = nextItem;
                             swappedCount++;
                             swapDetails.push(`${oldName.split('(')[0].trim()} ➔ ${swapEx.name.split('(')[0].trim()}`);
                         }
@@ -3306,35 +3380,114 @@
             };
         }
 
+        function selectWorkoutDay(dayKey) {
+            if (!dayKey) return;
+            currentSelectedDay = dayKey;
+            renderDaySelector();
+            renderCurrentDayWorkout();
+        }
+
+        function getShortDayChipCode(dayObj, idx) {
+            const key = String(dayObj?.key || '');
+            const map = { mon: 'T2', tue: 'T3', wed: 'T4', thu: 'T5', fri: 'T6', sat: 'T7', sun: 'CN' };
+            if (map[key]) return map[key];
+            if (key.startsWith('day_') || key.startsWith('d_')) {
+                const num = parseInt(key.replace(/\D/g, ''), 10) || (idx + 1);
+                return `B${num}`;
+            }
+            return String(dayObj?.label || `B${idx + 1}`).split('•')[0].trim().slice(0, 6);
+        }
+
+        function renderWorkoutWeeklySummaryStrip() {
+            const strip = document.getElementById('workoutWeeklySummaryStrip');
+            if (!strip) return;
+            const days = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            let activeDaysCount = 0;
+            let restDaysCount = 0;
+            let totalExercises = 0;
+            let totalSets = 0;
+            let flaggedExercises = 0;
+
+            days.forEach(d => {
+                const dayData = weeklyWorkoutPlan[d.key] || { title: 'Nghỉ', items: [] };
+                const items = Array.isArray(dayData.items) ? dayData.items : [];
+                if (items.length > 0) {
+                    activeDaysCount++;
+                    totalExercises += items.length;
+                    items.forEach(item => {
+                        const rawSets = parseInt(item.sets) || 0;
+                        totalSets += (typeof getDeloadEffectiveSets === 'function') ? getDeloadEffectiveSets(rawSets) : rawSets;
+                        if (typeof getExerciseWarnings === 'function' && getExerciseWarnings(item.id || item.name).length > 0) {
+                            flaggedExercises++;
+                        }
+                    });
+                } else {
+                    restDaysCount++;
+                }
+            });
+
+            const modeLabel = (typeof workoutSplitMode !== 'undefined' && workoutSplitMode === 'rolling')
+                ? `Chu kỳ ${days.length} buổi`
+                : 'Tổng quan tuần';
+
+            strip.innerHTML = `
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-semibold text-slate-600">
+                    <span class="font-extrabold text-slate-900">${modeLabel}:</span>
+                    <span><strong class="text-slate-900">${activeDaysCount}</strong> buổi tập</span>
+                    <span class="text-slate-300">·</span>
+                    <span><strong class="text-slate-700">${restDaysCount}</strong> ngày nghỉ</span>
+                    <span class="text-slate-300">·</span>
+                    <span><strong class="text-slate-900">${totalExercises}</strong> bài</span>
+                    <span class="text-slate-300">·</span>
+                    <span><strong class="text-orange-600">${totalSets}</strong> hiệp</span>
+                </div>
+                ${flaggedExercises > 0
+                    ? `<span class="text-[11px] font-bold text-rose-700">⚠️ ${flaggedExercises} bài cần lưu ý chấn thương</span>`
+                    : `<span class="text-[11px] text-slate-400">Vuốt ngang để chọn buổi</span>`
+                }
+            `;
+        }
+
         function renderDaySelector() {
             const bar = document.getElementById('daySelectorBar');
             if (!bar) return;
             bar.innerHTML = '';
+            bar.className = 'flex items-stretch gap-1.5 overflow-x-auto pb-1 no-scrollbar no-print';
             const days = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
-            days.forEach(d => {
+            days.forEach((d, idx) => {
                 const dayData = weeklyWorkoutPlan[d.key] || { title: 'Nghỉ', items: [] };
+                const items = Array.isArray(dayData.items) ? dayData.items : [];
                 const isSelected = d.key === currentSelectedDay;
-                
+                const isRest = items.length === 0;
+                const shortCode = getShortDayChipCode(d, idx);
+
                 let redCount = 0;
-                dayData.items.forEach(item => {
+                items.forEach(item => {
                     if (getExerciseWarnings(item.id || item.name).length > 0) redCount++;
                 });
 
+                const rawTitle = String(dayData.title || '').trim();
+                const shortFocus = isRest
+                    ? 'Nghỉ ngơi'
+                    : (rawTitle ? rawTitle.split('(')[0].replace(/^Buổi\s*\d+\s*[:•-]\s*/i, '').trim() : 'Buổi tập');
+
                 const btn = document.createElement('button');
-                btn.onclick = () => { currentSelectedDay = d.key; renderDaySelector(); renderCurrentDayWorkout(); };
-                btn.className = `p-2.5 rounded-xl border text-left transition ${isSelected ? 'day-active shadow-md' : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-zinc-300'}`;
+                btn.type = 'button';
+                btn.onclick = () => selectWorkoutDay(d.key);
+                btn.className = `day-strip-tab ${isSelected ? 'day-strip-tab-active' : (isRest ? 'day-strip-tab-rest' : '')}`;
                 btn.innerHTML = `
-                    <div class="text-xs font-bold flex justify-between items-center">
-                        <span>${d.label}</span>
-                        <div class="flex items-center gap-1">
-                            ${redCount > 0 ? `<span class="bg-zinc-900 text-white text-[10px] px-1.5 py-0.5 rounded font-bold">⚠️${redCount}</span>` : ''}
-                            <span class="text-[10px] px-1.5 py-0.5 rounded ${isSelected ? 'bg-black/20 text-white' : 'bg-slate-200 text-slate-700'}">${dayData.items.length} bài</span>
+                    <div class="flex items-center justify-between gap-2 text-xs font-extrabold leading-tight">
+                        <span>${shortCode}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            ${redCount > 0 ? `<span class="bg-rose-600 text-white text-[10px] px-1 py-0.5 rounded font-black leading-none" title="${redCount} bài có cảnh báo chấn thương">!${redCount}</span>` : ''}
+                            <span class="day-strip-count text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${isSelected ? 'bg-orange-600 text-white' : (isRest ? 'bg-slate-200/70 text-slate-500' : 'bg-slate-100 text-slate-700')}">${isRest ? 'Nghỉ' : `${items.length} bài`}</span>
                         </div>
                     </div>
-                    <div class="text-[11px] truncate mt-1 ${isSelected ? 'text-zinc-200' : 'text-slate-500'}">${dayData.title || 'Chưa đặt tên'}</div>
+                    <div class="day-strip-sub text-[11px] font-medium truncate mt-1 ${isSelected ? 'text-zinc-200' : (isRest ? 'text-slate-400' : 'text-slate-500')}">${escapeHtmlVi(shortFocus)}</div>
                 `;
                 bar.appendChild(btn);
             });
+            renderWorkoutWeeklySummaryStrip();
         }
 
         function updateDayTitle(val) {
@@ -3416,15 +3569,22 @@
             const warns = getExerciseWarnings(ex.id);
             const autoNote = warns.length > 0 ? '⚠️ Hạ RPE 6.5-7 (Lưu ý chấn thương)' : (selectedInjuries.length > 0 ? 'RPE 7.5' : 'RPE 8');
 
-            weeklyWorkoutPlan[currentSelectedDay].items.push({
+            const newItem = {
                 id: ex.id,
                 name: ex.name,
                 muscle: ex.muscle,
+                equipment: ex.equipment || '',
                 sets: ex.defaultSets,
                 reps: ex.defaultReps,
                 note: autoNote,
-                rest: warns.length > 0 ? Math.max(120, ex.defaultRest) : ex.defaultRest
-            });
+                rest: warns.length > 0 ? Math.max(120, ex.defaultRest) : ex.defaultRest,
+                tempo: ex.defaultTempo || '3-0-1-0',
+                rir: ex.defaultRir || '1-2 RIR'
+            };
+            if (typeof apply1RMWeightToExerciseItem === 'function') {
+                apply1RMWeightToExerciseItem(newItem, null, { overwriteSets: true });
+            }
+            weeklyWorkoutPlan[currentSelectedDay].items.push(newItem);
             renderCurrentDayWorkout();
             renderDaySelector();
             saveWorkingDraftToLocal();
@@ -3435,7 +3595,10 @@
             const name = document.getElementById('customExName').value.trim();
             const muscle = document.getElementById('customExMuscle').value;
             if (!name) return showToastNotification('Vui lòng nhập tên bài tập!', '⚠️');
-            weeklyWorkoutPlan[currentSelectedDay].items.push({
+            if (!weeklyWorkoutPlan[currentSelectedDay]) {
+                weeklyWorkoutPlan[currentSelectedDay] = { title: 'Buổi tập tùy chỉnh', items: [] };
+            }
+            const newItem = {
                 id: 'custom_' + Date.now(),
                 name: name,
                 muscle: muscle,
@@ -3443,7 +3606,11 @@
                 reps: '10-12',
                 note: selectedInjuries.length > 0 ? 'RPE 7-7.5' : 'RPE 8',
                 rest: 75
-            });
+            };
+            if (typeof apply1RMWeightToExerciseItem === 'function') {
+                apply1RMWeightToExerciseItem(newItem, null, { overwriteSets: true });
+            }
+            weeklyWorkoutPlan[currentSelectedDay].items.push(newItem);
             document.getElementById('customExName').value = '';
             renderCurrentDayWorkout();
             renderDaySelector();
@@ -3998,6 +4165,9 @@
                         sun: { title: 'Nghỉ ngơi', items: [] }
                     };
                 }
+                // Đảm bảo các mẫu chuẩn 7 ngày (PPL / Upper-Lower / Full Body) luôn chuyển về chế độ Calendar Thứ 2–CN
+                workoutSplitMode = 'calendar';
+                currentSelectedDay = 'mon';
                 renderWorkoutProgramBanner(tpl);
             }
             if (selectedInjuries.length > 0) autoAdjustScheduleRPE();
@@ -4015,7 +4185,11 @@
             if (lockedName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
                 const profs = getProfiles();
                 if (profs[lockedName]) {
+                    const curRMs = readCurrent1RMInputs(false);
                     profs[lockedName].workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+                    profs[lockedName].rmBench = curRMs.bench;
+                    profs[lockedName].rmSquat = curRMs.squat;
+                    profs[lockedName].rmDeadlift = curRMs.deadlift;
                     profs[lockedName].selectedWorkoutProgramKey = selectedWorkoutProgramKey || '';
                     profs[lockedName].workoutSplitMode = workoutSplitMode || 'calendar';
                     profs[lockedName].workoutLockedByAdmin = true;
@@ -4025,7 +4199,7 @@
                     if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
                         pushAllDataToCloud(false, { changedSections: ['workout'] }).catch(() => {});
                     }
-                    showToastNotification(`🔒 Đã lưu cố định giáo án cho hồ sơ "${lockedName}"!`, '✅');
+                    showToastNotification(`🔒 Đã lưu cố định giáo án & tự điền mức tạ 1RM cho "${lockedName}"!`, '✅');
                 }
             }
         }
@@ -5908,34 +6082,38 @@
         // =========================================================================
         let currentPtPackage = {
             totalSessions: 24,
-            usedSessions: 18,
-            startDate: '2026-10-01',
-            expiryDate: '2026-12-31',
+            usedSessions: 0,
+            startDate: '',
+            expiryDate: '',
             paymentStatus: 'paid', // 'paid' | 'installment' | 'unpaid'
-            attendanceLog: ['2026-11-02', '2026-11-04']
+            pricePerSession: 0,
+            attendanceLog: []
         };
 
         function getDefaultPtPackage() {
             return {
                 totalSessions: 24,
-                usedSessions: 18,
-                startDate: '2026-10-01',
-                expiryDate: '2026-12-31',
+                usedSessions: 0,
+                startDate: '',
+                expiryDate: '',
                 paymentStatus: 'paid',
-                attendanceLog: ['2026-11-02', '2026-11-04']
+                pricePerSession: 0,
+                attendanceLog: []
             };
         }
 
         function normalizePtPackage(pkg) {
             const def = getDefaultPtPackage();
             if (!pkg || typeof pkg !== 'object') return def;
+            const parsedUsed = parseInt(pkg.usedSessions, 10);
             return {
-                totalSessions: Math.max(1, parseInt(pkg.totalSessions) || def.totalSessions),
-                usedSessions: Math.max(0, parseInt(pkg.usedSessions) ?? def.usedSessions),
-                startDate: pkg.startDate || def.startDate,
-                expiryDate: pkg.expiryDate || def.expiryDate,
+                totalSessions: Math.max(1, parseInt(pkg.totalSessions, 10) || def.totalSessions),
+                usedSessions: Number.isFinite(parsedUsed) && parsedUsed >= 0 ? parsedUsed : def.usedSessions,
+                startDate: pkg.startDate || '',
+                expiryDate: pkg.expiryDate || '',
                 paymentStatus: ['paid', 'installment', 'unpaid'].includes(pkg.paymentStatus) ? pkg.paymentStatus : def.paymentStatus,
-                attendanceLog: Array.isArray(pkg.attendanceLog) ? [...pkg.attendanceLog] : [...def.attendanceLog]
+                pricePerSession: Math.max(0, parseInt(pkg.pricePerSession, 10) || 0),
+                attendanceLog: Array.isArray(pkg.attendanceLog) ? [...pkg.attendanceLog] : []
             };
         }
 
@@ -6038,9 +6216,10 @@
             currentPtPackage = normalizePtPackage({
                 totalSessions: parseInt(document.getElementById('ptPkgTotalSessions')?.value) || 24,
                 usedSessions: parseInt(document.getElementById('ptPkgUsedSessions')?.value) || 0,
-                startDate: document.getElementById('ptPkgStartDate')?.value || '2026-10-01',
-                expiryDate: document.getElementById('ptPkgExpiryDate')?.value || '2026-12-31',
+                startDate: document.getElementById('ptPkgStartDate')?.value || '',
+                expiryDate: document.getElementById('ptPkgExpiryDate')?.value || '',
                 paymentStatus: document.getElementById('ptPkgPaymentStatus')?.value || 'paid',
+                pricePerSession: currentPtPackage.pricePerSession || 0,
                 attendanceLog: currentPtPackage.attendanceLog || []
             });
             renderPtPackageHeaderUI();
@@ -6281,9 +6460,9 @@
             injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? JSON.parse(JSON.stringify(p.injuryAssessments)) : {};
             painHistoryLogs = Array.isArray(p.painHistoryLogs) ? JSON.parse(JSON.stringify(p.painHistoryLogs)) : [];
             document.getElementById('clinicalNotes').value = p.clinicalNotes || '';
-            if (p.rmBench !== undefined && document.getElementById('rmBench')) document.getElementById('rmBench').value = p.rmBench;
-            if (p.rmSquat !== undefined && document.getElementById('rmSquat')) document.getElementById('rmSquat').value = p.rmSquat;
-            if (p.rmDeadlift !== undefined && document.getElementById('rmDeadlift')) document.getElementById('rmDeadlift').value = p.rmDeadlift;
+            if (document.getElementById('rmBench')) document.getElementById('rmBench').value = (p.rmBench !== undefined && p.rmBench !== '') ? p.rmBench : 110;
+            if (document.getElementById('rmSquat')) document.getElementById('rmSquat').value = (p.rmSquat !== undefined && p.rmSquat !== '') ? p.rmSquat : 120;
+            if (document.getElementById('rmDeadlift')) document.getElementById('rmDeadlift').value = (p.rmDeadlift !== undefined && p.rmDeadlift !== '') ? p.rmDeadlift : 165;
             currentWeightLogs = p.weightLogs || [];
             if (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0) {
                 const clonedPlan = JSON.parse(JSON.stringify(p.workoutPlan));
@@ -6743,29 +6922,57 @@ function loadSelectedProfile() {
                 }
             }
 
-            currentWeightLogs.slice().reverse().forEach((item, revIdx) => {
-                const origIdx = currentWeightLogs.length - 1 - revIdx;
-                const prevItem = origIdx > 0 ? currentWeightLogs[origIdx - 1] : null;
-                const stepDiff = prevItem ? +(item.weight - prevItem.weight).toFixed(1) : 0;
-                const diffTag = prevItem
-                    ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${stepDiff < 0 ? 'bg-zinc-100 text-black' : (stepDiff > 0 ? 'bg-zinc-100 text-black' : 'bg-slate-200 text-slate-600')}">${stepDiff > 0 ? '+' : ''}${stepDiff}kg</span>`
-                    : `<span class="text-[10px] text-slate-400">Mốc đầu</span>`;
+            if (currentWeightLogs.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-slate-400 italic py-2.5">Chưa có mốc cân nặng thực tế nào được ghi nhận.</div>`;
+            } else {
+                currentWeightLogs.slice().reverse().forEach((item, revIdx) => {
+                    const origIdx = currentWeightLogs.length - 1 - revIdx;
+                    const prevItem = origIdx > 0 ? currentWeightLogs[origIdx - 1] : null;
+                    const stepDiff = prevItem ? +(item.weight - prevItem.weight).toFixed(1) : 0;
+                    const diffTag = prevItem
+                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${stepDiff < 0 ? 'bg-zinc-100 text-black' : (stepDiff > 0 ? 'bg-zinc-100 text-black' : 'bg-slate-200 text-slate-600')}">${stepDiff > 0 ? '+' : ''}${stepDiff}kg</span>`
+                        : `<span class="text-[10px] text-slate-400">Mốc đầu</span>`;
 
-                const row = document.createElement('div');
-                row.className = 'flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200';
-                row.innerHTML = `
-                    <span class="text-slate-600">📅 ${item.date}</span>
-                    <div class="flex items-center gap-2">
-                        ${diffTag}
-                        <strong class="text-zinc-900 font-extrabold">${item.weight} kg</strong>
-                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-xs min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition no-print" title="Xóa mốc này">✕</button>
-                    </div>
-                `;
-                listEl.appendChild(row);
-            });
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200';
+                    row.innerHTML = `
+                        <span class="text-slate-600">📅 ${item.date}</span>
+                        <div class="flex items-center gap-2">
+                            ${diffTag}
+                            <strong class="text-zinc-900 font-extrabold">${item.weight} kg</strong>
+                            <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-xs min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition no-print" title="Xóa mốc này">✕</button>
+                        </div>
+                    `;
+                    listEl.appendChild(row);
+                });
+            }
+            if (typeof updateQuickWeightBaseLabel === 'function') updateQuickWeightBaseLabel();
         }
 
         function renderWeightChart() {
+            const canvas = document.getElementById('weightChart');
+            const canvasWrap = document.getElementById('weightChartCanvasWrap');
+            const emptyState = document.getElementById('weightChartEmptyState');
+
+            if (weightChartInstance) {
+                weightChartInstance.destroy();
+                weightChartInstance = null;
+            }
+            if (canvas && typeof Chart !== 'undefined' && typeof Chart.getChart === 'function') {
+                const existingWeightChart = Chart.getChart(canvas);
+                if (existingWeightChart) existingWeightChart.destroy();
+            }
+
+            if (!Array.isArray(currentWeightLogs) || currentWeightLogs.length === 0) {
+                if (canvasWrap) canvasWrap.classList.add('hidden');
+                if (emptyState) emptyState.classList.remove('hidden');
+                if (typeof updateQuickWeightBaseLabel === 'function') updateQuickWeightBaseLabel();
+                return;
+            }
+
+            if (canvasWrap) canvasWrap.classList.remove('hidden');
+            if (emptyState) emptyState.classList.add('hidden');
+
             if (typeof Chart === 'undefined') {
                 if (typeof showToastNotification === 'function' && !window._offlineWeightChartNotified) {
                     window._offlineWeightChartNotified = true;
@@ -6773,21 +6980,13 @@ function loadSelectedProfile() {
                 }
                 return;
             }
-            const canvas = document.getElementById('weightChart');
-            if (!canvas || typeof Chart === 'undefined') return;
+            if (!canvas) return;
             const ctx = canvas.getContext('2d');
             const labels = currentWeightLogs.map(item => item.date.slice(5));
             const data = currentWeightLogs.map(item => item.weight);
             const maData = computeMovingAverageSeries(data, 3);
-            const targetW = parseFloat(document.getElementById('targetWeight').value) || 68;
-            const targetLine = labels.map(() => targetW);
-
-            if (weightChartInstance) {
-                weightChartInstance.destroy();
-                weightChartInstance = null;
-            }
-            const existingWeightChart = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : null;
-            if (existingWeightChart) existingWeightChart.destroy();
+            const targetW = parseFloat(document.getElementById('targetWeight')?.value) || 0;
+            const targetLine = targetW > 0 ? labels.map(() => targetW) : null;
 
             if (Chart.defaults && Chart.defaults.font) {
                 Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
@@ -6802,42 +7001,46 @@ function loadSelectedProfile() {
             const trendBorderColor = isDark ? '#38bdf8' : '#0ea5e9';
             const targetBorderColor = isDark ? '#34d399' : '#10b981';
 
+            const datasets = [
+                {
+                    label: 'Cân ngày (kg)',
+                    data: data,
+                    borderColor: dailyBorderColor,
+                    backgroundColor: dailyBgFill,
+                    pointBackgroundColor: dailyBorderColor,
+                    borderWidth: 2,
+                    pointRadius: 3.5,
+                    fill: true,
+                    tension: 0.25
+                },
+                {
+                    label: 'Xu hướng (Trend)',
+                    data: maData,
+                    borderColor: trendBorderColor,
+                    pointBackgroundColor: trendBorderColor,
+                    borderWidth: 2.5,
+                    pointRadius: 2,
+                    fill: false,
+                    tension: 0.4
+                }
+            ];
+            if (targetLine) {
+                datasets.push({
+                    label: 'Mục tiêu',
+                    data: targetLine,
+                    borderColor: targetBorderColor,
+                    borderDash: [5, 5],
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    fill: false
+                });
+            }
+
             weightChartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: labels,
-                    datasets: [
-                        {
-                            label: 'Cân ngày (kg)',
-                            data: data,
-                            borderColor: dailyBorderColor,
-                            backgroundColor: dailyBgFill,
-                            pointBackgroundColor: dailyBorderColor,
-                            borderWidth: 2,
-                            pointRadius: 3.5,
-                            fill: true,
-                            tension: 0.25
-                        },
-                        {
-                            label: 'Xu hướng (Trend)',
-                            data: maData,
-                            borderColor: trendBorderColor,
-                            pointBackgroundColor: trendBorderColor,
-                            borderWidth: 2.5,
-                            pointRadius: 2,
-                            fill: false,
-                            tension: 0.4
-                        },
-                        {
-                            label: 'Mục tiêu',
-                            data: targetLine,
-                            borderColor: targetBorderColor,
-                            borderDash: [5, 5],
-                            borderWidth: 1.5,
-                            pointRadius: 0,
-                            fill: false
-                        }
-                    ]
+                    datasets: datasets
                 },
                 options: {
                     responsive: true,
@@ -6848,7 +7051,7 @@ function loadSelectedProfile() {
                                 boxWidth: 10,
                                 padding: 10,
                                 color: legendTextColor,
-                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '700' }
+                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' }
                             }
                         }
                     },
@@ -6859,12 +7062,12 @@ function loadSelectedProfile() {
                                 maxTicksLimit: 6,
                                 autoSkip: true,
                                 color: axisTickColor,
-                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' }
+                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' }
                             }
                         },
                         y: {
                             grid: { color: gridLineColor },
-                            ticks: { color: axisTickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' } }
+                            ticks: { color: axisTickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' } }
                         }
                     }
                 }
@@ -6885,13 +7088,14 @@ function loadSelectedProfile() {
             }
 
             const prev = bodyMeasurementLogs.length > 0 ? bodyMeasurementLogs[bodyMeasurementLogs.length - 1] : {};
+            const keepOrNull = (val, prevVal) => (val > 0 ? val : (parseFloat(prevVal) > 0 ? parseFloat(prevVal) : null));
             const entry = {
                 date: dateVal,
-                waist: waist || prev.waist || 78,
-                hip: hip || prev.hip || 94,
-                chest: chest || prev.chest || 96,
-                arm: arm || prev.arm || 34,
-                thigh: thigh || prev.thigh || 55
+                waist: keepOrNull(waist, prev.waist),
+                hip: keepOrNull(hip, prev.hip),
+                chest: keepOrNull(chest, prev.chest),
+                arm: keepOrNull(arm, prev.arm),
+                thigh: keepOrNull(thigh, prev.thigh)
             };
 
             bodyMeasurementLogs.push(entry);
@@ -6960,8 +7164,19 @@ function loadSelectedProfile() {
             const latest = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
 
             deltaGrid.innerHTML = metrics.map(m => {
-                const curVal = latest[m.key] || 0;
-                const initVal = first[m.key] || curVal;
+                const curVal = parseFloat(latest[m.key]);
+                const hasCur = Number.isFinite(curVal) && curVal > 0;
+                if (!hasCur) {
+                    return `
+                        <div class="bg-slate-50 p-2 rounded-xl border border-slate-200 flex flex-col justify-between">
+                            <span class="text-[10px] text-slate-500 font-semibold">${m.label}</span>
+                            <strong class="text-sm font-extrabold text-slate-400 my-0.5">-- <span class="text-[10px] font-normal">cm</span></strong>
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-400">Chưa đo</span>
+                        </div>
+                    `;
+                }
+                const firstRecorded = bodyMeasurementLogs.find(l => Number.isFinite(parseFloat(l[m.key])) && parseFloat(l[m.key]) > 0);
+                const initVal = firstRecorded ? parseFloat(firstRecorded[m.key]) : curVal;
                 const diff = +(curVal - initVal).toFixed(1);
                 const sign = diff > 0 ? '+' : '';
                 let badgeClass = 'bg-slate-100 text-slate-600';
@@ -6978,30 +7193,38 @@ function loadSelectedProfile() {
                 `;
             }).join('');
 
-            if (whrBar && latest.waist > 0 && latest.hip > 0) {
-                const whr = +(latest.waist / latest.hip).toFixed(2);
-                const gender = document.getElementById('gender')?.value || 'male';
-                let whrStatus = '';
-                if (gender === 'female') {
-                    whrStatus = whr <= 0.75 ? '🔥 Tỷ lệ Đồng hồ cát lý tưởng (Rất săn chắc)' : (whr <= 0.84 ? '✅ Tỷ lệ Cân đối & An toàn tim mạch' : '⚠️ Mỡ nội tạng vùng bụng hơi cao (Mục tiêu WHR < 0.80)');
+            const latestWaist = parseFloat(latest.waist) || 0;
+            const latestHip = parseFloat(latest.hip) || 0;
+            if (whrBar) {
+                if (latestWaist > 0 && latestHip > 0) {
+                    const whr = +(latestWaist / latestHip).toFixed(2);
+                    const gender = document.getElementById('gender')?.value || 'male';
+                    let whrStatus = '';
+                    if (gender === 'female') {
+                        whrStatus = whr <= 0.75 ? '🔥 Tỷ lệ Đồng hồ cát lý tưởng (Rất săn chắc)' : (whr <= 0.84 ? '✅ Tỷ lệ Cân đối & An toàn tim mạch' : '⚠️ Mỡ nội tạng vùng bụng hơi cao (Mục tiêu WHR < 0.80)');
+                    } else {
+                        whrStatus = whr <= 0.85 ? '🔥 Tỷ lệ V-Taper thể thao (Bụng gọn)' : (whr <= 0.92 ? '✅ Tỷ lệ Cân đối & An toàn' : '⚠️ Mỡ bụng nội tạng cao (Mục tiêu WHR < 0.88)');
+                    }
+                    const firstWaistLog = bodyMeasurementLogs.find(l => parseFloat(l.waist) > 0);
+                    const waistDiff = firstWaistLog ? +(latestWaist - parseFloat(firstWaistLog.waist)).toFixed(1) : 0;
+                    whrBar.innerHTML = `📐 <strong>Tỷ lệ Eo / Mông (WHR): ${whr}</strong> — ${whrStatus} ${waistDiff < 0 ? `• 🎉 Đã giảm <strong>${Math.abs(waistDiff)} cm vòng eo</strong> so với đầu kỳ!` : ''}`;
                 } else {
-                    whrStatus = whr <= 0.85 ? '🔥 Tỷ lệ V-Taper thể thao (Bụng gọn)' : (whr <= 0.92 ? '✅ Tỷ lệ Cân đối & An toàn' : '⚠️ Mỡ bụng nội tạng cao (Mục tiêu WHR < 0.88)');
+                    whrBar.innerHTML = '📏 Nhập đủ cả <strong>Vòng Eo &amp; Vòng Mông</strong> để tính tỷ lệ <strong>Eo/Mông (WHR)</strong> chính xác.';
                 }
-                const waistDiff = +(latest.waist - first.waist).toFixed(1);
-                whrBar.innerHTML = `📐 <strong>Tỷ lệ Eo / Mông (WHR): ${whr}</strong> — ${whrStatus} ${waistDiff < 0 ? `• 🎉 Đã giảm <strong>${Math.abs(waistDiff)} cm vòng eo</strong> so với đầu kỳ!` : ''}`;
             }
 
+            const fmtMeas = (v) => (Number.isFinite(parseFloat(v)) && parseFloat(v) > 0 ? parseFloat(v) : '--');
             listEl.innerHTML = bodyMeasurementLogs.slice().reverse().map((item, revIdx) => {
                 const origIdx = bodyMeasurementLogs.length - 1 - revIdx;
                 return `
                     <div class="flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
                         <span class="text-slate-500 font-medium">📅 ${item.date}</span>
                         <div class="flex items-center gap-2 text-[11px]">
-                            <span>Eo: <strong class="text-zinc-900">${item.waist}</strong></span>
-                            <span>Mông: <strong class="text-zinc-900">${item.hip}</strong></span>
-                            <span>Ngực: <strong>${item.chest}</strong></span>
-                            <span>Tay: <strong>${item.arm}</strong></span>
-                            <span>Đùi: <strong>${item.thigh}</strong></span>
+                            <span>Eo: <strong class="text-zinc-900">${fmtMeas(item.waist)}</strong></span>
+                            <span>Mông: <strong class="text-zinc-900">${fmtMeas(item.hip)}</strong></span>
+                            <span>Ngực: <strong>${fmtMeas(item.chest)}</strong></span>
+                            <span>Tay: <strong>${fmtMeas(item.arm)}</strong></span>
+                            <span>Đùi: <strong>${fmtMeas(item.thigh)}</strong></span>
                             <button type="button" onclick="removeSingleBodyMeasurement(${origIdx})" class="text-slate-300 hover:text-zinc-900 font-bold pl-1 no-print">✕</button>
                         </div>
                     </div>
@@ -7081,8 +7304,8 @@ function loadSelectedProfile() {
                         }
                     },
                     scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#64748b' } },
-                        y: { grid: { color: '#e2e8f0' }, ticks: { font: { size: 10 }, color: '#64748b', callback: v => v + 'cm' } }
+                        x: { grid: { display: false }, ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' }, color: '#64748b' } },
+                        y: { grid: { color: '#e2e8f0' }, ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' }, color: '#64748b', callback: v => v + 'cm' } }
                     }
                 }
             });
@@ -8010,8 +8233,14 @@ function loadSelectedProfile() {
                         const nextPlanStr = JSON.stringify(clonedPlan);
                         const prevProgKey = profiles[activeProfName].selectedWorkoutProgramKey || '';
                         const prevSplit = profiles[activeProfName].workoutSplitMode || 'calendar';
-                        if (prevPlanStr !== nextPlanStr || prevProgKey !== (selectedWorkoutProgramKey || '') || prevSplit !== (workoutSplitMode || 'calendar')) {
+                        const rmChanged = String(profiles[activeProfName].rmBench ?? '') !== String(currentDraft.rmBench ?? '') ||
+                            String(profiles[activeProfName].rmSquat ?? '') !== String(currentDraft.rmSquat ?? '') ||
+                            String(profiles[activeProfName].rmDeadlift ?? '') !== String(currentDraft.rmDeadlift ?? '');
+                        if (prevPlanStr !== nextPlanStr || prevProgKey !== (selectedWorkoutProgramKey || '') || prevSplit !== (workoutSplitMode || 'calendar') || rmChanged) {
                             profiles[activeProfName].workoutPlan = clonedPlan;
+                            profiles[activeProfName].rmBench = currentDraft.rmBench;
+                            profiles[activeProfName].rmSquat = currentDraft.rmSquat;
+                            profiles[activeProfName].rmDeadlift = currentDraft.rmDeadlift;
                             profiles[activeProfName].selectedWorkoutProgramKey = selectedWorkoutProgramKey || '';
                             profiles[activeProfName].workoutSplitMode = workoutSplitMode || 'calendar';
                             profiles[activeProfName].workoutLockedByAdmin = true;
@@ -9142,20 +9371,27 @@ function loadSelectedProfile() {
             const nextEx = EXERCISE_LIBRARY.find(e => e.id === newExId);
             if (!nextEx) return;
 
-            plan.items[idx] = {
+            const cleanNoteForSwap = (typeof stripExisting1RMWeightFromNote === 'function')
+                ? (stripExisting1RMWeightFromNote(currentEx.note) || 'RPE 8')
+                : 'RPE 8';
+            const swappedItem = {
                 id: nextEx.id,
                 name: nextEx.name,
                 muscle: nextEx.muscle,
                 equipment: nextEx.equipment || '',
                 sets: currentEx.sets || nextEx.defaultSets,
                 reps: currentEx.reps || nextEx.defaultReps,
-                note: currentEx.note || 'RPE 8',
+                note: cleanNoteForSwap,
                 rest: currentEx.rest || nextEx.defaultRest,
-                tempo: currentEx.tempo || '3-0-1-0',
-                rir: currentEx.rir || '1-2 RIR',
+                tempo: currentEx.tempo || nextEx.defaultTempo || '3-0-1-0',
+                rir: currentEx.rir || nextEx.defaultRir || '1-2 RIR',
                 techniqueTag: currentEx.techniqueTag || '',
                 linkedWithNext: !!currentEx.linkedWithNext
             };
+            if (typeof apply1RMWeightToExerciseItem === 'function') {
+                apply1RMWeightToExerciseItem(swappedItem, null, { overwriteSets: true });
+            }
+            plan.items[idx] = swappedItem;
             closeBusyMachineSwapModal();
             renderCurrentDayWorkout();
             renderDaySelector();
@@ -9163,7 +9399,7 @@ function loadSelectedProfile() {
                 renderGymFocusModeUI();
             }
             saveWorkingDraftToLocal();
-            showToastNotification(`🔀 Máy bận: Đã đổi sang "${nextEx.name}"!`, '🔀');
+            showToastNotification(`🔀 Máy bận: Đã đổi sang "${nextEx.name}" & tự cập nhật mức tạ 1RM!`, '🔀');
         }
 
         function cycleExerciseTechniqueTag(idx) {
@@ -9288,6 +9524,7 @@ function loadSelectedProfile() {
                     exerciseMetrics[key] = {
                         key,
                         name: ex.name,
+                        muscle: ex.muscle || '',
                         bestWeight: bestW,
                         bestReps: bestR,
                         e1RM: est1RM,
@@ -9306,9 +9543,12 @@ function loadSelectedProfile() {
                 ? Math.max(1, Math.round((Date.now() - focusSessionStartTime) / 60000))
                 : estimateWorkoutDurationMinutes(plan.items);
 
+            const nowEpochMs = Date.now();
             const sessionEntry = {
-                id: 'sess_' + Date.now(),
-                date: new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
+                id: 'sess_' + nowEpochMs,
+                timestampMs: nowEpochMs,
+                dateIso: new Date(nowEpochMs).toISOString().slice(0, 10),
+                date: new Date(nowEpochMs).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
                 dayLabel: dayObj ? dayObj.label : 'Buổi tập',
                 title: plan.title || 'Buổi tập Gym',
                 setsDone: `${completedSetsCount}/${totalSetsCount}`,
@@ -9706,8 +9946,8 @@ function loadSelectedProfile() {
                         }
                     },
                     scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 10 }, color: '#64748b' } },
-                        y: { grid: { color: '#e2e8f0' }, ticks: { font: { size: 10 }, color: '#64748b' } }
+                        x: { grid: { display: false }, ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' }, color: '#64748b' } },
+                        y: { grid: { color: '#e2e8f0' }, ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' }, color: '#64748b' } }
                     }
                 }
             });
@@ -10036,7 +10276,7 @@ function loadSelectedProfile() {
             if (remPerSide <= 0) return { perSide: 0, plates: [], remainder: 0 };
             const availablePlates = [
                 { w: 20, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-14' },
-                { w: 15, color: 'bg-zinc-900 text-slate-900 border-zinc-300', h: 'h-12' },
+                { w: 15, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-12' },
                 { w: 10, color: 'bg-zinc-900 text-white border-zinc-300', h: 'h-11' },
                 { w: 5, color: 'bg-slate-100 text-slate-900 border-slate-300', h: 'h-10' },
                 { w: 2.5, color: 'bg-slate-700 text-white border-slate-500', h: 'h-9' },
@@ -10188,6 +10428,63 @@ function loadSelectedProfile() {
             document.getElementById('exerciseDemoModal')?.classList.add('hidden');
         }
 
+        function closeAllExerciseRowToolsMenus() {
+            if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+            document.querySelectorAll('.ex-tools-menu-panel').forEach(el => el.classList.add('hidden'));
+        }
+
+        function toggleExerciseRowToolsMenu(menuId, evt) {
+            if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+            const target = document.getElementById(menuId);
+            if (!target) return;
+            const willOpen = target.classList.contains('hidden');
+            closeAllExerciseRowToolsMenus();
+            if (willOpen) target.classList.remove('hidden');
+        }
+
+        if (typeof document !== 'undefined' && !window._exToolsClickOutsideBound) {
+            window._exToolsClickOutsideBound = true;
+            document.addEventListener('click', (e) => {
+                if (e.target && typeof e.target.closest === 'function' && (e.target.closest('.ex-tools-menu-panel') || e.target.closest('[data-ex-tools-toggle]'))) {
+                    return;
+                }
+                closeAllExerciseRowToolsMenus();
+            });
+        }
+
+        function buildExerciseToolsMenuHtml(menuId, idx, ex, origEx, safeExKey, canEditWorkout, totalItems) {
+            const techTag = ex.techniqueTag || '';
+            const tempoVal = String(ex.tempo || '3-0-1-0').replace(/"/g, '&quot;');
+            const rirVal = String(ex.rir || '1-2 RIR').replace(/"/g, '&quot;');
+            return `
+                <div class="relative inline-block no-print">
+                    <button type="button" data-ex-tools-toggle="${menuId}" onclick="toggleExerciseRowToolsMenu('${menuId}', event)" class="min-w-[34px] min-h-[30px] px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-extrabold transition flex items-center justify-center" title="Công cụ bài tập (Mẫu tập, Lắp tạ, Đổi bài, Tempo/RIR...)">⋯</button>
+                    <div id="${menuId}" class="hidden ex-tools-menu-panel space-y-0.5" onclick="event.stopPropagation()">
+                        <button type="button" onclick="closeAllExerciseRowToolsMenus(); openExerciseDemoModal('${safeExKey}')" class="ex-tools-menu-item">🎥 Xem mẫu tập &amp; kỹ thuật</button>
+                        <button type="button" onclick="closeAllExerciseRowToolsMenus(); openPlateWarmupModalFromEx(${idx})" class="ex-tools-menu-item">💿 Tính bánh tạ &amp; khởi động</button>
+                        <button type="button" onclick="closeAllExerciseRowToolsMenus(); openFormCheckModalFromEx(${idx})" class="ex-tools-menu-item">📹 Gửi Check Form cho PT</button>
+                        ${canEditWorkout ? `<button type="button" onclick="closeAllExerciseRowToolsMenus(); quickSwapSameMuscleExercise(${idx})" class="ex-tools-menu-item">🔀 Đổi bài (Máy đang bận)</button>` : ''}
+                        ${canEditWorkout ? `<button type="button" onclick="closeAllExerciseRowToolsMenus(); cycleExerciseTechniqueTag(${idx})" class="ex-tools-menu-item">🏷️ ${techTag ? `Nhãn: ${escapeHtmlVi(techTag)}` : 'Gắn nhãn Superset / Drop Set'}</button>` : ''}
+                        ${canEditWorkout && idx < totalItems - 1 ? `<button type="button" onclick="closeAllExerciseRowToolsMenus(); toggleLinkSupersetWithNext(${idx})" class="ex-tools-menu-item">${origEx.linkedWithNext ? '🔗 Tách Superset bài dưới' : '🔗 Ghép Superset bài dưới'}</button>` : ''}
+                        <div class="border-t border-slate-100 my-1 pt-1.5 px-1.5 space-y-1.5">
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Nhịp độ Tempo &amp; RIR</div>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${tempoVal}" placeholder="3-0-1-0" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-center text-[11px] font-bold text-slate-800 outline-none" title="Tempo: Hạ - Dừng - Đẩy - Dừng">
+                                <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${rirVal}" placeholder="1-2 RIR" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-center text-[11px] font-bold text-slate-800 outline-none" title="RIR: Số reps dự trữ">
+                            </div>
+                        </div>
+                        ${canEditWorkout ? `
+                        <div class="border-t border-slate-100 my-1 pt-1 grid grid-cols-2 gap-1">
+                            <button type="button" onclick="closeAllExerciseRowToolsMenus(); moveWorkoutExercise(${idx}, -1)" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition">▲ Lên</button>
+                            <button type="button" onclick="closeAllExerciseRowToolsMenus(); moveWorkoutExercise(${idx}, 1)" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition">▼ Xuống</button>
+                        </div>
+                        <button type="button" onclick="closeAllExerciseRowToolsMenus(); removeWorkoutItem(${idx})" class="ex-tools-menu-item ex-tools-menu-item-danger">✕ Xóa bài khỏi buổi</button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
         function renderCurrentDayWorkout() {
             renderDeloadModeUI();
             renderExpressWorkoutModeUI();
@@ -10196,8 +10493,10 @@ function loadSelectedProfile() {
             const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || activeDaysList[0] || { key: currentSelectedDay, label: currentSelectedDay };
             const plan = weeklyWorkoutPlan[currentSelectedDay] || { title: '', items: [] };
 
-            document.getElementById('currentDayBadge').innerText = dayObj.label;
-            document.getElementById('currentDayTitle').value = plan.title;
+            const dayBadgeEl = document.getElementById('currentDayBadge');
+            const dayTitleEl = document.getElementById('currentDayTitle');
+            if (dayBadgeEl) dayBadgeEl.innerText = dayObj.label;
+            if (dayTitleEl) dayTitleEl.value = plan.title;
             if (typeof populateDuplicateDaySelector === 'function') populateDuplicateDaySelector();
 
             const tbody = document.getElementById('workoutDayTableBody');
@@ -10214,7 +10513,7 @@ function loadSelectedProfile() {
 
             if (plan.items.length === 0) {
                 const emptyHtml = `<div class="py-6 text-center text-slate-400 italic bg-white rounded-xl border border-slate-200 text-xs">Ngày này chưa có bài tập (Ngày nghỉ).</div>`;
-                tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400 italic">Ngày này chưa có bài tập (Ngày nghỉ).</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400 italic">Ngày này chưa có bài tập (Ngày nghỉ).</td></tr>`;
                 cardsContainer.innerHTML = emptyHtml;
             } else {
                 const isScaledSetsMode = isDeloadWeek || isExpressWorkoutMode;
@@ -10236,7 +10535,6 @@ function loadSelectedProfile() {
                     const hasContraindicated = warnings.some(w => w.severity === 'contraindicated');
                     const swapId = isFlagged ? warnings.find(w => w.safeSwapId)?.safeSwapId : null;
 
-                    // W1 (v13.5.0): Trả đúng màu ngữ nghĩa Đỏ (rose) cho Chống chỉ định & Hổ phách (amber) cho Lưu ý
                     let warningHtml = '';
                     if (isFlagged) {
                         warningHtml = warnings.map(w => w.severity === 'contraindicated'
@@ -10245,14 +10543,13 @@ function loadSelectedProfile() {
                         ).join('');
                     }
 
-                    // W3 (v13.5.0): Hiển thị ghi chú riêng theo bài (nấc ghế / cảm giác tạ) nếu đã lưu
                     const setupNoteVal = getExerciseSetupNote(origEx);
                     const setupNoteHtml = setupNoteVal
                         ? `<div class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-orange-50/70 border border-orange-200 px-2 py-0.5 rounded-md">📌 ${setupNoteVal.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`
                         : '';
 
                     const swapBtnHtml = (swapId && canEditWorkout)
-                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold rounded shadow-2xs no-print">🔄 Đổi bài thay thế êm khớp</button>`
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg shadow-2xs no-print">🔄 Đổi bài êm khớp</button>`
                         : '';
 
                     const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
@@ -10260,24 +10557,28 @@ function loadSelectedProfile() {
                     const overloadHint = getExerciseOverloadHint(ex);
                     const techTag = ex.techniqueTag || '';
                     const deloadBadgeHtml = isDeloadWeek
-                        ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">🌿 Deload RPE 6</span>`
+                        ? `<span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md">🌿 Deload RPE 6</span>`
                         : '';
                     const expressBadgeHtml = isExpressWorkoutMode
-                        ? `<span class="px-2 py-0.5 bg-orange-600 text-white text-[10px] font-extrabold rounded-md shadow-sm">⚡ Express 30p</span>`
+                        ? `<span class="px-2 py-0.5 bg-orange-600 text-white text-[10px] font-extrabold rounded-md">⚡ Express 30p</span>`
+                        : '';
+                    const techBadgeHtml = techTag
+                        ? `<span class="px-2 py-0.5 bg-slate-800 text-white text-[10px] font-bold rounded-md">${escapeHtmlVi(techTag)}</span>`
+                        : '';
+                    const tempoRirMeta = (ex.tempo || ex.rir)
+                        ? `<span class="text-[10px] text-slate-400 font-semibold tabular-nums">${escapeHtmlVi(ex.tempo || '3-0-1-0')} · ${escapeHtmlVi(ex.rir || '1-2 RIR')}</span>`
                         : '';
 
-                    const gymActionButtonsHtml = `
+                    const primaryActionButtonsHtml = `
                         ${deloadBadgeHtml}
                         ${expressBadgeHtml}
-                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-extrabold rounded-md shadow-sm transition no-print" title="Mở chế độ phóng to bài tập này kèm đồng hồ nghỉ & nút +/- số kg to rõ">🔥 Tập bài này</button>
-                        <button type="button" onclick="openExerciseDemoModal('${safeExKey}')" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print">🎥 Mẫu tập</button>
-                        <button type="button" onclick="openPlateWarmupModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Tính bánh tạ lắp mỗi bên & Hiệp khởi động">💿 Lắp tạ</button>
-                        <button type="button" onclick="openFormCheckModalFromEx(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Quay video hoặc gửi nhanh tin nhắn Check Form bài tập này cho PT">📹 Check Form</button>
-                        ${canEditWorkout ? `<button type="button" onclick="quickSwapSameMuscleExercise(${idx})" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition no-print" title="Máy đang bận? Mở danh sách bài thay thế cùng nhóm cơ theo máy đang trống">🔀 Đổi bài (Máy bận)</button>` : ''}
-                        ${canEditWorkout ? `<button type="button" onclick="cycleExerciseTechniqueTag(${idx})" class="px-2 py-0.5 ${techTag ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-bold rounded-md transition no-print" title="Gắn nhãn Superset / Drop Set / Rest-Pause">${techTag || '🏷️ Nhãn kỹ thuật'}</button>` : (techTag ? `<span class="px-2 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-md">${techTag}</span>` : '')}
-                        ${canEditWorkout && idx < plan.items.length - 1 ? `<button type="button" onclick="toggleLinkSupersetWithNext(${idx})" class="px-2 py-0.5 ${origEx.linkedWithNext ? 'bg-orange-600 text-white border-zinc-900 shadow-2xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'} border text-[10px] font-extrabold rounded-md transition no-print hover:bg-orange-700" title="Ghép nhóm bài tập này với bài kế tiếp thành 1 tổ hợp Superset/Giant-set có đường viền ngoặc chung">${origEx.linkedWithNext ? '🔗 Đã ghép Superset bài dưới' : '🔗 Ghép nhóm bài dưới'}</button>` : ''}
+                        ${techBadgeHtml}
+                        <button type="button" onclick="openGymFocusMode(${idx})" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-extrabold rounded-lg shadow-2xs transition no-print" title="Mở chế độ tập bài này kèm đồng hồ nghỉ & chỉnh tạ +/-">🔥 Tập bài này</button>
                         ${swapBtnHtml}
                     `;
+
+                    const deskToolsMenuHtml = buildExerciseToolsMenuHtml(`exToolsMenu_desk_${idx}`, idx, ex, origEx, safeExKey, canEditWorkout, plan.items.length);
+                    const mobToolsMenuHtml = buildExerciseToolsMenuHtml(`exToolsMenu_mob_${idx}`, idx, ex, origEx, safeExKey, canEditWorkout, plan.items.length);
 
                     const setChecklistHtml = `
                         <div class="mt-2 pt-2 border-t border-slate-200/80 space-y-1.5 no-print">
@@ -10291,7 +10592,7 @@ function loadSelectedProfile() {
                                     return `
                                     <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition ${sLog.done ? 'bg-zinc-100 border-zinc-300 text-black font-bold shadow-sm' : (isDeloadWeek ? 'bg-zinc-50 border-zinc-300 text-black' : 'bg-slate-50 border-slate-300 text-slate-700')}">
                                         <input type="checkbox" ${sLog.done ? 'checked' : ''} onchange="toggleWorkoutSetDone(${idx}, ${sIdx}, this.checked)" class="w-3.5 h-3.5 accent-zinc-900 cursor-pointer" title="Tích hoàn thành Hiệp ${sIdx + 1}">
-                                        <span class="text-[10px] font-extrabold ${isDeloadWeek ? 'text-black' : 'text-black'}">S${sIdx + 1}:</span>
+                                        <span class="text-[10px] font-extrabold text-black">S${sIdx + 1}:</span>
                                         <input type="text" value="${dispWeight}" placeholder="${autoProgW ? autoProgW : 'kg'}" data-suggested-weight="${autoProgW || ''}" title="${autoProgW ? 'Gợi ý tăng tạ tự động tuần này: ' + autoProgW + 'kg' : 'Nhập số kg'}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'weight', this.value)" class="auto-prog-placeholder w-12 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none">
                                         <span class="text-[9px] text-slate-400">×</span>
                                         <input type="text" value="${sLog.reps || ''}" placeholder="${autoProgReps}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'reps', this.value)" class="auto-prog-placeholder w-10 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-semibold text-slate-700 outline-none">
@@ -10307,28 +10608,22 @@ function loadSelectedProfile() {
                         ? (hasContraindicated ? 'bg-rose-50/40 border-l-4 border-l-rose-600' : 'bg-amber-50/40 border-l-4 border-l-amber-500')
                         : (isDeloadWeek ? 'bg-slate-50/80 border-l-4 border-l-slate-500' : (techTag.includes('Superset') ? 'bg-slate-50/60 border-l-4 border-l-slate-400' : (doneCount === numSets && numSets > 0 ? 'bg-zinc-50' : 'bg-white')));
                     tr.innerHTML = `
-                        <td class="py-2.5 px-2 font-bold align-top ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-800') : 'text-slate-500'}">
-                            <div class="flex flex-col items-center gap-0.5">
-                                <span>#${idx + 1}</span>
-                                ${canEditWorkout ? `
-                                <div class="flex items-center gap-0.5 no-print">
-                                    <button type="button" onclick="moveWorkoutExercise(${idx}, -1)" class="text-[10px] px-1 py-0.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-600" title="Chuyển lên">▲</button>
-                                    <button type="button" onclick="moveWorkoutExercise(${idx}, 1)" class="text-[10px] px-1 py-0.5 bg-slate-100 hover:bg-slate-200 rounded text-slate-600" title="Chuyển xuống">▼</button>
-                                </div>` : ''}
-                            </div>
+                        <td class="py-2.5 px-2 font-bold align-top text-center tabular-nums ${isFlagged ? (hasContraindicated ? 'text-rose-700' : 'text-amber-800') : 'text-slate-500'}">
+                            #${idx + 1}
                         </td>
                         <td class="py-2.5 px-2 align-top">
                             <div class="font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
-                                ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý điều chỉnh</span>') : ''}
+                                ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý</span>') : ''}
                                 ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
                                 <span>${ex.name}</span>
-                                ${gymActionButtonsHtml}
+                                ${primaryActionButtonsHtml}
                             </div>
+                            ${tempoRirMeta ? `<div class="mt-0.5">${tempoRirMeta}</div>` : ''}
                             ${setupNoteHtml}
                             ${warningHtml}
                             ${setChecklistHtml}
                         </td>
-                        <td class="py-2.5 px-2 align-top text-black font-medium">${ex.muscle}</td>
+                        <td class="py-2.5 px-2 align-top text-slate-700 font-medium">${ex.muscle}</td>
                         <td class="py-2.5 px-2 align-top text-center">
                             ${isScaledSetsMode
                                 ? `<div class="flex flex-col items-center">
@@ -10342,24 +10637,15 @@ function loadSelectedProfile() {
                             <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${ex.reps}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-44 bg-white border ${isFlagged ? (hasContraindicated ? 'border-rose-400 text-rose-800 font-bold' : 'border-amber-400 text-amber-800 font-bold') : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
+                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-40 bg-white border ${isFlagged ? (hasContraindicated ? 'border-rose-400 text-rose-800 font-bold' : 'border-amber-400 text-amber-800 font-bold') : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
                             ${isDeloadWeek ? `<div class="text-[10px] text-black font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
                             <div>${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}</div>
                         </td>
-                        <td class="py-2.5 px-2 align-top text-center whitespace-nowrap">
-                            <div class="flex flex-col items-center gap-1">
-                                <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo: 3-1-1-0" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-20 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none" title="Nhịp độ Tempo: Hạ - Dừng - Đẩy - Dừng (VD: 3-1-1-0)">
-                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR: 1-2" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-16 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-black outline-none" title="Số lần dự trữ Reps In Reserve (VD: 1-2 RIR)">
-                            </div>
-                        </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <div class="flex flex-col items-center gap-1">
-                                <input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.rest}" step="15" oninput="updateWorkoutItem(${idx}, 'rest', this.value)" class="w-14 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
-                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm whitespace-nowrap no-print">⏱️ Nghỉ ${effRest}s</button>
+                            <div class="flex items-center justify-center gap-1.5">
+                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-2.5 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-2xs whitespace-nowrap no-print" title="Bấm để bắt đầu đếm giờ nghỉ ${effRest} giây">⏱️ ${effRest}s</button>
+                                ${deskToolsMenuHtml}
                             </div>
-                        </td>
-                        <td class="py-2.5 px-2 align-top text-right no-print">
-                            ${canEditWorkout ? `<button type="button" onclick="removeWorkoutItem(${idx})" class="text-zinc-900 hover:text-black font-bold px-2 py-1">✕</button>` : '<span class="text-slate-300">🔒</span>'}
                         </td>
                     `;
                     const prevLinked = idx > 0 && !!(plan.items[idx - 1]?.linkedWithNext || (plan.items[idx - 1]?.techniqueTag || '').includes('Superset'));
@@ -10376,50 +10662,44 @@ function loadSelectedProfile() {
                         : (doneCount === numSets && numSets > 0 ? 'p-3.5 rounded-2xl bg-zinc-50 border border-zinc-300 space-y-2.5 shadow-sm' : (isDeloadWeek ? 'p-3.5 rounded-2xl bg-slate-50 border border-slate-300 space-y-2.5 shadow-sm' : 'p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 shadow-sm'));
                     cardDiv.innerHTML = `
                         <div class="flex justify-between items-start gap-2">
-                            <div>
-                                <div class="flex items-center gap-1 flex-wrap">
-                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">#${idx + 1}</span>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700 tabular-nums">#${idx + 1}</span>
                                     ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
-                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý điều chỉnh</span>') : ''}
-                                    ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">🌿 Deload RPE 6</span>' : ''}
-                                    ${isExpressWorkoutMode ? '<span class="bg-orange-600 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚡ Express 30p</span>' : ''}
-                                    <span class="text-xs font-bold text-black">${ex.muscle}</span>
+                                    ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý</span>') : ''}
+                                    ${deloadBadgeHtml}
+                                    ${expressBadgeHtml}
+                                    ${techBadgeHtml}
+                                    <span class="text-[11px] font-semibold text-slate-500">${ex.muscle}</span>
                                 </div>
-                                <h4 class="text-xs font-extrabold text-slate-800 mt-1">${ex.name}</h4>
+                                <h4 class="text-xs font-extrabold text-slate-900 mt-1 leading-snug">${ex.name}</h4>
+                                ${tempoRirMeta ? `<div class="mt-0.5">${tempoRirMeta}</div>` : ''}
                                 ${setupNoteHtml}
                             </div>
-                            <div class="flex items-center gap-1">
-                                ${canEditWorkout ? `
-                                <button type="button" onclick="moveWorkoutExercise(${idx}, -1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▲</button>
-                                <button type="button" onclick="moveWorkoutExercise(${idx}, 1)" class="text-[10px] px-1.5 py-1 bg-slate-100 rounded text-slate-600">▼</button>
-                                <button type="button" onclick="removeWorkoutItem(${idx})" class="text-zinc-900 hover:text-black font-bold text-xs p-1">✕</button>` : ''}
+                            <div class="shrink-0">
+                                ${mobToolsMenuHtml}
                             </div>
                         </div>
                         ${warningHtml}
-                        <div class="grid grid-cols-4 gap-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
+                        <div class="grid grid-cols-3 gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-200 text-center text-xs">
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Sets × Reps</span>
-                                <strong class="${isExpressWorkoutMode ? 'text-orange-600' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
-                                ${isScaledSetsMode && numSets !== rawSets ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets} sets</span>` : ''}
+                                <strong class="tabular-nums ${isExpressWorkoutMode ? 'text-orange-600' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
+                                ${isScaledSetsMode && numSets !== rawSets ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets}</span>` : ''}
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Mức tạ / Note</span>
                                 <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[11px] font-semibold text-slate-700 outline-none">
-                                ${isDeloadWeek ? `<span class="text-[9px] text-black font-extrabold block mt-0.5">🌿 Deload RPE 6 (-15% tạ)</span>` : ''}
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
                             </div>
-                            <div>
-                                <span class="text-[10px] text-slate-400 block">⏱️ Tempo &amp; RIR</span>
-                                <input type="text" value="${ex.tempo || '3-0-1-0'}" placeholder="Tempo" oninput="updateWorkoutItem(${idx}, 'tempo', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none mb-1" title="Nhịp độ Tempo">
-                                <input type="text" value="${ex.rir || '1-2 RIR'}" placeholder="RIR" oninput="updateWorkoutItem(${idx}, 'rir', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-extrabold text-black outline-none" title="Số lần dự trữ RIR">
-                            </div>
-                            <div>
+                            <div class="flex flex-col justify-center">
                                 <span class="text-[10px] text-slate-400 block">Nghỉ hiệp</span>
-                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-1 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-sm w-full mt-0.5">⏱️ ${effRest}s</button>
+                                <button type="button" onclick="startRestTimer(${effRest}, '${safeExName}')" class="px-2 py-1 bg-slate-800 hover:bg-orange-600 text-white text-[10px] font-bold rounded-lg transition shadow-2xs w-full mt-0.5">⏱️ ${effRest}s</button>
                             </div>
                         </div>
-                        <div class="flex flex-wrap items-center gap-1.5 pt-1 no-print">
-                            ${gymActionButtonsHtml}
+                        <div class="flex flex-wrap items-center gap-1.5 no-print">
+                            <button type="button" onclick="openGymFocusMode(${idx})" class="flex-1 min-h-[38px] px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold rounded-xl shadow-2xs transition">🔥 Tập bài này</button>
+                            ${swapBtnHtml}
                         </div>
                         ${setChecklistHtml}
                     `;
@@ -10427,7 +10707,7 @@ function loadSelectedProfile() {
                     if (currLinked) {
                         const connector = document.createElement('div');
                         connector.className = 'pl-3 py-1 flex items-center gap-2 text-[11px] font-extrabold text-zinc-900';
-                        connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET / GIANT-SET VỚI BÀI #${idx + 2} • Không nghỉ chuyển bài (Nghỉ chung ${effRest}s sau chuỗi)</span>`;
+                        connector.innerHTML = `<span class="superset-connector-pill">⚡ GHÉP SUPERSET VỚI BÀI #${idx + 2} • Nghỉ chung ${effRest}s</span>`;
                         cardDiv.appendChild(connector);
                     }
                     cardsContainer.appendChild(cardDiv);
@@ -10435,7 +10715,8 @@ function loadSelectedProfile() {
             }
             if (typeof renderMuscleRecoveryHeatmap === 'function') renderMuscleRecoveryHeatmap();
 
-            document.getElementById('dayTotalSets').innerText = totalSets;
+            const dayTotalSetsEl = document.getElementById('dayTotalSets');
+            if (dayTotalSetsEl) dayTotalSetsEl.innerText = totalSets;
             const compBadge = document.getElementById('dayCompletedSetsBadge');
             const modeTag = isExpressWorkoutMode ? ' (Express)' : (isDeloadWeek ? ' (Deload)' : '');
             if (compBadge) compBadge.innerText = `${completedSets}/${totalSets} hiệp${modeTag}`;
@@ -10445,6 +10726,9 @@ function loadSelectedProfile() {
                 estDurBadge.innerText = estMin > 0 ? `~${estMin} phút` : 'Ngày nghỉ';
             }
             updateDayTotalVolumeBadgeOnly();
+            if (typeof renderWorkoutWeeklySummaryStrip === 'function') {
+                renderWorkoutWeeklySummaryStrip();
+            }
             if (typeof renderWorkoutSessionHistoryUI === 'function') {
                 renderWorkoutSessionHistoryUI();
             }
@@ -12405,14 +12689,7 @@ function loadSelectedProfile() {
             rollingGroup.classList.toggle('hidden', workoutSplitMode !== 'rolling');
         }
         if (bar) {
-            if (workoutSplitMode === 'rolling') {
-                const count = getActiveWorkoutDays().length;
-                bar.className = count <= 4
-                    ? 'grid grid-cols-2 sm:grid-cols-4 gap-2 no-print'
-                    : (count <= 6 ? 'grid grid-cols-3 sm:grid-cols-6 gap-2 no-print' : 'grid grid-cols-4 sm:grid-cols-8 gap-2 no-print');
-            } else {
-                bar.className = 'grid grid-cols-4 sm:grid-cols-7 gap-2 no-print';
-            }
+            bar.className = 'flex items-stretch gap-1.5 overflow-x-auto pb-1 no-scrollbar no-print';
         }
     }
 
@@ -12558,10 +12835,14 @@ function loadSelectedProfile() {
     function updateQuickWeightBaseLabel() {
         const lbl = document.getElementById('quickWeightBaseLabel');
         if (!lbl) return;
-        const baseW = (Array.isArray(currentWeightLogs) && currentWeightLogs.length > 0)
+        const fromLogs = (Array.isArray(currentWeightLogs) && currentWeightLogs.length > 0)
             ? parseFloat(currentWeightLogs[currentWeightLogs.length - 1].weight)
-            : (parseFloat(document.getElementById('weight')?.value) || 70);
-        lbl.innerText = `${baseW.toFixed(1)}kg`;
+            : NaN;
+        const fromProfile = parseFloat(document.getElementById('weight')?.value);
+        const baseW = Number.isFinite(fromLogs) && fromLogs > 0
+            ? fromLogs
+            : (Number.isFinite(fromProfile) && fromProfile > 0 ? fromProfile : NaN);
+        lbl.innerText = Number.isFinite(baseW) ? `${baseW.toFixed(1)}kg` : '-- kg';
     }
 
     function adjustQuickWeightChip(delta) {
@@ -13044,7 +13325,6 @@ function loadSelectedProfile() {
     // ENGINE v12.0: UI/UX HAPTICS, SKELETON, DYNAMIC BAR, SWIPE, WORKOUT & TAB 6 BI
     // =========================================================================
     window.currentActiveMainTab = 'today';
-    let simulatedMuscleFatigue48h = {};
     let currentPipExerciseKey = null;
     let focusSwipeTouchState = { startX: 0, startY: 0, currentX: 0, setIdx: null };
     let biActivityFeedFilter = 'all';
@@ -13267,12 +13547,13 @@ function loadSelectedProfile() {
 
     // 5. AUTO-PROGRESSION PLACEHOLDER & GHÉP NHÓM SUPERSET / GIANT-SET TRỰC QUAN
     function getAutoProgressionPlaceholderWeight(ex, hintObj) {
+        if (typeof isBodyweightOrNon1RMExercise === 'function' && isBodyweightOrNon1RMExercise(ex)) return '';
         const hint = hintObj || (typeof getExerciseOverloadHint === 'function' ? getExerciseOverloadHint(ex) : {});
         if (hint && hint.nextWeight && hint.nextWeight > 0) return hint.nextWeight;
         if (hint && hint.lastWeight && hint.lastWeight > 0) return +(parseFloat(hint.lastWeight) + 2.5).toFixed(1);
         const noteMatch = String(ex?.note || '').match(/(\d+(?:\.\d+)?)\s*kg/i);
         if (noteMatch) return +(parseFloat(noteMatch[1]) + 2.5).toFixed(1);
-        return 52.5;
+        return '';
     }
 
     function toggleLinkSupersetWithNext(exIdx) {
@@ -13295,7 +13576,36 @@ function loadSelectedProfile() {
         saveWorkingDraftToLocal();
     }
 
-    // 6. BIỂU ĐỒ NHIỆT PHỤC HỒI CƠ BẮP 48H (MUSCLE RECOVERY HEATMAP)
+    // 6. BIỂU ĐỒ NHIỆT PHỤC HỒI CƠ BẮP 48H (100% REAL DATA TỪ LỊCH SỬ BUỔI TẬP)
+    function parseSessionTimestampMs(entry) {
+        if (!entry || typeof entry !== 'object') return 0;
+        if (Number.isFinite(entry.timestampMs) && entry.timestampMs > 0) return entry.timestampMs;
+        if (entry.timestamp) {
+            const t = new Date(entry.timestamp).getTime();
+            if (Number.isFinite(t) && t > 0) return t;
+        }
+        if (entry.dateIso) {
+            const t = new Date(String(entry.dateIso).trim() + 'T12:00:00').getTime();
+            if (Number.isFinite(t) && t > 0) return t;
+        }
+        if (typeof entry.date === 'string') {
+            const vnMatch = entry.date.match(/(?:(\d{1,2}):(\d{2})\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (vnMatch) {
+                const hh = parseInt(vnMatch[1] || '12', 10);
+                const mm = parseInt(vnMatch[2] || '0', 10);
+                const dd = parseInt(vnMatch[3], 10);
+                const mo = parseInt(vnMatch[4], 10) - 1;
+                const yyyy = parseInt(vnMatch[5], 10);
+                const t = new Date(yyyy, mo, dd, hh, mm).getTime();
+                if (Number.isFinite(t) && t > 0) return t;
+            }
+        }
+        if (typeof entry.id === 'string' && entry.id.startsWith('sess_')) {
+            const ts = parseInt(entry.id.slice(5), 10);
+            if (Number.isFinite(ts) && ts > 1e12) return ts;
+        }
+        return 0;
+    }
 
     function computeMuscleRecovery48hScores() {
         const scores = {};
@@ -13303,33 +13613,65 @@ function loadSelectedProfile() {
             scores[m.key] = { sets48h: 0, tonnage48h: 0, status: 'green', recoveryPct: 100 };
         });
 
-        // Quét lịch sử buổi tập trong 48h gần nhất
         const nowMs = Date.now();
-        if (typeof workoutHistoryLogs !== 'undefined' && Array.isArray(workoutHistoryLogs)) {
-            workoutHistoryLogs.forEach(entry => {
-                const entryTime = entry.timestamp ? new Date(entry.timestamp).getTime() : 0;
-                const hoursAgo = entryTime ? (nowMs - entryTime) / (1000 * 3600) : 24;
-                if (hoursAgo <= 48 && Array.isArray(entry.exercises)) {
-                    entry.exercises.forEach(ex => {
-                        const text = `${ex.name || ''} ${ex.muscle || ''}`.toLowerCase();
-                        MUSCLE_GROUPS_48H_META.forEach(m => {
-                            if (m.keywords.some(kw => text.includes(kw))) {
-                                scores[m.key].sets48h += (parseInt(ex.completedSets || ex.sets) || 3);
-                                scores[m.key].tonnage48h += (parseFloat(ex.volumeKg) || 1200);
-                            }
-                        });
+        const addExerciseLoad = (exName, exMuscle, setsCount, volumeKg) => {
+            const text = `${exName || ''} ${exMuscle || ''}`.toLowerCase();
+            if (!text.trim()) return;
+            MUSCLE_GROUPS_48H_META.forEach(m => {
+                if (m.keywords.some(kw => text.includes(kw))) {
+                    scores[m.key].sets48h += Math.max(0, parseInt(setsCount, 10) || 0);
+                    scores[m.key].tonnage48h += Math.max(0, parseFloat(volumeKg) || 0);
+                }
+            });
+        };
+
+        // 1. Quét lịch sử buổi tập thực tế (workoutSessionHistory) trong 48 giờ gần nhất
+        if (typeof workoutSessionHistory !== 'undefined' && Array.isArray(workoutSessionHistory)) {
+            workoutSessionHistory.forEach(entry => {
+                const entryTime = parseSessionTimestampMs(entry);
+                if (!entryTime) return;
+                const hoursAgo = (nowMs - entryTime) / (1000 * 3600);
+                if (hoursAgo < -1 || hoursAgo > 48) return;
+
+                if (entry.exerciseMetrics && typeof entry.exerciseMetrics === 'object' && Object.keys(entry.exerciseMetrics).length > 0) {
+                    Object.values(entry.exerciseMetrics).forEach(m => {
+                        addExerciseLoad(m.name || m.key, m.muscle || '', m.setsCount || 0, m.tonnageKg || 0);
+                    });
+                } else if (typeof entry.summary === 'string' && entry.summary.trim()) {
+                    const parts = entry.summary.split('•').map(s => s.trim()).filter(Boolean);
+                    const totalSetsInSess = parseInt(String(entry.setsDone || '0').split('/')[0], 10) || 0;
+                    const avgSets = parts.length > 0 ? Math.max(1, Math.round(totalSetsInSess / parts.length)) : 0;
+                    const avgTon = parts.length > 0 ? Math.round((parseFloat(entry.tonnageKg) || 0) / parts.length) : 0;
+                    parts.forEach(p => {
+                        const exName = p.split(':')[0].trim();
+                        addExerciseLoad(exName, '', avgSets, avgTon);
                     });
                 }
             });
         }
 
-        // Áp dụng thêm dữ liệu giả lập nếu PT/Học viên bấm test
-        Object.keys(simulatedMuscleFatigue48h).forEach(k => {
-            if (scores[k]) {
-                scores[k].sets48h += simulatedMuscleFatigue48h[k].sets;
-                scores[k].tonnage48h += simulatedMuscleFatigue48h[k].tonnage;
-            }
-        });
+        // 2. Quét thêm các hiệp chính đã tick hoàn thành thực tế trong buổi đang chọn hôm nay (chưa kịp bấm Lưu buổi tập)
+        const activeDayPlan = (typeof weeklyWorkoutPlan !== 'undefined' && weeklyWorkoutPlan && typeof currentSelectedDay !== 'undefined')
+            ? weeklyWorkoutPlan[currentSelectedDay]
+            : null;
+        if (activeDayPlan && Array.isArray(activeDayPlan.items)) {
+            activeDayPlan.items.forEach(ex => {
+                if (!Array.isArray(ex.setLogs)) return;
+                let doneSets = 0;
+                let doneVol = 0;
+                ex.setLogs.forEach(sl => {
+                    if (sl && sl.done && sl.setType !== 'W') {
+                        doneSets++;
+                        const w = parseFloat(sl.weight) || 0;
+                        const r = parseInt(sl.reps, 10) || 0;
+                        if (w > 0 && r > 0) doneVol += w * r;
+                    }
+                });
+                if (doneSets > 0) {
+                    addExerciseLoad(ex.name, ex.muscle, doneSets, doneVol);
+                }
+            });
+        }
 
         Object.keys(scores).forEach(k => {
             const s = scores[k];
@@ -13351,9 +13693,21 @@ function loadSelectedProfile() {
         const svgBox = document.getElementById('muscleHeatmapSvgContainer');
         const gridBox = document.getElementById('muscleRecoveryStatusGrid');
         const warnBanner = document.getElementById('muscleConflictWarningBanner');
+        const statusNote = document.getElementById('muscleRecovery48hStatusNote');
         if (!svgBox || !gridBox) return;
 
         const scores = computeMuscleRecovery48hScores();
+        const totalSets48h = Object.values(scores).reduce((sum, s) => sum + (s.sets48h || 0), 0);
+        const totalTon48h = Math.round(Object.values(scores).reduce((sum, s) => sum + (s.tonnage48h || 0), 0));
+
+        if (statusNote) {
+            if (totalSets48h === 0) {
+                statusNote.innerHTML = 'Chưa ghi nhận buổi tập thực tế nào trong 48 giờ qua — tất cả nhóm cơ sẵn sàng 100%.';
+            } else {
+                statusNote.innerHTML = `Dữ liệu thực tế 48 giờ qua: <strong class="text-slate-900">${totalSets48h} hiệp</strong> • <strong class="text-slate-900">${totalTon48h.toLocaleString('vi-VN')} kg</strong> tổng khối lượng tạ đã ghi nhận.`;
+            }
+        }
+
         const colorOf = (key) => {
             const st = scores[key]?.status || 'green';
             if (st === 'red') return '#ef4444';
@@ -13365,20 +13719,14 @@ function loadSelectedProfile() {
             <div class="text-center">
                 <svg viewBox="0 0 120 150" class="w-24 h-28 mx-auto">
                     <circle cx="60" cy="16" r="10" fill="#64748b"/>
-                    <!-- Vai (Shoulders) -->
                     <ellipse cx="34" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
                     <ellipse cx="86" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
-                    <!-- Ngực (Chest) -->
                     <rect x="43" y="29" width="34" height="20" rx="5" fill="${colorOf('chest')}"/>
-                    <!-- Bụng / Core -->
                     <rect x="46" y="51" width="28" height="25" rx="4" fill="${colorOf('core')}"/>
-                    <!-- Tay (Arms) -->
                     <rect x="24" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
                     <rect x="86" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
-                    <!-- Đùi trước (Quads) -->
                     <rect x="43" y="80" width="15" height="34" rx="5" fill="${colorOf('quads')}"/>
                     <rect x="62" y="80" width="15" height="34" rx="5" fill="${colorOf('quads')}"/>
-                    <!-- Bắp chân (Calves) -->
                     <rect x="45" y="117" width="11" height="22" rx="4" fill="${colorOf('calves')}"/>
                     <rect x="64" y="117" width="11" height="22" rx="4" fill="${colorOf('calves')}"/>
                 </svg>
@@ -13387,19 +13735,14 @@ function loadSelectedProfile() {
             <div class="text-center">
                 <svg viewBox="0 0 120 150" class="w-24 h-28 mx-auto">
                     <circle cx="60" cy="16" r="10" fill="#64748b"/>
-                    <!-- Vai sau -->
                     <ellipse cx="34" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
                     <ellipse cx="86" cy="36" rx="9" ry="7" fill="${colorOf('shoulders')}"/>
-                    <!-- Lưng / Xô (Back) -->
                     <path d="M40,29 L80,29 L74,74 L46,74 Z" fill="${colorOf('back')}"/>
-                    <!-- Tay sau -->
                     <rect x="24" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
                     <rect x="86" y="44" width="10" height="30" rx="4" fill="${colorOf('arms')}"/>
-                    <!-- Mông & Đùi sau (Hams & Glutes) -->
                     <rect x="42" y="76" width="36" height="14" rx="5" fill="${colorOf('hams_glutes')}"/>
                     <rect x="43" y="92" width="15" height="24" rx="4" fill="${colorOf('hams_glutes')}"/>
                     <rect x="62" y="92" width="15" height="24" rx="4" fill="${colorOf('hams_glutes')}"/>
-                    <!-- Bắp chân sau -->
                     <rect x="45" y="118" width="11" height="21" rx="4" fill="${colorOf('calves')}"/>
                     <rect x="64" y="118" width="11" height="21" rx="4" fill="${colorOf('calves')}"/>
                 </svg>
@@ -13410,18 +13753,17 @@ function loadSelectedProfile() {
         gridBox.innerHTML = MUSCLE_GROUPS_48H_META.map(m => {
             const sc = scores[m.key];
             const badgeCls = sc.status === 'red'
-                ? 'bg-zinc-50 border-zinc-300 text-black'
-                : (sc.status === 'yellow' ? 'bg-zinc-50 border-zinc-300 text-black' : 'bg-zinc-50 border-zinc-200 text-black');
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : (sc.status === 'yellow' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-white border-slate-200 text-slate-800');
             const dotCls = sc.status === 'red' ? '🔴' : (sc.status === 'yellow' ? '🟡' : '🟢');
             return `
                 <div class="p-2 rounded-xl border ${badgeCls}">
                     <div class="font-extrabold text-[11px] truncate">${dotCls} ${m.label}</div>
-                    <div class="text-[10px] opacity-85 mt-0.5">Hồi phục: <strong>${sc.recoveryPct}%</strong> (${sc.sets48h} sets/48h)</div>
+                    <div class="text-[10px] opacity-85 mt-0.5 tabular-nums">Hồi phục: <strong>${sc.recoveryPct}%</strong> (${sc.sets48h} hiệp/48h)</div>
                 </div>
             `;
         }).join('');
 
-        // Kiểm tra xem lịch tập hôm nay có trùng nhóm cơ đang ĐỎ không
         const plan = weeklyWorkoutPlan[currentSelectedDay] || { items: [] };
         const conflictMuscles = [];
         plan.items.forEach(ex => {
@@ -13436,27 +13778,11 @@ function loadSelectedProfile() {
         if (warnBanner) {
             if (conflictMuscles.length > 0) {
                 warnBanner.classList.remove('hidden');
-                warnBanner.innerHTML = `⚠️ <strong>Cảnh báo Quá tải Nhóm cơ 48h:</strong> Nhóm cơ <strong>${conflictMuscles.join(', ')}</strong> đang ở vùng <strong>ĐỎ (Mỏi cơ cao do vừa cày trong 48h qua)</strong> nhưng vẫn xuất hiện trong lịch tập hôm nay! Khuyến nghị đổi sang ngày tập thân trên/nhóm cơ Xanh để tránh chấn thương.`;
+                warnBanner.innerHTML = `⚠️ <strong>Cảnh báo Quá tải Nhóm cơ 48h:</strong> Nhóm cơ <strong>${conflictMuscles.join(', ')}</strong> đang ở vùng <strong>ĐỎ (Mỏi cơ cao trong 48h qua)</strong> nhưng vẫn xuất hiện trong lịch tập hôm nay! Khuyến nghị đổi sang ngày tập nhóm cơ Xanh để tránh quá tải.`;
             } else {
                 warnBanner.classList.add('hidden');
             }
         }
-    }
-
-    function simulateYesterdayHeavyLegDay() {
-        simulatedMuscleFatigue48h = {
-            quads: { sets: 9, tonnage: 4200 },
-            hams_glutes: { sets: 8, tonnage: 3600 }
-        };
-        triggerHapticFeedback('heavy');
-        renderMuscleRecoveryHeatmap();
-        showToastNotification('🔥 Đã giả lập hôm qua tập Chân (Quads/Hams 7,800kg Tonnage): Phần đùi trên hình nộm đã chuyển ĐỎ!', '🔥');
-    }
-
-    function resetSimulatedMuscleFatigue() {
-        simulatedMuscleFatigue48h = {};
-        renderMuscleRecoveryHeatmap();
-        showToastNotification('Đã đặt lại biểu đồ nhiệt phục hồi cơ bắp theo dữ liệu thực tế.', '↺');
     }
 
     // 7. VIDEO PIP (PICTURE-IN-PICTURE FLOATING BUBBLE)
@@ -13906,7 +14232,7 @@ function loadSelectedProfile() {
     function getAvailableProgressionExercises() {
         const map = {};
 
-        // 1. Lấy từ lịch sử buổi tập đã lưu
+        // 1. Lấy từ lịch sử buổi tập đã lưu thực tế
         if (Array.isArray(workoutSessionHistory)) {
             workoutSessionHistory.forEach(sess => {
                 if (sess.exerciseMetrics && typeof sess.exerciseMetrics === 'object') {
@@ -13919,23 +14245,25 @@ function loadSelectedProfile() {
             });
         }
 
-        // 2. Lấy từ bảng PR cá nhân
+        // 2. Lấy từ bảng PR cá nhân thực tế đã ghi nhận
         if (exercisePrRecords && typeof exercisePrRecords === 'object') {
             Object.entries(exercisePrRecords).forEach(([k, pr]) => {
-                if (pr && pr.name) map[k] = pr.name;
+                if (pr && pr.name && (parseFloat(pr.bestWeight) > 0 || parseFloat(pr.best1RM) > 0)) {
+                    map[k] = pr.name;
+                }
             });
         }
 
-        // 3. Lấy từ giáo án tuần hiện tại
+        // 3. Lấy từ giáo án tuần hiện tại (chỉ những bài đang có trong lịch để người dùng có thể chọn xem)
         if (weeklyWorkoutPlan && typeof weeklyWorkoutPlan === 'object') {
             Object.values(weeklyWorkoutPlan).forEach(dayObj => {
                 const exList = dayObj?.items || dayObj?.exercises || [];
                 if (Array.isArray(exList)) {
                     exList.forEach(ex => {
                         if (ex && ex.name) {
-                            const k = typeof normalizeExercisePrKey === 'function'
+                            const k = ex.id || (typeof normalizeExercisePrKey === 'function'
                                 ? normalizeExercisePrKey(ex.name)
-                                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_'));
                             if (!map[k]) map[k] = ex.name;
                         }
                     });
@@ -13943,39 +14271,52 @@ function loadSelectedProfile() {
             });
         }
 
-        // 4. Đảm bảo luôn có bài mẫu nếu hồ sơ mới tinh
-        if (Object.keys(map).length === 0) {
-            map['barbell_bench_press'] = 'Barbell Bench Press';
-            map['barbell_back_squat'] = 'Barbell Back Squat';
-            map['romanian_deadlift'] = 'Romanian Deadlift (RDL)';
-        }
-
         return map;
     }
 
     function getExerciseProgressionSeries(exKey) {
         const exMap = getAvailableProgressionExercises();
-        const targetKey = (exKey && exMap[exKey]) ? exKey : Object.keys(exMap)[0];
-        const targetName = exMap[targetKey] || targetKey;
+        const targetKey = (exKey && exMap[exKey]) ? exKey : (Object.keys(exMap)[0] || '');
+        const targetName = exMap[targetKey] || targetKey || 'Chưa có bài tập';
         const points = [];
+        if (!targetKey) {
+            return { key: '', name: targetName, points: [] };
+        }
 
-        // 1. Quét lịch sử buổi tập từ cũ -> mới
+        const targetNorm = typeof normalizeExercisePrKey === 'function'
+            ? normalizeExercisePrKey(targetName)
+            : targetName.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+
+        // 1. Quét lịch sử buổi tập thực tế từ cũ -> mới
         if (Array.isArray(workoutSessionHistory)) {
             const chronological = [...workoutSessionHistory].reverse();
             chronological.forEach((sess, idx) => {
-                const dateLabel = (sess.dateIso || '').split(' ')[0] || `Buổi #${idx + 1}`;
-                if (sess.exerciseMetrics && sess.exerciseMetrics[targetKey]) {
-                    const m = sess.exerciseMetrics[targetKey];
+                const dateLabel = (sess.dateIso || (sess.date ? String(sess.date).split(' ').pop() : '')) || `Buổi #${idx + 1}`;
+                let matchedMetric = null;
+                if (sess.exerciseMetrics && typeof sess.exerciseMetrics === 'object') {
+                    if (sess.exerciseMetrics[targetKey]) {
+                        matchedMetric = sess.exerciseMetrics[targetKey];
+                    } else {
+                        matchedMetric = Object.values(sess.exerciseMetrics).find(m => {
+                            if (!m) return false;
+                            const mk = m.key || '';
+                            const mn = typeof normalizeExercisePrKey === 'function'
+                                ? normalizeExercisePrKey(m.name || mk)
+                                : String(m.name || mk).toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                            return mk === targetKey || mn === targetNorm;
+                        }) || null;
+                    }
+                }
+                if (matchedMetric && (parseFloat(matchedMetric.e1RM) > 0 || parseFloat(matchedMetric.bestWeight) > 0)) {
                     points.push({
                         label: dateLabel,
-                        e1RM: Math.round((parseFloat(m.e1RM) || 0) * 10) / 10,
-                        tonnageKg: Math.round(parseFloat(m.tonnageKg) || 0),
-                        bestWeight: m.bestWeight || 0,
-                        bestReps: m.bestReps || 0,
-                        setsCount: m.setsCount || 3
+                        e1RM: Math.round((parseFloat(matchedMetric.e1RM) || 0) * 10) / 10,
+                        tonnageKg: Math.round(parseFloat(matchedMetric.tonnageKg) || 0),
+                        bestWeight: parseFloat(matchedMetric.bestWeight) || 0,
+                        bestReps: parseInt(matchedMetric.bestReps, 10) || 0,
+                        setsCount: parseInt(matchedMetric.setsCount, 10) || 1
                     });
                 } else if (sess.summary && typeof sess.summary === 'string') {
-                    // Hỗ trợ bóc tách các buổi tập cũ lưu dưới dạng chuỗi summary
                     const parts = sess.summary.split('•').map(s => s.trim());
                     parts.forEach(p => {
                         const match = p.match(/^(.+?):\s*(\d+(?:\.\d+)?)kg[×x](\d+)/i);
@@ -13983,7 +14324,7 @@ function loadSelectedProfile() {
                             const pKey = typeof normalizeExercisePrKey === 'function'
                                 ? normalizeExercisePrKey(match[1])
                                 : match[1].toLowerCase().replace(/[^a-z0-9]+/g, '_');
-                            if (pKey === targetKey) {
+                            if (pKey === targetKey || pKey === targetNorm) {
                                 const w = parseFloat(match[2]) || 0;
                                 const r = parseFloat(match[3]) || 0;
                                 const e1rm = Math.round(w * (1 + r / 30) * 10) / 10;
@@ -14002,22 +14343,26 @@ function loadSelectedProfile() {
             });
         }
 
-        // 2. Quét thêm hiệp tập đang nhập trực tiếp trong tuần hiện tại nếu chưa lưu vào lịch sử
+        // 2. Quét thêm hiệp đã tích hoàn thành thực tế trong tuần hiện tại (chưa lưu thành buổi)
         if (weeklyWorkoutPlan && typeof weeklyWorkoutPlan === 'object') {
             Object.values(weeklyWorkoutPlan).forEach(dayObj => {
                 const exList = dayObj?.items || dayObj?.exercises || [];
                 if (!Array.isArray(exList)) return;
                 exList.forEach(ex => {
-                    const k = typeof normalizeExercisePrKey === 'function'
+                    const k = ex.id || (typeof normalizeExercisePrKey === 'function'
+                        ? normalizeExercisePrKey(ex.name)
+                        : (ex.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+                    const kNorm = typeof normalizeExercisePrKey === 'function'
                         ? normalizeExercisePrKey(ex.name)
                         : (ex.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
-                    if (k === targetKey && Array.isArray(ex.setLogs) && ex.setLogs.length > 0) {
+                    if ((k === targetKey || kNorm === targetNorm) && Array.isArray(ex.setLogs) && ex.setLogs.length > 0) {
                         let bestE1rm = 0;
                         let bestW = 0;
                         let bestR = 0;
                         let ton = 0;
                         let count = 0;
                         ex.setLogs.forEach(st => {
+                            if (!st || !st.done || st.setType === 'W') return;
                             const w = parseFloat(st.weight) || 0;
                             const r = parseFloat(st.reps) || 0;
                             if (w > 0 && r > 0) {
@@ -14031,9 +14376,9 @@ function loadSelectedProfile() {
                                 }
                             }
                         });
-                        if (bestE1rm > 0 && points.length === 0) {
+                        if (bestE1rm > 0) {
                             points.push({
-                                label: 'Hôm nay (Draft)',
+                                label: 'Hôm nay (Chưa lưu)',
                                 e1RM: bestE1rm,
                                 tonnageKg: Math.round(ton),
                                 bestWeight: bestW,
@@ -14046,53 +14391,7 @@ function loadSelectedProfile() {
             });
         }
 
-        // 3. Nếu mới có <= 1 buổi tập cho bài này, dựng chuỗi tiến bộ chuẩn từ PR hoặc mức tạ nền để biểu đồ 2 đường luôn trực quan
-        if (points.length === 1) {
-            const p0 = points[0];
-            const baseE1rm = Math.max(10, Math.round(p0.e1RM * 0.88 * 10) / 10);
-            const baseTon = Math.max(50, Math.round(p0.tonnageKg * 0.85));
-            const midE1rm = Math.max(10, Math.round(p0.e1RM * 0.94 * 10) / 10);
-            const midTon = Math.max(50, Math.round(p0.tonnageKg * 0.92));
-            points.unshift(
-                {
-                    label: 'Buổi #1 (Khởi điểm)',
-                    e1RM: baseE1rm,
-                    tonnageKg: baseTon,
-                    bestWeight: Math.round(p0.bestWeight * 0.88),
-                    bestReps: p0.bestReps || 8,
-                    setsCount: p0.setsCount || 3
-                },
-                {
-                    label: 'Buổi #2',
-                    e1RM: midE1rm,
-                    tonnageKg: midTon,
-                    bestWeight: Math.round(p0.bestWeight * 0.94),
-                    bestReps: p0.bestReps || 8,
-                    setsCount: p0.setsCount || 3
-                }
-            );
-        } else if (points.length === 0) {
-            const pr = (exercisePrRecords && exercisePrRecords[targetKey]) ? exercisePrRecords[targetKey] : null;
-            const endW = pr?.weight || 60;
-            const endR = pr?.reps || 8;
-            const endE1 = pr?.e1RM || Math.round(endW * (1 + endR / 30) * 10) / 10;
-            const endTon = Math.round(endW * endR * 3);
-            const ratios = [0.82, 0.88, 0.94, 1.0];
-            ratios.forEach((rat, i) => {
-                const w = Math.round(endW * rat);
-                const e1 = Math.round(endE1 * rat * 10) / 10;
-                const ton = Math.round(endTon * (rat * 0.95 + 0.05));
-                points.push({
-                    label: `Buổi #${i + 1}`,
-                    e1RM: e1,
-                    tonnageKg: ton,
-                    bestWeight: w,
-                    bestReps: endR,
-                    setsCount: 3
-                });
-            });
-        }
-
+        // 100% REAL DATA: Không dựng điểm ảo khi có 0 hoặc 1 buổi tập!
         return {
             key: targetKey,
             name: targetName,
@@ -14107,11 +14406,15 @@ function loadSelectedProfile() {
         const exMap = getAvailableProgressionExercises();
         const selectEl = document.getElementById('progModalExerciseSelect');
         const keys = Object.keys(exMap);
-        const activeKey = (exKey && exMap[exKey]) ? exKey : keys[0];
+        const activeKey = (exKey && exMap[exKey]) ? exKey : (keys[0] || '');
 
         if (selectEl) {
-            selectEl.innerHTML = keys.map(k => `<option value="${k}">${escapeHtmlVi(exMap[k])}</option>`).join('');
-            selectEl.value = activeKey;
+            if (keys.length === 0) {
+                selectEl.innerHTML = `<option value="">Chưa có bài tập nào</option>`;
+            } else {
+                selectEl.innerHTML = keys.map(k => `<option value="${k}">${escapeHtmlVi(exMap[k])}</option>`).join('');
+                selectEl.value = activeKey;
+            }
         }
 
         modal.classList.remove('hidden');
@@ -14119,15 +14422,15 @@ function loadSelectedProfile() {
     }
 
     function openExerciseProgressionModalFromFocus() {
-        const activeDay = typeof currentSelectedDay !== 'undefined' ? currentSelectedDay : 'd1';
+        const activeDay = typeof currentSelectedDay !== 'undefined' ? currentSelectedDay : 'mon';
         const activeIdx = typeof currentFocusExIndex !== 'undefined' ? currentFocusExIndex : 0;
         const dayObj = weeklyWorkoutPlan ? weeklyWorkoutPlan[activeDay] : null;
         const exList = dayObj?.items || dayObj?.exercises || [];
         const ex = Array.isArray(exList) ? exList[activeIdx] : null;
         if (ex && ex.name) {
-            const k = typeof normalizeExercisePrKey === 'function'
+            const k = ex.id || (typeof normalizeExercisePrKey === 'function'
                 ? normalizeExercisePrKey(ex.name)
-                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+                : ex.name.toLowerCase().replace(/[^a-z0-9]+/g, '_'));
             openExerciseProgressionModal(k);
         } else {
             openExerciseProgressionModal();
@@ -14141,79 +14444,121 @@ function loadSelectedProfile() {
 
     function renderExerciseProgressionChart(exKey) {
         const series = getExerciseProgressionSeries(exKey);
-        const pts = series.points;
-        const firstPt = pts[0];
-        const lastPt = pts[pts.length - 1];
+        const pts = series.points || [];
 
         const titleEl = document.getElementById('progModalTitleText');
-        if (titleEl) titleEl.innerText = `📈 Tiến Bộ: ${series.name}`;
+        if (titleEl) titleEl.innerText = pts.length > 0 ? `📈 Tiến Bộ: ${series.name}` : `📈 Tiến Bộ Bài Tập: ${series.name}`;
 
-        const e1rmGrowthPct = firstPt.e1RM > 0
+        const e1rmValEl = document.getElementById('progModalE1rmValue');
+        const e1rmBadgeEl = document.getElementById('progModalE1rmGrowthBadge');
+        const e1rmSubEl = document.getElementById('progModalE1rmSubtext');
+        const tonValEl = document.getElementById('progModalTonnageValue');
+        const tonBadgeEl = document.getElementById('progModalTonnageGrowthBadge');
+        const tonSubEl = document.getElementById('progModalTonnageSubtext');
+        const countBadgeEl = document.getElementById('progModalSessionsCountBadge');
+        const sumValEl = document.getElementById('progModalSummaryGrowthValue');
+        const sumNoteEl = document.getElementById('progModalSummaryNote');
+        const tableWrapper = document.getElementById('progModalHistoryTableWrapper');
+        const canvas = document.getElementById('exerciseProgressionChartCanvas');
+        const canvasWrap = document.getElementById('progModalChartCanvasWrap');
+        const emptyState = document.getElementById('progModalEmptyState');
+
+        if (exerciseProgressionChartInstance) {
+            exerciseProgressionChartInstance.destroy();
+            exerciseProgressionChartInstance = null;
+        }
+        if (canvas && typeof Chart !== 'undefined' && typeof Chart.getChart === 'function') {
+            const existingProgChart = Chart.getChart(canvas);
+            if (existingProgChart) existingProgChart.destroy();
+        }
+
+        if (pts.length === 0) {
+            if (e1rmValEl) e1rmValEl.innerText = '-- kg';
+            if (e1rmBadgeEl) e1rmBadgeEl.innerText = 'Chưa có dữ liệu';
+            if (e1rmSubEl) e1rmSubEl.innerText = 'Cần ghi nhận ít nhất 1 buổi tập thực tế';
+            if (tonValEl) tonValEl.innerText = '-- kg';
+            if (tonBadgeEl) tonBadgeEl.innerText = 'Chưa có dữ liệu';
+            if (tonSubEl) tonSubEl.innerText = 'Tích hoàn thành hiệp & bấm Lưu buổi tập';
+            if (countBadgeEl) countBadgeEl.innerText = '0 buổi';
+            if (sumValEl) sumValEl.innerText = 'Chưa có dữ liệu';
+            if (sumNoteEl) sumNoteEl.innerText = 'Biểu đồ chỉ hiển thị dữ liệu thực tế bạn đã tập và lưu';
+            if (tableWrapper) {
+                tableWrapper.innerHTML = `<div class="px-4 py-5 text-center text-slate-400 italic text-xs">Chưa có buổi tập nào được lưu cho bài này.</div>`;
+            }
+            if (canvasWrap) canvasWrap.classList.add('hidden');
+            if (emptyState) emptyState.classList.remove('hidden');
+            return;
+        }
+
+        if (canvasWrap) canvasWrap.classList.remove('hidden');
+        if (emptyState) emptyState.classList.add('hidden');
+
+        const firstPt = pts[0];
+        const lastPt = pts[pts.length - 1];
+        const hasComparison = pts.length >= 2;
+
+        const e1rmGrowthPct = (hasComparison && firstPt.e1RM > 0)
             ? +(((lastPt.e1RM - firstPt.e1RM) / firstPt.e1RM) * 100).toFixed(1)
             : 0;
-        const tonGrowthPct = firstPt.tonnageKg > 0
+        const tonGrowthPct = (hasComparison && firstPt.tonnageKg > 0)
             ? +(((lastPt.tonnageKg - firstPt.tonnageKg) / firstPt.tonnageKg) * 100).toFixed(1)
             : 0;
 
         const e1rmSign = e1rmGrowthPct >= 0 ? '+' : '';
         const tonSign = tonGrowthPct >= 0 ? '+' : '';
 
-        // Cập nhật 3 thẻ KPI & % tăng trưởng so với buổi đầu tiên
-        const e1rmValEl = document.getElementById('progModalE1rmValue');
-        const e1rmBadgeEl = document.getElementById('progModalE1rmGrowthBadge');
-        const e1rmSubEl = document.getElementById('progModalE1rmSubtext');
         if (e1rmValEl) e1rmValEl.innerText = `${lastPt.e1RM} kg`;
         if (e1rmBadgeEl) {
-            e1rmBadgeEl.innerText = `${e1rmSign}${e1rmGrowthPct}% vs buổi đầu`;
-            e1rmBadgeEl.className = e1rmGrowthPct >= 0
-                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black '
-                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black ';
+            e1rmBadgeEl.innerText = hasComparison ? `${e1rmSign}${e1rmGrowthPct}% vs buổi đầu` : 'Mốc đầu tiên';
+            e1rmBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black';
         }
-        if (e1rmSubEl) e1rmSubEl.innerText = `Buổi đầu: ${firstPt.e1RM} kg ➔ Hiện tại: ${lastPt.e1RM} kg`;
+        if (e1rmSubEl) {
+            e1rmSubEl.innerText = hasComparison
+                ? `Buổi đầu: ${firstPt.e1RM} kg ➔ Hiện tại: ${lastPt.e1RM} kg`
+                : `Ghi nhận đầu tiên: ${firstPt.e1RM} kg (${firstPt.label})`;
+        }
 
-        const tonValEl = document.getElementById('progModalTonnageValue');
-        const tonBadgeEl = document.getElementById('progModalTonnageGrowthBadge');
-        const tonSubEl = document.getElementById('progModalTonnageSubtext');
         if (tonValEl) tonValEl.innerText = `${lastPt.tonnageKg.toLocaleString()} kg`;
         if (tonBadgeEl) {
-            tonBadgeEl.innerText = `${tonSign}${tonGrowthPct}% vs buổi đầu`;
-            tonBadgeEl.className = tonGrowthPct >= 0
-                ? 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black '
-                : 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black ';
+            tonBadgeEl.innerText = hasComparison ? `${tonSign}${tonGrowthPct}% vs buổi đầu` : 'Mốc đầu tiên';
+            tonBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-zinc-100 text-black';
         }
-        if (tonSubEl) tonSubEl.innerText = `Buổi đầu: ${firstPt.tonnageKg.toLocaleString()} kg ➔ Hiện tại: ${lastPt.tonnageKg.toLocaleString()} kg`;
+        if (tonSubEl) {
+            tonSubEl.innerText = hasComparison
+                ? `Buổi đầu: ${firstPt.tonnageKg.toLocaleString()} kg ➔ Hiện tại: ${lastPt.tonnageKg.toLocaleString()} kg`
+                : `Tổng tạ buổi đầu: ${firstPt.tonnageKg.toLocaleString()} kg`;
+        }
 
-        const countBadgeEl = document.getElementById('progModalSessionsCountBadge');
-        const sumValEl = document.getElementById('progModalSummaryGrowthValue');
-        const sumNoteEl = document.getElementById('progModalSummaryNote');
         if (countBadgeEl) countBadgeEl.innerText = `${pts.length} buổi tập`;
         if (sumValEl) {
-            sumValEl.innerText = `e1RM ${e1rmSign}${e1rmGrowthPct}% • Volume ${tonSign}${tonGrowthPct}%`;
+            sumValEl.innerText = hasComparison
+                ? `e1RM ${e1rmSign}${e1rmGrowthPct}% • Volume ${tonSign}${tonGrowthPct}%`
+                : 'Đã có mốc khởi điểm';
         }
         if (sumNoteEl) {
-            const diffKg = +(lastPt.e1RM - firstPt.e1RM).toFixed(1);
-            sumNoteEl.innerText = `Tăng ${diffKg >= 0 ? '+' : ''}${diffKg}kg 1RM ước tính so với buổi đầu tiên`;
+            if (hasComparison) {
+                const diffKg = +(lastPt.e1RM - firstPt.e1RM).toFixed(1);
+                sumNoteEl.innerText = `Thay đổi ${diffKg >= 0 ? '+' : ''}${diffKg}kg 1RM ước tính so với buổi đầu tiên`;
+            } else {
+                sumNoteEl.innerText = 'Cần lưu thêm ít nhất 1 buổi nữa để so sánh xu hướng tăng trưởng';
+            }
         }
 
-        // Bảng lịch sử chi tiết bên dưới biểu đồ
-        const tableWrapper = document.getElementById('progModalHistoryTableWrapper');
         if (tableWrapper) {
-            tableWrapper.innerHTML = [...pts].reverse().map((p, idx) => `
-                <div class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 :bg-slate-800/60">
+            tableWrapper.innerHTML = [...pts].reverse().map((p) => `
+                <div class="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50">
                     <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded bg-zinc-50 text-black font-mono font-bold text-[10px]">${escapeHtmlVi(p.label)}</span>
-                        <span class="font-bold text-slate-700 ">Best Set: ${p.bestWeight}kg × ${p.bestReps} reps (${p.setsCount} hiệp)</span>
+                        <span class="font-bold text-slate-700">Best Set: ${p.bestWeight}kg × ${p.bestReps} reps (${p.setsCount} hiệp)</span>
                     </div>
-                    <div class="flex items-center gap-3 text-[11px] font-extrabold">
-                        <span class="text-zinc-900 ">e1RM: ${p.e1RM} kg</span>
-                        <span class="text-zinc-900 ">Tonnage: ${p.tonnageKg.toLocaleString()} kg</span>
+                    <div class="flex items-center gap-3 text-[11px] font-extrabold tabular-nums">
+                        <span class="text-zinc-900">e1RM: ${p.e1RM} kg</span>
+                        <span class="text-zinc-900">Tonnage: ${p.tonnageKg.toLocaleString()} kg</span>
                     </div>
                 </div>
             `).join('');
         }
 
-        // Vẽ biểu đồ Chart.js 2 đường (Line 1: e1RM, Line 2: Tổng Tonnage)
-        const canvas = document.getElementById('exerciseProgressionChartCanvas');
         if (!canvas) return;
         if (typeof Chart === 'undefined') {
             if (typeof showToastNotification === 'function') {
@@ -14225,13 +14570,6 @@ function loadSelectedProfile() {
         const isDark = document.documentElement.classList.contains('dark');
         const textColor = isDark ? '#cbd5e1' : '#334155';
         const gridColor = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.25)';
-
-        if (exerciseProgressionChartInstance) {
-            exerciseProgressionChartInstance.destroy();
-            exerciseProgressionChartInstance = null;
-        }
-        const existingProgChart = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : null;
-        if (existingProgChart) existingProgChart.destroy();
 
         exerciseProgressionChartInstance = new Chart(ctx, {
             type: 'line',
@@ -14279,7 +14617,7 @@ function loadSelectedProfile() {
                         position: 'top',
                         labels: {
                             color: textColor,
-                            font: { size: 11, weight: 'bold' },
+                            font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
                             usePointStyle: true
                         }
                     },
@@ -14296,7 +14634,7 @@ function loadSelectedProfile() {
                 },
                 scales: {
                     x: {
-                        ticks: { color: textColor, font: { size: 10, weight: 'bold' } },
+                        ticks: { color: textColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' } },
                         grid: { color: gridColor }
                     },
                     yE1rm: {
@@ -14307,9 +14645,9 @@ function loadSelectedProfile() {
                             display: true,
                             text: 'e1RM Epley (kg)',
                             color: '#6366f1',
-                            font: { size: 11, weight: 'bold' }
+                            font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' }
                         },
-                        ticks: { color: '#6366f1', font: { size: 10, weight: 'bold' } },
+                        ticks: { color: '#6366f1', font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' } },
                         grid: { color: gridColor }
                     },
                     yTonnage: {
@@ -14320,9 +14658,9 @@ function loadSelectedProfile() {
                             display: true,
                             text: 'Tổng Tonnage (kg)',
                             color: '#f59e0b',
-                            font: { size: 11, weight: 'bold' }
+                            font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' }
                         },
-                        ticks: { color: '#f59e0b', font: { size: 10, weight: 'bold' } },
+                        ticks: { color: '#f59e0b', font: { family: "'Plus Jakarta Sans', sans-serif", size: 11.5, weight: '500' } },
                         grid: { drawOnChartArea: false }
                     }
                 }

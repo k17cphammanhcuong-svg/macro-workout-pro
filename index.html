@@ -12,6 +12,8 @@
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="192x192" href="./assets/icons/icon-192.png">
+    <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/css/tailwind.min.css">
     <link rel="stylesheet" href="./assets/css/app.css">
 </head>
@@ -293,7 +295,7 @@
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Đã tập (Buổi)</label>
                                 <div class="flex items-center gap-1">
                                     <button type="button" onclick="adjustPtPackageSessions('usedSessions', -1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">-</button>
-                                    <input type="number" id="ptPkgUsedSessions" min="0" value="18" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
+                                    <input type="number" id="ptPkgUsedSessions" min="0" value="0" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-center font-extrabold text-slate-800">
                                     <button type="button" onclick="adjustPtPackageSessions('usedSessions', 1)" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 rounded font-extrabold">+</button>
                                 </div>
                             </div>
@@ -307,11 +309,11 @@
                             </div>
                             <div>
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Ngày bắt đầu</label>
-                                <input type="date" id="ptPkgStartDate" value="2026-10-01" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                                <input type="date" id="ptPkgStartDate" value="" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
                             </div>
                             <div>
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Hạn sử dụng</label>
-                                <input type="date" id="ptPkgExpiryDate" value="2026-12-31" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                                <input type="date" id="ptPkgExpiryDate" value="" onchange="onPtPackageFieldInput()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-semibold text-slate-700">
                             </div>
                             <div class="col-span-2 sm:col-span-1">
                                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">Thanh toán</label>
@@ -1488,30 +1490,35 @@
                         <span class="details-chevron text-[10px] transition-transform duration-200">▼</span>
                     </span>
                 </summary>
-                <div class="px-4 pb-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                            <span class="font-bold text-slate-700">Bench Press:</span>
-                            <input type="number" id="rmBench" value="110" oninput="on1RMInputChange()" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
-                            <span>kg</span>
+                <div class="px-4 pb-4 pt-3 border-t border-slate-100 space-y-2.5 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                                <span class="font-bold text-slate-700">Bench Press:</span>
+                                <input type="number" id="rmBench" value="110" min="10" max="500" step="2.5" oninput="on1RMInputChange()" onchange="on1RMInputChange(true)" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
+                                <span>kg</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                                <span class="font-bold text-slate-700">Back Squat:</span>
+                                <input type="number" id="rmSquat" value="120" min="10" max="500" step="2.5" oninput="on1RMInputChange()" onchange="on1RMInputChange(true)" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
+                                <span>kg</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                                <span class="font-bold text-slate-700">Deadlift:</span>
+                                <input type="number" id="rmDeadlift" value="165" min="10" max="500" step="2.5" oninput="on1RMInputChange()" onchange="on1RMInputChange(true)" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
+                                <span>kg</span>
+                            </div>
+                            <button type="button" onclick="autoFillWeightsFrom1RM({ overwriteSets: true })" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl shadow-sm transition no-print">
+                                🏋️ Tự điền mức tạ 1RM
+                            </button>
                         </div>
-                        <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                            <span class="font-bold text-slate-700">Back Squat:</span>
-                            <input type="number" id="rmSquat" value="120" oninput="on1RMInputChange()" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
-                            <span>kg</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                            <span class="font-bold text-slate-700">Deadlift:</span>
-                            <input type="number" id="rmDeadlift" value="165" oninput="on1RMInputChange()" class="w-16 bg-white border border-slate-300 rounded px-2 py-1 text-center font-extrabold text-zinc-900">
-                            <span>kg</span>
-                        </div>
-                        <button type="button" onclick="autoFillWeightsFrom1RM()" class="px-3.5 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl shadow-sm transition no-print">
-                            🏋️ Tự điền mức tạ 1RM
+                        <button type="button" onclick="openPlateWarmupModal(80, 'Barbell Bench Press / Squat')" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-sm transition no-print flex items-center gap-1.5">
+                            <span>💿 Tính bánh tạ &amp; Hiệp khởi động</span>
                         </button>
                     </div>
-                    <button type="button" onclick="openPlateWarmupModal(80, 'Barbell Bench Press / Squat')" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shadow-sm transition no-print flex items-center gap-1.5">
-                        <span>💿 Tính bánh tạ &amp; Hiệp khởi động</span>
-                    </button>
+                    <div id="rmAutoSyncStatus" class="text-[11px] font-semibold text-slate-500 no-print">
+                        ⚡ Khi thay đổi số 1RM hoặc chuyển giáo án/bài tập, mức tạ sẽ tự động tính và điền vào toàn bộ hiệp chưa tập trong lịch (giữ nguyên các hiệp đã tích hoàn thành).
+                    </div>
                 </div>
             </details>
 
@@ -1674,13 +1681,8 @@
                     </summary>
 
                     <div class="px-4 pb-4 pt-3 border-t border-slate-200/80 space-y-3">
-                        <div class="flex flex-wrap items-center justify-end gap-1.5">
-                            <button type="button" onclick="simulateYesterdayHeavyLegDay()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-[10px] font-bold transition shadow-2xs" title="Giả lập hôm qua vừa tập Chân nặng để kiểm tra cảnh báo trùng nhóm cơ">
-                                🧪 Giả lập Hôm qua tập Chân (Quads/Hams)
-                            </button>
-                            <button type="button" onclick="resetSimulatedMuscleFatigue()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-500 border border-slate-200 rounded-lg text-[10px] font-semibold transition">
-                                ↺ Đặt lại
-                            </button>
+                        <div id="muscleRecovery48hStatusNote" class="text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                            Chưa ghi nhận buổi tập thực tế nào trong 48 giờ qua — tất cả nhóm cơ sẵn sàng 100%.
                         </div>
 
                         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
@@ -1791,7 +1793,11 @@
                 <!-- F3 (v13.0.0): THANH THEO DÕI CHU KỲ MESOCYCLE (TUẦN 1 -> TUẦN 6/8) & TỰ NHẮC DELOAD -->
                 <div id="mesocycleTrackerBar" class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs space-y-2 no-print"></div>
 
-                <div id="daySelectorBar" class="grid grid-cols-4 sm:grid-cols-7 gap-2 no-print"></div>
+                <!-- TỔNG QUAN TUẦN GỌN + THANH CHỌN BUỔI NGANG 1 HÀNG -->
+                <div class="space-y-2 no-print">
+                    <div id="workoutWeeklySummaryStrip" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-xs text-slate-600 tabular-nums"></div>
+                    <div id="daySelectorBar" class="flex items-stretch gap-1.5 overflow-x-auto pb-1 no-scrollbar no-print"></div>
+                </div>
 <!-- KHUNG HIỂN THỊ THÔNG TIN BỔ TRỢ CỦA GIÁO ÁN (NATURAL / ENHANCED / HYBRID + WARM-UP) -->
 <div id="excelProgramInfoBanner" class="hidden bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-xs space-y-2">
     <div class="flex flex-wrap justify-between items-center gap-2">
@@ -1805,42 +1811,52 @@
     <div id="excelProgramTierNote" class="hidden p-2.5 rounded-lg text-[11px] font-bold leading-relaxed"></div>
     <div id="excelProgramWarmupText" class="text-slate-800 bg-white p-2 rounded-lg border border-slate-200 font-medium"></div>
 </div>
-                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-2.5">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span id="currentDayBadge" class="bg-zinc-900 text-white text-xs font-bold px-2.5 py-1 rounded">Thứ 2</span>
-                            <input type="text" id="currentDayTitle" placeholder="Tên buổi tập" oninput="updateDayTitle(this.value)" class="bg-white border border-slate-300 rounded-lg px-3 py-1 text-sm font-bold text-slate-800 w-56 sm:w-64 outline-none">
-                            <span class="text-xs text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                                Tiến độ: <strong id="dayCompletedSetsBadge" class="text-zinc-900">0/0</strong> (<strong id="dayTotalSets" class="text-zinc-900">0</strong> Sets • <strong id="dayTotalVolumeKgBadge" class="text-zinc-900">0 kg</strong> • ⏱️ <strong id="dayEstimatedDurationBadge" class="text-orange-600">~0 phút</strong>)
-                            </span>
-                            <!-- U4 + W4 (v13.5.0): Nhân bản hoặc Hoán đổi nhanh buổi tập với ngày khác -->
-                            <div id="duplicateWorkoutDayWrap" class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-1.5 py-0.5 text-[11px] no-print">
-                                <select id="duplicateDayTargetSelect" class="bg-transparent text-slate-700 font-bold outline-none cursor-pointer text-[11px]" title="Chọn ngày đích muốn sao chép hoặc hoán đổi lịch">
-                                    <option value="">Chọn ngày đích...</option>
-                                </select>
-                                <button type="button" onclick="swapCurrentWorkoutDayWithTarget()" class="px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded text-[10px] transition whitespace-nowrap" title="Hoán đổi lịch tập giữa ngày hiện tại và ngày đích (tiện khi bận đột xuất)">
-                                    ⇄ Đổi
-                                </button>
-                                <button type="button" onclick="duplicateCurrentWorkoutDay()" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded text-[10px] transition whitespace-nowrap" title="Sao chép toàn bộ bài tập ngày này sang ngày đích">
-                                    📋 Copy
-                                </button>
+                <div class="bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-200 space-y-3">
+                    <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-2.5 pb-2.5 border-b border-slate-200/80">
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto min-w-0">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span id="currentDayBadge" class="bg-zinc-900 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0">Thứ 2</span>
+                                <input type="text" id="currentDayTitle" placeholder="Tên buổi tập" oninput="updateDayTitle(this.value)" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-extrabold text-slate-900 flex-1 sm:w-64 outline-none min-w-0">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums pl-0.5">
+                                <span><strong id="dayCompletedSetsBadge" class="text-zinc-900">0/0</strong></span>
+                                <span class="text-slate-300">·</span>
+                                <span><strong id="dayTotalSets" class="text-zinc-900">0</strong> hiệp</span>
+                                <span class="text-slate-300">·</span>
+                                <span><strong id="dayTotalVolumeKgBadge" class="text-zinc-900">0 kg</strong></span>
+                                <span class="text-slate-300">·</span>
+                                <span class="text-orange-600 font-bold" id="dayEstimatedDurationBadge">~0 phút</span>
                             </div>
                         </div>
-                        <!-- CỤM NÚT TINH GỌN: 2 NÚT CHÍNH NỔI BẬT + MENU BA CHẤM (⋯) CHO MOBILE -->
-                        <div class="flex items-center gap-1.5 text-xs text-slate-600 no-print flex-wrap">
-                            <button type="button" onclick="openGymFocusMode(0)" class="flex-1 sm:flex-none px-3.5 py-2 bg-orange-600 text-white rounded-xl font-extrabold shadow-md transition flex items-center justify-center gap-1.5 animate-pulse hover:bg-orange-700" title="Mở giao diện Đang tập tại Gym: Phóng to bài tập, nút chỉnh tạ +/- cực lớn & đồng hồ nghỉ tại chỗ">
+                        <!-- CỤM NÚT TINH GỌN: 2 NÚT CHÍNH + MENU TIỆN ÍCH (⋯) -->
+                        <div class="flex items-center gap-1.5 text-xs text-slate-600 no-print w-full lg:w-auto flex-wrap">
+                            <button type="button" onclick="openGymFocusMode(0)" class="flex-1 sm:flex-none min-h-[40px] px-3.5 py-2 bg-orange-600 text-white rounded-xl font-extrabold shadow-sm transition flex items-center justify-center gap-1.5 hover:bg-orange-700" title="Mở giao diện Đang tập tại Gym: Phóng to bài tập, nút chỉnh tạ +/- cực lớn & đồng hồ nghỉ tại chỗ">
                                 🔥 Bắt đầu buổi tập
                             </button>
-                            <button type="button" onclick="completeAndSaveCurrentWorkoutSession()" class="flex-1 sm:flex-none px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold shadow-sm transition flex items-center justify-center gap-1" title="Lưu kết quả các hiệp đã tập vào Nhật ký Lịch sử & Kỷ lục cá nhân (PR)">
+                            <button type="button" onclick="completeAndSaveCurrentWorkoutSession()" class="flex-1 sm:flex-none min-h-[40px] px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold shadow-sm transition flex items-center justify-center gap-1" title="Lưu kết quả các hiệp đã tập vào Nhật ký Lịch sử & Kỷ lục cá nhân (PR)">
                                 💾 Lưu buổi tập
                             </button>
 
                             <!-- Menu ba chấm mở rộng tiện ích (Dropdown) -->
                             <div class="relative inline-block text-left">
-                                <button type="button" id="btnWorkoutMoreActions" onclick="toggleWorkoutScheduleMoreMenu(event)" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl font-extrabold transition flex items-center gap-1" title="Mở các tiện ích phụ">
+                                <button type="button" id="btnWorkoutMoreActions" onclick="toggleWorkoutScheduleMoreMenu(event)" class="min-h-[40px] px-3 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl font-extrabold transition flex items-center gap-1" title="Mở các tiện ích buổi tập">
                                     <span>⋯ Tiện ích</span>
                                 </button>
-                                <div id="workoutScheduleMoreMenu" class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white shadow-2xl border border-slate-200 z-30 p-1.5 space-y-1 text-xs">
+                                <div id="workoutScheduleMoreMenu" class="hidden absolute right-0 mt-2 w-64 rounded-2xl bg-white shadow-2xl border border-slate-200 z-40 p-2 space-y-1 text-xs">
+                                    <div id="duplicateWorkoutDayWrap" class="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 mb-1">
+                                        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Hoán đổi / Sao chép buổi</div>
+                                        <select id="duplicateDayTargetSelect" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-700 font-bold outline-none cursor-pointer text-[11px]" title="Chọn ngày đích muốn sao chép hoặc hoán đổi lịch">
+                                            <option value="">Chọn ngày đích...</option>
+                                        </select>
+                                        <div class="grid grid-cols-2 gap-1.5">
+                                            <button type="button" onclick="swapCurrentWorkoutDayWithTarget(); toggleWorkoutScheduleMoreMenu();" class="px-2 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg text-[11px] transition whitespace-nowrap" title="Hoán đổi lịch tập giữa ngày hiện tại và ngày đích">
+                                                ⇄ Đổi ngày
+                                            </button>
+                                            <button type="button" onclick="duplicateCurrentWorkoutDay(); toggleWorkoutScheduleMoreMenu();" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-[11px] transition whitespace-nowrap" title="Sao chép toàn bộ bài tập ngày này sang ngày đích">
+                                                📋 Copy sang
+                                            </button>
+                                        </div>
+                                    </div>
                                     <button type="button" onclick="openWorkoutCompleteSummaryModal(); toggleWorkoutScheduleMoreMenu();" class="w-full text-left px-3 py-2 rounded-xl font-extrabold text-orange-700 hover:bg-orange-50 flex items-center gap-2 transition">
                                         <span>🏆 Tóm tắt buổi tập &amp; Gửi Zalo</span>
                                     </button>
@@ -1870,8 +1886,8 @@
                         <table class="w-full text-left border-collapse text-xs">
                             <thead>
                                 <tr class="border-b border-slate-300 text-slate-500">
-                                    <th class="py-2 px-2">Thứ tự</th>
-                                    <th class="py-2 px-2">Bài tập, Đổi bài máy bận &amp; Nhật ký Hiệp (Progressive Overload)</th>
+                                    <th class="py-2 px-2 w-10 text-center">#</th>
+                                    <th class="py-2 px-2">Bài tập &amp; Nhật ký Hiệp (Progressive Overload)</th>
                                     <th class="py-2 px-2">Nhóm cơ</th>
                                     <th class="py-2 px-2 text-center">Sets</th>
                                     <th class="py-2 px-2 text-center">Reps</th>
@@ -1879,12 +1895,7 @@
                                         <span>Mức tạ / Kỹ thuật (RPE)</span>
                                         <button type="button" onclick="openTermTooltip(event, 'RPE')" class="term-info-badge no-print" title="Chạm để xem giải thích RPE">ⓘ</button>
                                     </th>
-                                    <th class="py-2 px-2 text-center whitespace-nowrap">
-                                        <span>⏱️ Tempo &amp; 🎯 RIR</span>
-                                        <button type="button" onclick="openTermTooltip(event, 'RPE')" class="term-info-badge no-print" title="Tempo: Thời gian Hạ - Dừng - Đẩy - Dừng (VD: 3-1-1-0) | RIR: Số lần dự trữ trước khi thất bại">ⓘ</button>
-                                    </th>
-                                    <th class="py-2 px-2 text-center">Nghỉ (s)</th>
-                                    <th class="py-2 px-2 text-right no-print">Xóa</th>
+                                    <th class="py-2 px-2 text-center">Nghỉ &amp; Công cụ</th>
                                 </tr>
                             </thead>
                             <tbody id="workoutDayTableBody" class="divide-y divide-slate-200"></tbody>
@@ -2067,7 +2078,7 @@
                             </div>
                             <!-- NÚT CHỌN NHANH CẢM ỨNG (QUICK CHIPS) KHÔNG CẦN BẬT BÀN PHÍM ẢO TRÊN ĐIỆN THOẠI -->
                             <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-200 text-[11px]">
-                                <span class="text-slate-500 font-bold">👆 Chạm chỉnh nhanh từ mốc gần nhất (<strong id="quickWeightBaseLabel" class="text-slate-800">72.0kg</strong>):</span>
+                                <span class="text-slate-500 font-bold">👆 Chạm chỉnh nhanh từ mốc gần nhất (<strong id="quickWeightBaseLabel" class="text-slate-800">-- kg</strong>):</span>
                                 <div class="flex items-center gap-1 flex-wrap">
                                     <button type="button" onclick="adjustQuickWeightChip(-0.5)" class="px-2.5 py-1 bg-white hover:bg-slate-100 active:scale-95 text-slate-700 border border-slate-300 rounded-lg font-extrabold transition shadow-2xs">-0.5kg</button>
                                     <button type="button" onclick="adjustQuickWeightChip(-0.1)" class="px-2.5 py-1 bg-white hover:bg-slate-100 active:scale-95 text-slate-700 border border-slate-300 rounded-lg font-extrabold transition shadow-2xs">-0.1kg</button>
@@ -2078,8 +2089,13 @@
                         </div>
 
                         <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                            <div class="relative h-56 sm:h-64 w-full">
+                            <div id="weightChartCanvasWrap" class="relative h-56 sm:h-64 w-full">
                                 <canvas id="weightChart"></canvas>
+                            </div>
+                            <div id="weightChartEmptyState" class="hidden py-10 px-4 text-center space-y-1.5">
+                                <div class="text-2xl">⚖️</div>
+                                <div class="text-xs font-extrabold text-slate-700">Chưa có lịch sử cân nặng thực tế</div>
+                                <p class="text-[11px] text-slate-500 max-w-xs mx-auto">Nhập số cân hôm nay ở ô phía trên và bấm <strong>+ Ghi nhận kg</strong> để bắt đầu theo dõi biểu đồ xu hướng.</p>
                             </div>
                         </div>
 
@@ -3031,7 +3047,7 @@
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-100 pb-3">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="w-2.5 h-2.5 rounded-full bg-zinc-900 animate-ping"></span>
+                                <span class="w-2 h-2 rounded-full bg-orange-600"></span>
                                 <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">PANEL 6.7 • REAL-TIME ACTIVITY FEED</span>
                             </div>
                             <h3 class="text-base font-extrabold text-slate-800 mt-1">Nhật Ký Hoạt Động Thời Gian Thực (Live Sàn Tập &amp; Dinh Dưỡng)</h3>
@@ -3041,7 +3057,6 @@
                             <button type="button" onclick="filterBiActivityFeed('all')" id="btnFeedFilter_all" class="px-3 py-1.5 rounded-xl font-extrabold bg-orange-600 text-white text-[11px] hover:bg-orange-700">Tất cả</button>
                             <button type="button" onclick="filterBiActivityFeed('workout')" id="btnFeedFilter_workout" class="px-3 py-1.5 rounded-xl font-bold bg-slate-100 text-slate-700 text-[11px]">🏋️ Tập luyện</button>
                             <button type="button" onclick="filterBiActivityFeed('nutrition')" id="btnFeedFilter_nutrition" class="px-3 py-1.5 rounded-xl font-bold bg-slate-100 text-slate-700 text-[11px]">🥗 Bữa ăn &amp; Nước</button>
-                            <button type="button" onclick="simulateRealtimeStudentEvent()" class="px-3 py-1.5 rounded-xl font-bold bg-zinc-50 text-black border border-zinc-200 text-[11px]">⚡ + Đẩy sự kiện Live mẫu</button>
                         </div>
                     </div>
                     <div id="biRealtimeActivityFeedList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1 text-xs"></div>
@@ -4392,8 +4407,13 @@
 
                 <!-- Khung Biểu Đồ Chart.js -->
                 <div class="p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                    <div class="h-64 sm:h-72 w-full relative">
+                    <div id="progModalChartCanvasWrap" class="h-64 sm:h-72 w-full relative">
                         <canvas id="exerciseProgressionChartCanvas"></canvas>
+                    </div>
+                    <div id="progModalEmptyState" class="hidden py-10 px-4 text-center space-y-1.5">
+                        <div class="text-2xl">📈</div>
+                        <div class="text-xs font-extrabold text-slate-700">Chưa có dữ liệu buổi tập thực tế cho bài này</div>
+                        <p class="text-[11px] text-slate-500 max-w-sm mx-auto">Hãy nhập số kg &amp; reps, tích hoàn thành các hiệp trong lịch tập và bấm <strong>💾 Lưu buổi tập</strong> để biểu đồ sức mạnh tự động cập nhật.</p>
                     </div>
                 </div>
 

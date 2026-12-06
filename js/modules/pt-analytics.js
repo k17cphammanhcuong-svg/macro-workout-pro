@@ -939,9 +939,10 @@
         const remSess = Math.max(0, totalSess - usedSess);
         const paymentStatus = pkg.paymentStatus || p.ptPaymentStatus || 'paid';
 
-        // Học phí: ưu tiên p.packageFeeVnd, nếu chưa gán riêng thì tính theo đơn giá 500.000đ/buổi thật của gói
-        const unitSessionPriceVnd = parseInt(p.sessionUnitPriceVnd) || 500000;
-        const feeTotal = parseInt(p.packageFeeVnd) || (totalSess * unitSessionPriceVnd);
+        // Học phí thực tế: đọc từ packageFeeVnd hoặc pricePerSession đã cấu hình — KHÔNG tự bịa 500k nếu chưa nhập
+        const unitSessionPriceVnd = parseInt(pkg.pricePerSession || p.sessionUnitPriceVnd) || 0;
+        const feeTotal = parseInt(p.packageFeeVnd) || (unitSessionPriceVnd > 0 ? totalSess * unitSessionPriceVnd : 0);
+        const hasFeeConfigured = feeTotal > 0;
         const feePaid = paymentStatus === 'paid'
             ? feeTotal
             : (paymentStatus === 'installment' ? (parseInt(p.packageFeePaidVnd) || Math.round(feeTotal * 0.5)) : 0);
@@ -999,29 +1000,16 @@
             });
         }
 
-        // Kỷ lục PR thực tế từ exercisePrRecords hoặc chỉ số Big 3 (rmSquat, rmBench, rmDeadlift)
+        // Kỷ lục PR thực tế: CHỈ tính từ exercisePrRecords đã ghi nhận từ buổi tập thật (không lấy default 1RM form làm PR)
         const prMap = (p.exercisePrRecords && typeof p.exercisePrRecords === 'object') ? p.exercisePrRecords : {};
         const prEntries = Object.values(prMap).filter(rec => rec && (parseFloat(rec.bestWeight) > 0 || parseFloat(rec.best1RM) > 0));
-        let prCount = prEntries.length;
+        const prCount = prEntries.length;
         let bestPrLabel = 'Chưa ghi nhận PR';
         if (prEntries.length > 0) {
             prEntries.sort((a, b) => (parseFloat(b.best1RM) || parseFloat(b.bestWeight) || 0) - (parseFloat(a.best1RM) || parseFloat(a.bestWeight) || 0));
             const top = prEntries[0];
             const shortName = String(top.name || 'Bài tập').split('(')[0].trim();
             bestPrLabel = `${shortName}: ${top.bestWeight || top.lastWeight}kg (1RM ~${top.best1RM || top.bestWeight}kg)`;
-        } else {
-            const sq = parseFloat(p.rmSquat) || 0;
-            const bp = parseFloat(p.rmBench) || 0;
-            const dl = parseFloat(p.rmDeadlift) || 0;
-            const big3 = [
-                { name: 'Squat', val: sq },
-                { name: 'Bench Press', val: bp },
-                { name: 'Deadlift', val: dl }
-            ].filter(x => x.val > 0).sort((a, b) => b.val - a.val);
-            if (big3.length > 0) {
-                prCount = big3.length;
-                bestPrLabel = `${big3[0].name} ${big3[0].val}kg`;
-            }
         }
 
         // Chỉ số sinh học & chấn thương thật
@@ -1037,13 +1025,12 @@
             return id;
         });
 
-        // Ma trận Kỷ luật 7 ngày (T2 -> CN của tuần hiện tại) dựa trên attendanceLog, disciplineStreakLog, workoutSessionHistory & weeklyAdherenceFlags
+        // Ma trận Kỷ luật 7 ngày (T2 -> CN của tuần hiện tại): 100% dựa trên dữ liệu ghi nhận thật (green / none / future)
         const streakSet = new Set(Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : []);
         const attSet = new Set(attLog);
-        const flags = p.weeklyAdherenceFlags || {};
-        const flagScore = ['macro', 'workout', 'water', 'sleep'].filter(k => flags[k] !== false).length;
 
         const now = new Date();
+        const todayStartMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
         const dayOfWeek = now.getDay(); // 0=CN, 1=T2..
         const diffToMon = (dayOfWeek === 0 ? -6 : 1 - dayOfWeek);
         const monDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
@@ -1053,15 +1040,14 @@
             const d = new Date(monDate.getFullYear(), monDate.getMonth(), monDate.getDate() + i);
             const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
             const vnStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-            const hasSessionOnDay = attSet.has(iso) || streakSet.has(iso) || sessHist.some(s => String(s.date || '').includes(vnStr) || String(s.date || '').includes(iso));
+            const hasSessionOnDay = attSet.has(iso) || streakSet.has(iso) || sessHist.some(s => String(s.date || '').includes(vnStr) || String(s.dateIso || '').includes(iso) || String(s.date || '').includes(iso));
 
             if (hasSessionOnDay) {
                 adherence7d.push('green');
-            } else if (d.getTime() > nowMs) {
-                // Ngày chưa tới trong tuần: căn cứ theo điểm tuân thủ hiện tại
-                adherence7d.push(flagScore >= 3 ? 'green' : 'yellow');
+            } else if (d.getTime() > todayStartMs) {
+                adherence7d.push('future');
             } else {
-                adherence7d.push(flagScore >= 4 ? 'green' : (flagScore >= 2 ? 'yellow' : 'red'));
+                adherence7d.push('none');
             }
         }
 
@@ -1084,6 +1070,7 @@
             remSess,
             paymentStatus,
             status,
+            hasFeeConfigured,
             feeTotal,
             feePaid,
             feeDebt,
@@ -1175,21 +1162,22 @@
         const totalCollected = clients.reduce((s, c) => s + c.feePaid, 0);
         const totalDebt = clients.reduce((s, c) => s + c.feeDebt, 0);
         const projectedRenewalRev = clients.filter(c => c.remSess <= 6).reduce((s, c) => s + c.feeTotal, 0);
+        const fmtVndShort = (v) => (v > 0 ? `${(v / 1e6).toFixed(1)} Tr` : '0 đ');
 
         const finCards = document.getElementById('biFinancialSummaryCards');
         if (finCards) {
             finCards.innerHTML = `
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">💵 Đã thu (Theo hồ sơ)</div>
-                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">${(totalCollected / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5 tabular-nums">${fmtVndShort(totalCollected)}</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">⏳ Đang nợ (Trả góp/Chưa TT)</div>
-                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">${(totalDebt / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5 tabular-nums">${fmtVndShort(totalDebt)}</div>
                 </div>
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 col-span-2 sm:col-span-1">
                     <div class="text-[10px] text-slate-500 font-bold uppercase">📈 Dự thu gia hạn (≤6 buổi)</div>
-                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5">+${(projectedRenewalRev / 1e6).toFixed(1)} Tr</div>
+                    <div class="text-sm sm:text-base font-black text-zinc-900 mt-0.5 tabular-nums">${projectedRenewalRev > 0 ? `+${fmtVndShort(projectedRenewalRev)}` : '0 đ'}</div>
                 </div>
             `;
         }
@@ -1212,10 +1200,10 @@
                     return `
                         <tr>
                             <td class="p-2 font-extrabold text-slate-800">${escapeHtmlVi(c.name)}</td>
-                            <td class="p-2 text-center font-bold">${c.remSess}/${c.totalSess}</td>
-                            <td class="p-2 text-center text-zinc-900 font-extrabold">${c.burnRate} buổi/tuần</td>
+                            <td class="p-2 text-center font-bold tabular-nums">${c.remSess}/${c.totalSess}</td>
+                            <td class="p-2 text-center text-zinc-900 font-extrabold tabular-nums">${c.burnRate} buổi/tuần</td>
                             <td class="p-2 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold">📅 ${dateStr}</span></td>
-                            <td class="p-2 text-right font-extrabold text-zinc-900">+${(c.feeTotal / 1e6).toFixed(1)} Tr</td>
+                            <td class="p-2 text-right font-extrabold tabular-nums ${c.hasFeeConfigured ? 'text-zinc-900' : 'text-slate-400 font-medium'}">${c.hasFeeConfigured ? `+${(c.feeTotal / 1e6).toFixed(1)} Tr` : 'Chưa nhập học phí'}</td>
                         </tr>
                     `;
                 }).join('');
@@ -1229,23 +1217,24 @@
                 matrixBody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-slate-400">Chưa có hồ sơ học viên để hiển thị Ma trận Kỷ luật 7 ngày.</td></tr>`;
             } else {
                 matrixBody.innerHTML = clients.map(c => {
+                    const elapsedDays = Math.max(1, c.adherence7d.filter(x => x !== 'future').length);
                     const greenCount = c.adherence7d.filter(x => x === 'green').length;
-                    const pct = Math.round((greenCount / 7) * 100);
+                    const pct = Math.round((greenCount / elapsedDays) * 100);
                     const cellsHtml = c.adherence7d.map((st) => {
                         const cellCls = st === 'green'
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                            : (st === 'yellow'
-                                ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                                : 'bg-rose-100 text-rose-800 border border-rose-200');
-                        const label = st === 'green' ? '✓ 100%' : (st === 'yellow' ? '~ Lệch' : '✕ Nghỉ');
-                        return `<td class="p-1.5 text-center whitespace-nowrap"><span class="inline-block w-full py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${cellCls}">${label}</span></td>`;
+                            : (st === 'future'
+                                ? 'bg-slate-50 text-slate-400 border border-slate-200'
+                                : 'bg-slate-100 text-slate-500 border border-slate-200');
+                        const label = st === 'green' ? '✓ Đã tập' : (st === 'future' ? '—' : 'Chưa ghi nhận');
+                        return `<td class="p-1.5 text-center whitespace-nowrap"><span class="inline-block w-full py-1 px-1.5 rounded-lg text-[10px] font-bold ${cellCls}">${label}</span></td>`;
                     }).join('');
-                    const pctTone = pct >= 80 ? 'text-emerald-700' : (pct >= 50 ? 'text-amber-700' : 'text-rose-700');
+                    const pctTone = pct >= 80 ? 'text-emerald-700' : (pct >= 40 ? 'text-amber-700' : 'text-slate-600');
                     return `
                         <tr>
                             <td class="sticky left-0 z-10 bg-white p-2.5 font-extrabold text-slate-800 whitespace-nowrap border-r border-slate-100">${escapeHtmlVi(c.name)}</td>
                             ${cellsHtml}
-                            <td class="p-2.5 text-center font-black ${pctTone}">${pct}%</td>
+                            <td class="p-2.5 text-center font-black tabular-nums ${pctTone}">${pct}%</td>
                             <td class="p-2.5 text-center whitespace-nowrap">
                                 <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[11px] font-extrabold transition">💬 Nhắc</button>
                             </td>
@@ -1592,24 +1581,6 @@
         });
 
         return combined;
-    }
-
-    function simulateRealtimeStudentEvent() {
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const rawProfiles = getScopedPtProfiles();
-        const names = Object.keys(rawProfiles);
-        const sName = document.getElementById('clientName')?.value?.trim() || names[0] || 'Học viên';
-        realtimeActivityFeedEvents.unshift({
-            time: timeStr,
-            student: `HV ${sName}`,
-            category: 'workout',
-            icon: '🔥',
-            text: `${timeStr} - HV ${sName} vừa đồng bộ hoạt động mới lên hệ thống Quản Trị PT.`
-        });
-        triggerHapticFeedback('light');
-        renderBiRealtimeActivityFeed();
-        showToastNotification('⚡ Đã ghi nhận hoạt động mới trên Live Activity Feed!', '⚡');
     }
 
     function renderBiRealtimeActivityFeed() {

@@ -84,9 +84,10 @@
                 : {
                     totalSessions: Math.max(1, parseInt(p.ptPackage?.totalSessions) || 24),
                     usedSessions: Math.max(0, parseInt(p.ptPackage?.usedSessions) || 0),
-                    startDate: p.ptPackage?.startDate || '2026-10-01',
-                    expiryDate: p.ptPackage?.expiryDate || '2026-12-31',
+                    startDate: p.ptPackage?.startDate || '',
+                    expiryDate: p.ptPackage?.expiryDate || '',
                     paymentStatus: p.ptPackage?.paymentStatus || 'paid',
+                    pricePerSession: Math.max(0, parseInt(p.ptPackage?.pricePerSession) || 0),
                     attendanceLog: Array.isArray(p.ptPackage?.attendanceLog) ? p.ptPackage.attendanceLog : []
                 };
 
