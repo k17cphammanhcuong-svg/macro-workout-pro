@@ -109,7 +109,10 @@
             const r = parseInt(repsCount) || 0;
             if (w <= 0 || r <= 0) return 0;
             if (r === 1) return Math.round(w);
-            return Math.round(w * (1 + r / 30));
+            // Chuẩn Epley chính xác nhất trong khoảng 2–12 reps; trên 12 reps giảm hệ số phóng đại tuyến tính để tránh thổi phồng 1RM
+            const cappedR = Math.min(r, 30);
+            const effectiveR = cappedR <= 12 ? cappedR : (12 + (cappedR - 12) * 0.35);
+            return Math.round(w * (1 + effectiveR / 30));
         }
 
         function resolveBig3RmTargetForExercise(ex) {
@@ -150,7 +153,37 @@
 
             renderGymFocusModeUI();
             saveWorkingDraftToLocal();
-            showToastNotification(`🏆 Đã cập nhật kỷ lục 1RM mới cho ${liftLabel}: ${rounded} kg!`, '🏆');
+
+            // Lưu trực tiếp 1RM & kỷ lục PR mới vào hồ sơ học viên hiện tại và đồng bộ nhánh workout lên Cloud
+            const activeClientName = (document.getElementById('clientName')?.value || '').trim();
+            if (activeClientName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
+                const profiles = getProfiles();
+                const prevProf = profiles[activeClientName] || null;
+                if (prevProf && (typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(prevProf, activeClientName))) {
+                    const nextProfData = {
+                        ...prevProf,
+                        [inputId]: rounded,
+                        exercisePrRecords: { ...(prevProf.exercisePrRecords || {}), ...(exercisePrRecords || {}) }
+                    };
+                    const stampedProf = (typeof stampChangedProfileSections === 'function')
+                        ? stampChangedProfileSections(prevProf, nextProfData, ['workout'])
+                        : { ...nextProfData, updatedAt: new Date().toISOString() };
+                    profiles[activeClientName] = (typeof normalizeProfileSchema === 'function')
+                        ? normalizeProfileSchema(stampedProf, activeClientName)
+                        : stampedProf;
+                    saveProfilesSafe(profiles);
+
+                    if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                        pushAllDataToCloud(false, {
+                            onlyCurrentProfile: true,
+                            clientName: activeClientName,
+                            changedSections: ['workout']
+                        }).catch(() => {});
+                    }
+                }
+            }
+
+            showToastNotification(`🏆 Đã lưu & đồng bộ kỷ lục 1RM mới cho ${liftLabel}: ${rounded} kg!`, '🏆');
             if (typeof triggerMicroCelebration === 'function') {
                 triggerMicroCelebration(`🏆 Kỷ lục 1RM Mới: ${liftLabel} ${rounded}kg!`, `Quá đỉnh {name} ơi! Bạn vừa chính thức phá kỷ lục sức mạnh cá nhân!`);
             }
@@ -228,6 +261,39 @@
             renderGymFocusModeUI();
         }
 
+        function evaluateExerciseOverloadReadiness(ex, logs) {
+            if (!ex || !Array.isArray(logs) || logs.length === 0) return { ready: false };
+            const workingSets = logs.filter(s => s && (s.setType || 'S') !== 'W');
+            if (workingSets.length === 0) return { ready: false };
+            if (!workingSets.every(s => !!s.done)) return { ready: false };
+
+            const repsMatch = String(ex.reps || '8').match(/\d+/);
+            const targetMinReps = repsMatch ? Math.max(1, parseInt(repsMatch[0], 10)) : 8;
+            let topWeight = 0;
+            for (const s of workingSets) {
+                const w = parseFloat(s.weight);
+                const r = parseInt(s.reps, 10);
+                if (!Number.isFinite(w) || w <= 0 || !Number.isFinite(r) || r < targetMinReps) {
+                    return { ready: false };
+                }
+                if (w > topWeight) topWeight = w;
+            }
+
+            const nameLower = String(ex.name || '').toLowerCase();
+            const isCompound = /squat|deadlift|bench|press|row|pull|rdl|lunge|hip thrust|leg press|barbell|đẩy ngực|gánh đùi|kéo lưng/.test(nameLower);
+            const incrementKg = (isCompound || topWeight >= 40) ? 2.5 : 1;
+            const recommendedNextWeight = +(topWeight + incrementKg).toFixed(1);
+
+            return {
+                ready: true,
+                workingSetsCount: workingSets.length,
+                targetMinReps,
+                topWeight,
+                incrementKg,
+                recommendedNextWeight
+            };
+        }
+
         function renderGymFocusModeUI() {
             const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
             const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || activeDaysList[0] || { key: currentSelectedDay, label: currentSelectedDay };
@@ -254,10 +320,12 @@
                         totalWarmupSetsAll += 1;
                     } else {
                         totalWorkingSetsAll += 1;
-                        if (s && s.done) doneWorkingSetsAll += 1;
-                        const w = parseFloat(s?.weight) || 0;
-                        const r = parseFloat(s?.reps) || 0;
-                        if (w > 0 && r > 0) totalDayVolumeKg += w * r;
+                        if (s && s.done) {
+                            doneWorkingSetsAll += 1;
+                            const w = parseFloat(s?.weight) || 0;
+                            const r = parseFloat(s?.reps) || 0;
+                            if (w > 0 && r > 0) totalDayVolumeKg += w * r;
+                        }
                     }
                 });
             });
@@ -356,10 +424,14 @@
             }
 
             const hint = getExerciseOverloadHint(ex);
+            const overloadReadiness = evaluateExerciseOverloadReadiness(ex, logs);
             if (overloadEl) {
                 if (isDeloadWeek) {
                     overloadEl.classList.remove('hidden');
                     overloadEl.innerHTML = `<div>🌿 <strong class="text-emerald-700">Tuần Giảm Tải (Deload RPE 6):</strong> Tập <span class="text-slate-900 font-extrabold">${effectiveSets} hiệp</span>${hint.nextWeight ? ` với mức tạ <span class="text-orange-600 font-extrabold">~${hint.nextWeight}kg × ${ex.reps}</span> (Giảm 15% tạ để phục hồi CNS &amp; khớp)` : ' (Giảm 40% số hiệp &amp; 15% mức tạ để phục hồi CNS &amp; khớp)'}</div>`;
+                } else if (overloadReadiness && overloadReadiness.ready) {
+                    overloadEl.classList.remove('hidden');
+                    overloadEl.innerHTML = `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-2 font-bold">🚀 <strong class="text-emerald-900">Đạt chuẩn tăng tải!</strong> Bạn đã hoàn thành đủ ${overloadReadiness.workingSetsCount}/${overloadReadiness.workingSetsCount} hiệp chính (≥ ${overloadReadiness.targetMinReps} reps @ ${overloadReadiness.topWeight}kg) ➔ Buổi sau thử lên <strong class="text-emerald-900 underline">${overloadReadiness.recommendedNextWeight}kg (+${overloadReadiness.incrementKg}kg)</strong>!</div>`;
                 } else if (hint.hasHistory) {
                     overloadEl.classList.remove('hidden');
                     overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${hint.lastWeight}kg × ${hint.lastReps}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Mục tiêu Tăng tải:</strong> <span class="text-orange-700 font-black">${hint.nextWeight}kg × ${hint.lastReps}</span> hoặc <span class="text-orange-700 font-black">${hint.lastWeight}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
@@ -421,53 +493,53 @@
                              ontouchstart="onFocusSetCardTouchStart(event, ${sIdx})"
                              ontouchmove="onFocusSetCardTouchMove(event, ${sIdx})"
                              ontouchend="onFocusSetCardTouchEnd(event, ${sIdx})"
-                             class="focus-swipe-set-card p-3.5 sm:p-4 rounded-2xl border-2 transition-all ${cardToneClass}">
-                            <div class="flex items-center justify-between text-[10px] text-slate-500 mb-2 border-b border-slate-100 pb-1.5">
-                                <span>👉 <em>Vuốt sang phải hoặc bấm nút để tích xong hiệp</em></span>
+                             class="focus-swipe-set-card p-3 sm:p-4 rounded-2xl border-2 transition-all ${cardToneClass}">
+                            ${sIdx === 0 ? `<div class="flex items-center justify-between text-[10px] text-slate-500 mb-2 border-b border-slate-100 pb-1.5">
+                                <span>👉 <em>Vuốt phải hoặc bấm nút để tích xong hiệp</em></span>
                                 <span class="text-orange-600 font-extrabold">Gợi ý: ${autoProgW}kg</span>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            </div>` : ''}
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <button type="button" onclick="cycleFocusSetType(${sIdx})" translate="no" class="notranslate set-type-pill set-type-${setType}" title="${typeMeta.tip} — Chạm để đổi loại hiệp (S ➔ W ➔ D ➔ F)">
                                         <span>${typeMeta.short}${sIdx + 1}</span>
                                         <span class="text-[10px] opacity-80">• ${typeMeta.label}</span>
                                     </button>
-                                    <span class="text-xs font-extrabold ${isDone ? 'text-orange-700' : 'text-slate-700'}">${isDone ? '✓ ĐÃ XONG' : ''}</span>
+                                    ${sIdx > 0 ? `<span class="text-[10px] text-orange-600 font-extrabold">🎯 ${autoProgW}kg</span>` : ''}
                                     <span id="focusSetE1rmContainer_${sIdx}" class="inline-flex flex-wrap items-center gap-1.5">
-                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200'}">⚡ e1RM: ${setE1RM} kg</span>` : (isWarmup ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-700">Không tính vào Volume tuần</span>` : '')}
-                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] rounded-lg shadow-xs transition active:scale-95">🏆 Lưu 1RM mới (${setE1RM}kg)</button>` : ''}
+                                        ${setE1RM > 0 ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-lg border ${isSetNewRecord ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200'}">⚡ e1RM: ${setE1RM} kg</span>` : (isWarmup ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 text-sky-700">Không tính Volume</span>` : '')}
+                                        ${isSetNewRecord ? `<button type="button" onclick="applyNewEstimated1RM('${big3Target.inputId}', ${setE1RM}, '${big3Target.label}')" class="min-h-[36px] px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white font-black text-[11px] rounded-lg shadow-xs transition active:scale-95">🏆 Lưu 1RM (${setE1RM}kg)</button>` : ''}
                                     </span>
                                 </div>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs transition active:scale-95" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
+                                <div class="flex items-center gap-1.5 ml-auto">
+                                    <button type="button" onclick="startVoiceSetInput(${sIdx})" class="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-sm transition active:scale-95 inline-flex items-center justify-center" title="Nhập hiệp ${sIdx + 1} bằng giọng nói (VD: '60 ký 10 cái')">
                                         🎙️
                                     </button>
-                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs transition active:scale-95" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
+                                    <button type="button" onclick="openFormCheckModalFromEx(currentFocusExIndex, ${sIdx})" class="min-w-[42px] min-h-[42px] px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-sm transition active:scale-95 inline-flex items-center justify-center" title="Gửi Video Check Form hiệp ${sIdx + 1} cho PT">
                                         📹
                                     </button>
-                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-xs ${isDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-orange-600 hover:bg-orange-700 text-white'}">
-                                        ${isDone ? '✅ Đã xong (Bấm hủy)' : '✓ Xong Hiệp ' + (sIdx + 1)}
+                                    <button type="button" onclick="toggleFocusSetDone(${sIdx})" class="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl font-black text-xs sm:text-sm transition active:scale-95 shadow-xs ${isDone ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-orange-600 hover:bg-orange-700 text-white'}">
+                                        ${isDone ? '✅ Đã xong' : '✓ Xong Hiệp ' + (sIdx + 1)}
                                     </button>
                                 </div>
                             </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                <!-- Chỉnh số KG tạ to rõ -->
-                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-sm transition flex-shrink-0">-2.5</button>
+                            <div class="grid grid-cols-2 gap-2">
+                                <!-- Chỉnh số KG tạ gọn ngang 2 cột dễ bấm 1 tay -->
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-1.5 sm:p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', -2.5)" class="w-10 sm:w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-xs sm:text-sm transition flex-shrink-0">-2.5</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="notranslate auto-prog-placeholder w-full bg-transparent text-center font-black text-xl sm:text-2xl text-slate-900 focus:outline-none" />
-                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Mức tạ (KG)</div>
+                                        <input type="number" step="0.5" value="${wVal}" placeholder="${autoProgW}" data-suggested-weight="${autoProgW}" oninput="onFocusSetDirectInput(${sIdx}, 'weight', this.value)" onchange="renderGymFocusModeUI()" class="notranslate auto-prog-placeholder w-full bg-transparent text-center font-black text-lg sm:text-2xl text-slate-900 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Tạ (KG)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-sm transition flex-shrink-0">+2.5</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'weight', 2.5)" class="w-10 sm:w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-xs sm:text-sm transition flex-shrink-0">+2.5</button>
                                 </div>
-                                <!-- Chỉnh số REPS to rõ -->
-                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between gap-1">
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">-1</button>
+                                <!-- Chỉnh số REPS gọn ngang 2 cột dễ bấm 1 tay -->
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-1.5 sm:p-2 flex items-center justify-between gap-1">
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', -1)" class="w-10 sm:w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">-1</button>
                                     <div class="text-center flex-1 min-w-0">
-                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="notranslate w-full bg-transparent text-center font-black text-xl sm:text-2xl text-slate-900 focus:outline-none" />
-                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Số lần (REPS)</div>
+                                        <input type="number" step="1" value="${rVal}" oninput="onFocusSetDirectInput(${sIdx}, 'reps', this.value)" onchange="renderGymFocusModeUI()" class="notranslate w-full bg-transparent text-center font-black text-lg sm:text-2xl text-slate-900 focus:outline-none" />
+                                        <div class="text-[10px] font-bold text-slate-500 uppercase -mt-1">Lần (REPS)</div>
                                     </div>
-                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">+1</button>
+                                    <button type="button" onclick="adjustFocusSetVal(${sIdx}, 'reps', 1)" class="w-10 sm:w-12 h-11 rounded-xl bg-white hover:bg-slate-100 active:bg-orange-600 active:text-white text-slate-800 border border-slate-300 font-black text-base transition flex-shrink-0">+1</button>
                                 </div>
                             </div>
                         </div>

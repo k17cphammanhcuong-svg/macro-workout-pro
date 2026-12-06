@@ -221,29 +221,36 @@
         /* === CÁC THÀNH PHẦN THÔNG BÁO & CHÚ THÍCH THEO CHUẨN GYM APP (HEVY / STRONG / RP HYPERTROPHY) === */
         /* 1. NÚT & ICON CHÚ THÍCH (TOOLTIP BADGE & RPE EXPLAIN CHIP) */
         .term-info-badge {
+            position: relative;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 18px;
-            height: 18px;
+            width: 20px;
+            height: 20px;
             border-radius: 9999px;
             background-color: #ffedd5;
             color: #000000;
             border: 1.5px solid #e4e4e7;
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 800;
             line-height: 1;
-            margin-left: 3px;
+            margin-left: 4px;
             cursor: pointer;
             vertical-align: middle;
             transition: all 0.15s ease;
             user-select: none;
         }
+        .term-info-badge::after {
+            content: '';
+            position: absolute;
+            inset: -9px;
+            border-radius: 9999px;
+        }
         .term-info-badge:hover, .term-info-badge:active {
             background-color: #09090b;
             color: #ffffff;
             border-color: #09090b;
-            transform: scale(1.15);
+            transform: scale(1.12);
         }
         
         
@@ -898,6 +905,7 @@
         }
         /* N4 (v13.3.0): Utility cho Input Prompt Modal & Lock Overlay */
         .z-\[110\] { z-index: 110; }
+        .z-\[155\] { z-index: 155; }
         .bg-slate-900\/65 { background-color: rgba(15, 23, 42, 0.65); }
         /* D1-D4 (v13.4.0): Utility cho Friendly Nutrition & Supplement Tags */
         .w-fit { width: fit-content; }
@@ -918,13 +926,47 @@
         .hover\:bg-amber-50:hover { background-color: #fffbeb; }
         .hover\:text-amber-800:hover { color: #92400e; }
         .hover\:bg-rose-100:hover { background-color: #ffe4e6; }
+        .hover\:bg-rose-700:hover { background-color: #be123c; }
+        .hover\:text-rose-600:hover { color: #e11d48; }
+        .hover\:bg-emerald-100:hover { background-color: #d1fae5; }
+        .active\:bg-emerald-600:active { background-color: #059669; }
+        .active\:bg-orange-700:active { background-color: #c2410c; }
+        .active\:bg-slate-200:active { background-color: #e2e8f0; }
+        .active\:bg-amber-100:active { background-color: #fef3c7; }
+        .bg-amber-50\/70 { background-color: rgba(255, 251, 235, 0.7); }
+        .bg-emerald-50\/40 { background-color: rgba(236, 253, 245, 0.4); }
+        .text-amber-900\/80 { color: rgba(120, 53, 15, 0.8); }
+        .text-emerald-800 { color: #065f46; }
+        .text-amber-900 { color: #78350f; }
+        .text-rose-800 { color: #9f1239; }
+        .h-56 { height: 14rem; }
+        @media (min-width: 640px) {
+            .sm\:h-64 { height: 16rem; }
+            .sm\:w-12 { width: 3rem; }
+        }
+        .min-h-\[44px\] { min-height: 44px; }
+        .min-h-\[42px\] { min-height: 42px; }
+        .min-h-\[38px\] { min-height: 38px; }
+        .min-h-\[36px\] { min-height: 36px; }
+        .min-w-\[42px\] { min-width: 42px; }
+        .min-w-\[38px\] { min-width: 38px; }
+        .min-w-\[36px\] { min-width: 36px; }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .overflow-x-auto {
+            -webkit-overflow-scrolling: touch;
+        }
 
         /* =========================================================================
            MOBILE RESPONSIVE OPTIMIZATIONS (< 768px)
            - Chống tràn lề trái/phải Menu dropdown
            - Chống iOS Auto-Zoom (input/select >= 16px)
            - Đệm vùng an toàn tai thỏ / Home bar (env safe-area-inset)
-           - Thu gọn Header, tăng vùng chạm (40-44px), nâng cỡ chữ dễ đọc & thoáng thẻ
+           - Thu gọn Header 2 hàng, tăng vùng chạm (40-44px), nâng cỡ chữ dễ đọc & thoáng thẻ
            - Giữ nguyên 100% giao diện Desktop (>= 768px)
            ========================================================================= */
         @media (max-width: 767px) {
@@ -935,7 +977,7 @@
             }
 
             /* Loại bỏ độ trễ double-tap 300ms và viền sáng xanh mặc định trên mobile */
-            button, a, summary, .mobile-nav-btn, .subtab-btn, .pt-filter-chip, .readiness-chip {
+            button, a, summary, .mobile-nav-btn, .subtab-btn, .pt-filter-chip, .readiness-chip, .heatmap-cell, .set-type-pill {
                 touch-action: manipulation;
                 -webkit-tap-highlight-color: transparent;
             }
@@ -952,6 +994,15 @@
             #mainAppContainer {
                 padding: 10px 12px calc(5.75rem + env(safe-area-inset-bottom, 0px)) 12px;
             }
+            #appToastNotification {
+                top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+                left: 12px !important;
+                right: 12px !important;
+                max-width: none;
+                justify-content: center;
+                padding: 12px 14px;
+                font-size: 13px;
+            }
             #mobileBottomNavBar {
                 padding-top: 6px;
                 padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
@@ -964,25 +1015,65 @@
                 padding-top: max(1rem, env(safe-area-inset-top, 0px));
                 padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
             }
-            #pwaInstallBanner {
+            #pwaInstallBanner,
+            #offlineModeIndicator {
                 bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
             }
+            #offlineModeIndicator {
+                right: 12px;
+                justify-content: center;
+            }
 
-            /* Thu gọn Header & cân bằng hàng nút chính dễ bấm một tay */
+            /* Thu gọn Header còn đúng 2 hàng gọn gàng trên iPhone 11 (~96px thay vì ~150px) */
             #headerAppVersionBadge {
                 display: none;
             }
             .header-studio-card {
                 position: relative;
-                padding: 12px;
+                padding: 10px 12px;
             }
-            .header-actions-bar {
-                width: 100%;
+            .header-top-row {
                 display: flex;
                 flex-wrap: wrap;
+                align-items: center;
                 gap: 6px;
             }
+            .header-brand-group {
+                order: 1;
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+            .header-brand-group h1 {
+                font-size: 14px;
+            }
+            .header-actions-bar {
+                display: contents;
+            }
+            #btnSaveProfile,
+            #btnCloudSyncNow,
+            #headerToolsDropdown {
+                order: 1;
+                flex: 0 0 auto;
+            }
+            #btnSaveProfile,
+            #btnCloudSyncNow,
+            #headerToolsDropdown > summary {
+                min-height: 40px;
+                padding-left: 10px;
+                padding-right: 10px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+            }
+            #btnExitMemberDemoPreview {
+                order: 2;
+                width: 100%;
+                min-height: 40px;
+                justify-content: center;
+            }
             #profileSelectorGroup {
+                order: 3;
                 width: 100%;
                 display: flex;
                 align-items: center;
@@ -992,30 +1083,17 @@
                 flex: 1 1 auto;
                 min-width: 0;
                 max-width: none;
-                min-height: 40px;
+                min-height: 42px;
                 padding-top: 6px;
                 padding-bottom: 6px;
             }
             #btnToggleStudentDrawer {
-                min-height: 40px;
+                min-height: 42px;
                 padding-left: 12px;
                 padding-right: 12px;
             }
-            #btnSaveProfile,
-            #btnCloudSyncNow,
-            #headerToolsDropdown > summary {
-                min-height: 40px;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-            }
-            #btnSaveProfile,
-            #btnCloudSyncNow {
-                flex: 1 1 0;
-            }
             #headerToolsDropdown {
                 position: static;
-                flex: 0 0 auto;
             }
             #headerToolsDropdown > .header-tools-menu-panel {
                 position: absolute;
@@ -1033,8 +1111,39 @@
                 box-sizing: border-box;
             }
             #headerToolsDropdown > .header-tools-menu-panel button {
-                min-height: 42px;
+                min-height: 44px;
                 font-size: 13px;
+            }
+
+            /* Tăng vùng chạm đạt chuẩn ngón cái 1 tay cho các chip nhỏ */
+            .readiness-chip {
+                min-width: 40px;
+                min-height: 40px;
+                width: auto;
+                height: auto;
+                padding: 0 10px;
+                font-size: 13px;
+                border-radius: 10px;
+            }
+            .heatmap-grid-12w {
+                grid-template-rows: repeat(7, 22px);
+                grid-auto-columns: 22px;
+                gap: 5px;
+            }
+            .heatmap-cell {
+                width: 22px;
+                height: 22px;
+                border-radius: 5px;
+            }
+            .pt-filter-chip {
+                min-height: 38px;
+                padding: 6px 12px;
+                font-size: 12px;
+            }
+            .set-type-pill {
+                min-height: 36px;
+                padding: 4px 10px;
+                font-size: 12px;
             }
 
             /* Tăng vùng chạm & cuộn mượt cho điều hướng đáy và thanh tab con */
@@ -1049,7 +1158,7 @@
                 padding-bottom: 2px;
             }
             .subtab-btn {
-                min-height: 38px;
+                min-height: 40px;
                 padding-left: 12px;
                 padding-right: 12px;
                 scroll-snap-align: start;

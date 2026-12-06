@@ -65,7 +65,7 @@
             return isCurrentUserCoachOrAdmin();
         }
         function canCurrentUserAccessProfile(profileObj, profileName = '') {
-            if (!currentUser) return true;
+            if (!currentUser) return false;
             if (currentUser.actualRole === 'admin') return true;
             if (currentUser.actualRole === 'pt') {
                 if (!profileObj || typeof profileObj !== 'object') return false;
@@ -79,7 +79,8 @@
         }
         function getVisibleProfilesForCurrentUser() {
             const all = (typeof getProfiles === 'function') ? getProfiles() : {};
-            if (!currentUser || currentUser.actualRole === 'admin') return all;
+            if (!currentUser) return {};
+            if (currentUser.actualRole === 'admin') return all;
             const visible = {};
             Object.keys(all).forEach(k => {
                 if (canCurrentUserAccessProfile(all[k], k)) {
@@ -231,13 +232,16 @@
                 try { await ensureValidFirebaseIdToken(); } catch (eTok) {}
             }
 
-            const authoritativeRole = matchedAcc?.role || parsed.actualRole || parsed.role || 'member';
+            // Không bao giờ tin cậy actualRole nâng quyền tự ý ghi trong localStorage nếu không khớp tài khoản đã xác thực
+            const authoritativeRole = matchedAcc
+                ? (matchedAcc.role || 'member')
+                : (unameNorm === 'cuong8000' && hasFbAuthSession ? 'admin' : 'member');
             currentUser = {
                 ...(matchedAcc || {}),
                 ...parsed,
                 username: matchedAcc?.username || parsed.username,
                 displayName: matchedAcc?.displayName || parsed.displayName || parsed.username,
-                assignedProfile: matchedAcc?.assignedProfile ?? parsed.assignedProfile ?? '',
+                assignedProfile: matchedAcc?.assignedProfile ?? (authoritativeRole === 'member' ? (parsed.assignedProfile || '') : ''),
                 uid: matchedAcc?.uid || parsed.uid || sessionStorage.getItem('macro_fb_uid') || localStorage.getItem('macro_fb_uid') || '',
                 actualRole: authoritativeRole,
                 role: authoritativeRole
@@ -373,8 +377,19 @@
             if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
             if (typeof applyAppLanguage === 'function') applyAppLanguage(savedLang, false);
 
-            // Tự động bật Bộ câu hỏi Khảo sát đầu vào nếu là tài khoản Học viên chưa hoàn tất khảo sát
-            if (currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member')) {
+            // Cắt lọc dữ liệu cục bộ theo đúng phạm vi vai trò sau khi đăng nhập & tải Cloud (không giữ mật khẩu/hồ sơ của người khác trên máy Học viên/PT)
+            if (typeof pruneClientStorageByCurrentUserRole === 'function') {
+                pruneClientStorageByCurrentUserRole();
+            }
+
+            // Kiểm tra và thực thi khóa tài khoản thực sự nếu Học viên đã bị PT tạm dừng hoặc hết 0 buổi
+            let isMemberLockedNow = false;
+            if (typeof enforceMemberAccountLockOverlay === 'function') {
+                isMemberLockedNow = !!enforceMemberAccountLockOverlay();
+            }
+
+            // Tự động bật Bộ câu hỏi Khảo sát đầu vào nếu là tài khoản Học viên chưa hoàn tất khảo sát (và không bị tạm dừng)
+            if (!isMemberLockedNow && currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member')) {
                 const profiles = getProfiles();
                 const pName = currentUser.assignedProfile || document.getElementById('clientName')?.value?.trim();
                 const userProf = pName ? profiles[pName] : null;
@@ -1038,14 +1053,21 @@
                 if (titleEl) titleEl.innerText = `Chào ${studentName}! Đã tới khung giờ tập luyện hôm nay!`;
             }
 
-            // Lấy thông tin bữa ăn sắp tới
+            // Lấy thông tin bữa ăn tiếp theo thông minh: ưu tiên bữa đầu tiên CHƯA tích hôm nay
             const mealsArr = Array.isArray(window.latestStructuredMeals) ? window.latestStructuredMeals : [];
-            let upcomingMeal = mealsArr[0] || null;
-            if (mealsArr.length >= 2) {
-                if (slot === 'morning') {
-                    upcomingMeal = (hourNow >= 10 && hourNow < 14) ? mealsArr[1] : mealsArr[0];
+            const checkedMealsForPick = (typeof getTodayCheckedMeals === 'function') ? getTodayCheckedMeals() : [];
+            let upcomingMealIdx = -1;
+            let upcomingMeal = null;
+            let allMealsDoneToday = false;
+            if (mealsArr.length > 0) {
+                const firstUncheckedIdx = mealsArr.findIndex((_, i) => !checkedMealsForPick.includes(i));
+                if (firstUncheckedIdx >= 0) {
+                    upcomingMealIdx = firstUncheckedIdx;
+                    upcomingMeal = mealsArr[firstUncheckedIdx];
                 } else {
-                    upcomingMeal = mealsArr[Math.min(mealsArr.length - 1, 2)] || mealsArr[mealsArr.length - 1];
+                    allMealsDoneToday = true;
+                    upcomingMealIdx = mealsArr.length - 1;
+                    upcomingMeal = mealsArr[upcomingMealIdx];
                 }
             }
 
@@ -1092,9 +1114,9 @@
                     </div>
 
                     ${upcomingMeal ? `
-                    <div class="bg-zinc-50 border border-zinc-200 rounded-xl p-3 space-y-1.5 text-xs">
-                        <div class="flex items-center justify-between gap-2">
-                            <strong class="text-black font-extrabold">${upcomingMeal.title}</strong>
+                    <div class="bg-zinc-50 border ${allMealsDoneToday ? 'border-emerald-300 bg-emerald-50/40' : 'border-zinc-200'} rounded-xl p-3 space-y-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <strong class="text-black font-extrabold">${allMealsDoneToday ? '🎉 Đã hoàn thành 100% thực đơn hôm nay!' : upcomingMeal.title}</strong>
                             <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode) ? `~${upcomingMeal.cal} kcal • ${upcomingMeal.pro}g Đạm` : `~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)`}</span>
                         </div>
                         ${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode && upcomingMeal.dishSuggestion) ? `
@@ -1114,6 +1136,13 @@
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
                             <span class="text-[10px] font-extrabold text-slate-500 uppercase">💊 Bổ sung:</span>
                             ${upcomingMeal.supplements.map(s => `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${s.badgeClass}">${s.displayLabel}</span>`).join('')}
+                        </div>
+                        ` : ''}
+                        ${!allMealsDoneToday && upcomingMealIdx >= 0 ? `
+                        <div class="pt-1.5 border-t border-slate-200/80 flex justify-end">
+                            <button type="button" onclick="toggleMealChecked(${upcomingMealIdx}); renderMemberTodayActionCard();" class="min-h-[38px] px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs shadow-xs transition active:scale-95 flex items-center gap-1">
+                                <span>✓ Đã ăn xong Bữa ${upcomingMealIdx + 1}</span>
+                            </button>
                         </div>
                         ` : ''}
                     </div>
@@ -1238,7 +1267,7 @@
                     <span class="text-[11px] font-bold text-slate-600 mr-1">✅ Tích bữa hôm nay (${checkedMealsList.length}/${mealsTotalCount}):</span>
                     ${Array.from({ length: mealsTotalCount }, (_, idx) => {
                         const isDone = checkedMealsList.includes(idx);
-                        return `<button type="button" onclick="if(typeof toggleMealCompletion==='function'){toggleMealCompletion(${idx});} renderMemberTodayActionCard();" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-orange-600 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'} hover:bg-orange-700">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
+                        return `<button type="button" onclick="if(typeof toggleMealChecked==='function'){toggleMealChecked(${idx});} renderMemberTodayActionCard();" class="min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition active:scale-95 ${isDone ? 'bg-orange-600 text-white border-zinc-900 shadow-xs' : 'bg-white text-slate-700 border-slate-300 hover:border-zinc-300'} hover:bg-orange-700">${isDone ? '✓' : '○'} Bữa ${idx + 1}</button>`;
                     }).join('')}
                 </div>
             `;
@@ -4082,6 +4111,7 @@
             }
             if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
             saveWorkingDraftToLocal();
+            if (typeof scheduleAdherenceProfileCloudSync === 'function') scheduleAdherenceProfileCloudSync();
         }
 
         function resetWaterCupsToday() {
@@ -4155,15 +4185,19 @@
             let goalTextHtml = '';
             if (Math.abs(weightDiff) < 0.2) {
                 goalTextHtml = `✅ Đang ở mức <strong>Cân nặng mục tiêu (${targetWeight} kg)</strong>. Chế độ: <strong>Giữ cân / Recomp</strong>.`;
+            } else if (goal === 0) {
+                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
+                goalTextHtml = `📌 Đích mong muốn: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⚖️ Mục tiêu calo đang chọn <strong>Giữ cân (0 kcal/ngày)</strong> — hãy chọn mức thâm hụt hoặc dư thừa calo nếu muốn tính thời gian đạt đích.`;
             } else {
                 const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
-                const dailyCalDiff = Math.abs(goal) || 300;
+                const dailyCalDiff = Math.abs(goal);
                 const estWeeks = Math.max(1, Math.round((Math.abs(weightDiff) * 7700) / (dailyCalDiff * 7)));
                 const ratePerWeek = ((dailyCalDiff * 7) / 7700).toFixed(2);
-                goalTextHtml = `📌 Lộ trình: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⏱️ Tốc độ ~<strong>${ratePerWeek} kg/tuần</strong> ➔ Dự kiến hoàn thành sau <strong>~${estWeeks} tuần</strong>.`;
+                const directionMismatch = (weightDiff > 0 && goal < 0) || (weightDiff < 0 && goal > 0);
+                goalTextHtml = directionMismatch
+                    ? `⚠️ Lệch hướng mục tiêu: Cân đích cần ${actionText} nhưng mức calo đang là <strong>${goal > 0 ? '+' : ''}${goal} kcal/ngày</strong>.`
+                    : `📌 Lộ trình: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⏱️ Tốc độ ~<strong>${ratePerWeek} kg/tuần</strong> ➔ Dự kiến hoàn thành sau <strong>~${estWeeks} tuần</strong>.`;
             }
-            document.getElementById('weightGoalSummary').innerHTML = goalTextHtml;
-            document.getElementById('progressGoalSummaryBox').innerHTML = goalTextHtml;
 
             const minWaterLiters = ((weight * 40) / 1000).toFixed(1);
             document.getElementById('waterIntake').innerText = minWaterLiters;
@@ -4178,10 +4212,13 @@
             const bfStatusBadge = document.getElementById('bfFormulaStatusBadge');
             const bmrFormulaLabel = document.getElementById('bmrFormulaNameLabel');
 
+            // Dùng LBM làm cơ sở tính Đạm/Béo khi tỷ lệ mỡ cơ thể cao (Nam ≥ 25%, Nữ ≥ 32%) để tránh thổi phồng Macro
+            let useLbmMacroBasis = false;
             if (hasValidBodyFat) {
                 const fatMass = +(weight * (bodyFat / 100)).toFixed(1);
                 lbm = +(weight - fatMass).toFixed(1);
                 bmr = 370 + (21.6 * lbm);
+                useLbmMacroBasis = lbm > 0 && ((gender === 'male' && bodyFat >= 25) || (gender === 'female' && bodyFat >= 32));
 
                 if (lbmBadge) {
                     lbmBadge.classList.remove('hidden');
@@ -4190,7 +4227,9 @@
                 }
                 if (bfStatusBadge) {
                     bfStatusBadge.className = 'text-[10px] text-black font-bold';
-                    bfStatusBadge.innerText = `✓ Đang tính theo LBM (Katch-McArdle: ${lbm}kg nạc)`;
+                    bfStatusBadge.innerText = useLbmMacroBasis
+                        ? `✓ Đang tính BMR & Macro theo LBM (${lbm}kg nạc do % mỡ cao)`
+                        : `✓ Đang tính theo LBM (Katch-McArdle: ${lbm}kg nạc)`;
                 }
                 if (bmrFormulaLabel) bmrFormulaLabel.innerText = 'Theo LBM Katch-McArdle';
             } else {
@@ -4215,17 +4254,26 @@
 
             document.getElementById('badgeTabNutrition').innerText = targetCal.toLocaleString() + ' kcal';
 
-            const proGrams = Math.round(weight * proPerKg);
+            const macroWeightBasis = useLbmMacroBasis ? lbm : weight;
+            const proGrams = Math.round(macroWeightBasis * proPerKg);
             const proCals = proGrams * 4;
-            const fatGrams = Math.round(weight * fatPerKg);
+            const fatGrams = Math.round(macroWeightBasis * fatPerKg);
             const fatCals = fatGrams * 9;
+            const isMacroCalOverflow = (proCals + fatCals) > targetCal;
             const remainingCals = Math.max(0, targetCal - proCals - fatCals);
             const carbGrams = Math.round(remainingCals / 4);
             const carbCals = carbGrams * 4;
 
-            const proPct = Math.round((proCals / targetCal) * 100);
-            const fatPct = Math.round((fatCals / targetCal) * 100);
+            const pctDenominator = Math.max(1, targetCal, proCals + fatCals + carbCals);
+            const proPct = Math.round((proCals / pctDenominator) * 100);
+            const fatPct = Math.round((fatCals / pctDenominator) * 100);
             const carbPct = Math.max(0, 100 - proPct - fatPct);
+
+            if (isMacroCalOverflow) {
+                goalTextHtml += `<br><span class="text-orange-700 font-bold">⚠️ Đạm + Béo (${(proCals + fatCals).toLocaleString()} kcal) đang vượt mục tiêu ${targetCal.toLocaleString()} kcal (Tinh bột = 0g). Hãy hạ nhẹ g/kg Đạm hoặc Béo để cân bằng quỹ calo.</span>`;
+            }
+            document.getElementById('weightGoalSummary').innerHTML = goalTextHtml;
+            document.getElementById('progressGoalSummaryBox').innerHTML = goalTextHtml;
 
             // BÙ TRỪ "CỨU NGUY ĂN NGOÀI" (SOCIAL MEAL COMPENSATOR)
             const socialDed = getSocialMealDeduction();
@@ -5908,7 +5956,7 @@
                 selectedSupplements: (typeof selectedSupplements !== 'undefined' && Array.isArray(selectedSupplements)) ? [...selectedSupplements] : [],
                 socialMeal1: document.getElementById('socialMealSelect1')?.value || 'none',
                 socialMeal2: document.getElementById('socialMealSelect2')?.value || 'none',
-                waterCupsConsumed: typeof waterCupsConsumedCount !== 'undefined' ? waterCupsConsumedCount : 0,
+                waterCupsConsumed: typeof waterCupsConsumed !== 'undefined' ? (parseInt(waterCupsConsumed) || 0) : 0,
                 plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
                 isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
                 isExpressWorkoutMode: typeof isExpressWorkoutMode !== 'undefined' ? !!isExpressWorkoutMode : false,
@@ -6023,7 +6071,8 @@
             if (typeof populateSocialMealSelects === 'function') populateSocialMealSelects();
             if (document.getElementById('socialMealSelect1')) document.getElementById('socialMealSelect1').value = p.socialMeal1 || 'none';
             if (document.getElementById('socialMealSelect2')) document.getElementById('socialMealSelect2').value = p.socialMeal2 || 'none';
-            waterCupsConsumedCount = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
+            waterCupsConsumed = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
+            if (typeof renderWaterCupsTracker === 'function') renderWaterCupsTracker();
             plateauCalorieAdjustment = Number.isFinite(parseInt(p.plateauCalorieAdjustment)) ? parseInt(p.plateauCalorieAdjustment) : 0;
             isDeloadWeek = !!p.isDeloadWeek;
             isExpressWorkoutMode = !!p.isExpressWorkoutMode;
@@ -6278,11 +6327,13 @@ function loadSelectedProfile() {
 
             const jsonStr = JSON.stringify(backupPayload, null, 2);
             const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+            const blobUrl = URL.createObjectURL(blob);
             const link = document.createElement('a');
             const dateTag = new Date().toISOString().slice(0, 10);
-            link.href = URL.createObjectURL(blob);
+            link.href = blobUrl;
             link.download = `Backup_HeThong_MacroPro_${appVerDisplay || 'latest'}_${dateTag}.json`;
             link.click();
+            setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 4000);
             showToastNotification('Đã tải file sao lưu (.json) thành công!', '📥');
         }
 
@@ -6514,7 +6565,7 @@ function loadSelectedProfile() {
                     <div class="flex items-center gap-2">
                         ${diffTag}
                         <strong class="text-zinc-900 font-extrabold">${item.weight} kg</strong>
-                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-300 hover:text-zinc-900 font-bold text-[11px] pl-1 no-print" title="Xóa mốc này">✕</button>
+                        <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-xs min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition no-print" title="Xóa mốc này">✕</button>
                     </div>
                 `;
                 listEl.appendChild(row);
@@ -6553,8 +6604,8 @@ function loadSelectedProfile() {
             const legendTextColor = isDark ? '#f8fafc' : '#0f172a';
             const axisTickColor = isDark ? '#cbd5e1' : '#475569';
             const gridLineColor = isDark ? 'rgba(51, 65, 85, 0.55)' : 'rgba(226, 232, 240, 0.85)';
-            const dailyBorderColor = isDark ? '#27272a' : '#18181b';
-            const dailyBgFill = isDark ? 'rgba(39, 39, 42, 0.18)' : 'rgba(24, 24, 27, 0.12)';
+            const dailyBorderColor = isDark ? '#f97316' : '#18181b';
+            const dailyBgFill = isDark ? 'rgba(249, 115, 22, 0.16)' : 'rgba(24, 24, 27, 0.12)';
             const trendBorderColor = isDark ? '#38bdf8' : '#0ea5e9';
             const targetBorderColor = isDark ? '#34d399' : '#10b981';
 
@@ -6564,7 +6615,7 @@ function loadSelectedProfile() {
                     labels: labels,
                     datasets: [
                         {
-                            label: 'Cân hàng ngày (kg)',
+                            label: 'Cân ngày (kg)',
                             data: data,
                             borderColor: dailyBorderColor,
                             backgroundColor: dailyBgFill,
@@ -6575,7 +6626,7 @@ function loadSelectedProfile() {
                             tension: 0.25
                         },
                         {
-                            label: 'Xu hướng Trung bình trượt (Trend)',
+                            label: 'Xu hướng (Trend)',
                             data: maData,
                             borderColor: trendBorderColor,
                             pointBackgroundColor: trendBorderColor,
@@ -6585,7 +6636,7 @@ function loadSelectedProfile() {
                             tension: 0.4
                         },
                         {
-                            label: 'Mục tiêu (kg)',
+                            label: 'Mục tiêu',
                             data: targetLine,
                             borderColor: targetBorderColor,
                             borderDash: [5, 5],
@@ -6597,9 +6648,12 @@ function loadSelectedProfile() {
                 },
                 options: {
                     responsive: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: {
                             labels: {
+                                boxWidth: 10,
+                                padding: 10,
                                 color: legendTextColor,
                                 font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '700' }
                             }
@@ -6608,7 +6662,12 @@ function loadSelectedProfile() {
                     scales: {
                         x: {
                             grid: { color: gridLineColor },
-                            ticks: { color: axisTickColor, font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' } }
+                            ticks: {
+                                maxTicksLimit: 6,
+                                autoSkip: true,
+                                color: axisTickColor,
+                                font: { family: "'Plus Jakarta Sans', sans-serif", size: 10, weight: '600' }
+                            }
                         },
                         y: {
                             grid: { color: gridLineColor },
@@ -7044,12 +7103,19 @@ function loadSelectedProfile() {
                     ctx.drawImage(img, 0, 0, targetW, targetH);
 
                     let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-                    // Nếu ảnh nhiều chi tiết vẫn vượt 80KB, giảm nhẹ hệ số nén xuống 0.60 để đảm bảo < 80KB
+                    // Nếu ảnh nhiều chi tiết vẫn vượt 85KB, hạ bậc nén tự động để giữ nhẹ bộ nhớ
                     let approxBytes = Math.round((compressedDataUrl.length * 3) / 4);
-                    if (approxBytes > 80 * 1024) {
-                        compressedDataUrl = canvas.toDataURL('image/jpeg', 0.60);
+                    if (approxBytes > 85 * 1024) {
+                        compressedDataUrl = canvas.toDataURL('image/jpeg', Math.min(quality, 0.58));
                         approxBytes = Math.round((compressedDataUrl.length * 3) / 4);
                     }
+                    if (approxBytes > 105 * 1024) {
+                        compressedDataUrl = canvas.toDataURL('image/jpeg', 0.48);
+                        approxBytes = Math.round((compressedDataUrl.length * 3) / 4);
+                    }
+                    // Giải phóng ngay bộ nhớ đệm GPU/Canvas trên điện thoại
+                    canvas.width = 0;
+                    canvas.height = 0;
                     resolve({
                         dataUrl: compressedDataUrl,
                         sizeKb: Math.max(1, Math.round(approxBytes / 1024)),
@@ -7064,7 +7130,7 @@ function loadSelectedProfile() {
             });
         }
 
-        function compressImageToBase64(file, maxWidth = 900, quality = 0.78) {
+        function compressImageToBase64(file, maxWidth = 840, quality = 0.72, maxTargetKb = 110) {
             return new Promise((resolve, reject) => {
                 if (!file) {
                     reject(new Error('Không tìm thấy tệp ảnh hợp lệ.'));
@@ -7101,7 +7167,18 @@ function loadSelectedProfile() {
                         ctx.fillRect(0, 0, targetW, targetH);
                         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-                        const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                        let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                        let approxKb = Math.round((compressedDataUrl.length * 3) / 4096);
+                        if (approxKb > maxTargetKb) {
+                            compressedDataUrl = canvas.toDataURL('image/jpeg', Math.min(quality, 0.58));
+                            approxKb = Math.round((compressedDataUrl.length * 3) / 4096);
+                        }
+                        if (approxKb > maxTargetKb) {
+                            compressedDataUrl = canvas.toDataURL('image/jpeg', 0.48);
+                        }
+                        // Giải phóng ngay bộ nhớ Canvas tránh tràn RAM Safari khi tải nhiều ảnh liên tiếp
+                        canvas.width = 0;
+                        canvas.height = 0;
                         resolve(compressedDataUrl);
                     };
                     img.onerror = function() {
@@ -7158,12 +7235,17 @@ function loadSelectedProfile() {
             }
             const origSizeKb = Math.max(1, Math.round(file.size / 1024));
             try {
-                const compressedBase64 = await compressImageToBase64(file, 900, 0.72);
+                const compressedBase64 = await compressImageToBase64(file, 840, 0.72, 110);
                 const compressedSizeKb = estimateBase64SizeKB(compressedBase64);
                 const cName = document.getElementById('clientName')?.value.trim() || localStorage.getItem('macro_active_profile_v11') || 'default';
 
                 beforeAfterPhotoData[slot] = compressedBase64;
                 const savedRec = await saveClientPhotosToIdb(cName, beforeAfterPhotoData);
+                if (savedRec && savedRec.quotaExceeded) {
+                    showToastNotification('⚠️ Bộ nhớ trình duyệt đã đầy (QuotaExceeded)! Hãy bấm "🧹 Dọn ảnh thừa" hoặc "🗜️ Nén nhẹ hơn (600px)" để giải phóng dung lượng.', '⚠️');
+                    renderBeforeAfterPhotoPreviews();
+                    return;
+                }
                 renderBeforeAfterPhotoPreviews();
 
                 // Chỉ lưu metadata nhẹ (label & photoUpdatedAt) vào hồ sơ — TUYỆT ĐỐI KHÔNG gắn Base64 vào localStorage/Firebase
@@ -7181,8 +7263,8 @@ function loadSelectedProfile() {
 
                 const label = slot === 'before' ? 'BEFORE' : 'AFTER';
                 const savedMsg = window.currentAppLang === 'en'
-                    ? `📸 ${label} photo compressed (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 900px) & saved privately in IndexedDB!`
-                    : `📸 Ảnh ${label} đã tự nén (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 900px) & lưu riêng tư trên máy (IndexedDB)!`;
+                    ? `📸 ${label} photo compressed (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 840px) & saved privately in IndexedDB!`
+                    : `📸 Ảnh ${label} đã tự nén (${origSizeKb}KB ➔ ~${compressedSizeKb} KB, JPEG 840px) & lưu riêng tư trên máy (IndexedDB)!`;
                 showToastNotification(savedMsg, '📸');
             } catch (err) {
                 console.error('handleBeforeAfterPhotoUpload error:', err);
@@ -7229,6 +7311,38 @@ function loadSelectedProfile() {
             await saveClientPhotosToIdb(cName, beforeAfterPhotoData);
             renderBeforeAfterPhotoPreviews();
             showToastNotification('🗑️ Đã xóa cặp ảnh Before/After khỏi bộ nhớ máy (IndexedDB)!', '🗑️');
+        }
+
+        async function renderPhotoStorageStatsUI() {
+            const el = document.getElementById('idbPhotoStorageStatsText');
+            if (!el || typeof getIndexedDbPhotoStats !== 'function') return;
+            try {
+                const stats = await getIndexedDbPhotoStats();
+                if (!stats || stats.totalPhotos === 0) {
+                    el.innerText = 'Kho ảnh máy: 0 ảnh (0 KB)';
+                    return;
+                }
+                const sizeText = stats.totalKB >= 1024
+                    ? `${(stats.totalKB / 1024).toFixed(2)} MB`
+                    : `${stats.totalKB} KB`;
+                const quotaText = (stats.browserUsageMB !== null && stats.browserQuotaMB)
+                    ? ` • Bộ nhớ trình duyệt: ${stats.browserUsageMB}/${stats.browserQuotaMB} MB`
+                    : '';
+                el.innerText = `Kho ảnh máy: ${stats.totalPhotos} ảnh (${stats.clientCount} HV) • ~${sizeText}${quotaText}`;
+            } catch (_e) {
+                el.innerText = 'Kho ảnh IndexedDB sẵn sàng';
+            }
+        }
+
+        async function runOrphanPhotoCleanupUI() {
+            if (typeof cleanupOrphanClientPhotosInIdb !== 'function') return;
+            const res = await cleanupOrphanClientPhotosInIdb();
+            if (res.removedKeys > 0) {
+                const freedText = res.freedKB >= 1024 ? `${(res.freedKB / 1024).toFixed(2)} MB` : `${res.freedKB} KB`;
+                showToastNotification(`🧹 Đã dọn ${res.removedKeys} mục ảnh thừa/rỗng, giải phóng ~${freedText} bộ nhớ máy!`, '🧹');
+            } else {
+                showToastNotification('✨ Kho ảnh IndexedDB đã sạch, không có ảnh thừa nào cần dọn!', '✨');
+            }
         }
 
         window._beforeAfterViewMode = 'slider';
@@ -7455,10 +7569,12 @@ function loadSelectedProfile() {
             });
 
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const blobUrl = URL.createObjectURL(blob);
             const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
+            link.href = blobUrl;
             link.download = `Ho_So_${name.replace(/\s+/g, '_')}.csv`;
             link.click();
+            setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 4000);
             showToastNotification('Đã xuất báo cáo Excel (.csv) thành công!', '📊');
         }
 
@@ -7626,6 +7742,28 @@ function loadSelectedProfile() {
             }, duration);
         }
 
+        let _draftIdbWriteTimer = null;
+        let _draftIdbPendingPayload = null;
+
+        function flushPendingDraftIdbWrite() {
+            if (_draftIdbWriteTimer) {
+                clearTimeout(_draftIdbWriteTimer);
+                _draftIdbWriteTimer = null;
+            }
+            if (_draftIdbPendingPayload !== null && typeof idbSetItem === 'function') {
+                const payload = _draftIdbPendingPayload;
+                _draftIdbPendingPayload = null;
+                idbSetItem(DRAFT_STORAGE_KEY, payload);
+            }
+        }
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', flushPendingDraftIdbWrite);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') flushPendingDraftIdbWrite();
+            });
+        }
+
         function saveWorkingDraftToLocal() {
             if (_isLoadingProfile) return;
             try {
@@ -7635,7 +7773,10 @@ function loadSelectedProfile() {
                 currentDraft.rmDeadlift = document.getElementById('rmDeadlift')?.value || 165;
                 currentDraft.lastSavedAt = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
                 if (typeof idbSetItem === 'function') {
-                    idbSetItem(DRAFT_STORAGE_KEY, currentDraft);
+                    _draftIdbPendingPayload = currentDraft;
+                    if (!_draftIdbWriteTimer) {
+                        _draftIdbWriteTimer = setTimeout(flushPendingDraftIdbWrite, 350);
+                    }
                 }
                 try {
                     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(currentDraft));
@@ -8074,7 +8215,10 @@ function loadSelectedProfile() {
                 }
                 const targetUid = resolveUidForClientProfile(target);
                 delete profiles[target];
-                saveProfilesSafe(profiles);
+                saveProfilesSafe(profiles, { immediateIdb: true });
+                if (typeof deleteClientPhotosFromIdb === 'function') {
+                    deleteClientPhotosFromIdb(target).catch(() => {});
+                }
                 updateProfileDropdown();
                 renderAccountsTableUI();
                 renderSavedProfilesManagerList();
@@ -8089,21 +8233,28 @@ function loadSelectedProfile() {
                         }
                     } catch (eDel) { console.warn('Cloud delete profile branch error:', eDel); }
                 }
-                showToastNotification(`Đã xóa hồ sơ "${target}" trên cả máy và Cloud!`, '🗑️');
+                showToastNotification(`Đã xóa hồ sơ "${target}" và ảnh liên quan trên máy & Cloud!`, '🗑️');
             } else if (action === 'delete_all_profiles') {
-                saveProfilesSafe({});
+                saveProfilesSafe({}, { immediateIdb: true });
+                if (typeof clearAllClientPhotosFromIdb === 'function') {
+                    clearAllClientPhotosFromIdb().catch(() => {});
+                }
                 updateProfileDropdown();
                 renderAccountsTableUI();
                 renderSavedProfilesManagerList();
                 updateSavedProfilesBadges();
                 if (cloudEndpointUrl) await pushAllDataToCloud(false, { onlyProfilesReplace: true, profilesPayload: {} });
-                showToastNotification('Đã xóa toàn bộ danh sách hồ sơ học viên!', '🗑️');
+                showToastNotification('Đã xóa toàn bộ danh sách hồ sơ học viên và kho ảnh liên quan!', '🗑️');
             } else if (action === 'factory_reset') {
-                saveProfilesSafe({});
+                saveProfilesSafe({}, { immediateIdb: true });
+                if (typeof clearAllClientPhotosFromIdb === 'function') {
+                    clearAllClientPhotosFromIdb().catch(() => {});
+                }
                 localStorage.removeItem('macro_profiles_v11');
                 localStorage.removeItem('macro_prices_v11');
                 localStorage.removeItem(DRAFT_STORAGE_KEY);
-                if (typeof idbSetItem === 'function') idbSetItem(DRAFT_STORAGE_KEY, null);
+                if (typeof idbDeleteItem === 'function') idbDeleteItem(DRAFT_STORAGE_KEY);
+                else if (typeof idbSetItem === 'function') idbSetItem(DRAFT_STORAGE_KEY, null);
                 initPrices();
                 initDefaultWorkoutPlan();
                 selectedInjuries = [];
@@ -10551,10 +10702,12 @@ function loadSelectedProfile() {
                         } catch (clipErr) {}
                     }
 
+                    const blobUrl = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     link.download = fileName;
-                    link.href = URL.createObjectURL(blob);
+                    link.href = blobUrl;
                     link.click();
+                    setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 4000);
                     showToastNotification('Đã tải ảnh về máy để bạn đăng Zalo / Facebook!', '📥');
                 }, 'image/png');
             } catch (err) {
@@ -11696,6 +11849,53 @@ function loadSelectedProfile() {
         } catch (e) {}
     }
 
+    let _adherenceAutoSyncTimer = null;
+
+    function scheduleAdherenceProfileCloudSync() {
+        const cName = (document.getElementById('clientName')?.value || '').trim();
+        if (!cName || typeof getProfiles !== 'function' || typeof saveProfilesSafe !== 'function') return;
+        const profiles = getProfiles();
+        const prevProf = profiles[cName];
+        if (!prevProf) return;
+        if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(prevProf, cName)) return;
+
+        const checked = getTodayCheckedMeals();
+        const mealsTotal = Math.max(1, parseInt(document.getElementById('mealsCount')?.value) || 4);
+        const waterCupsNow = typeof waterCupsConsumed !== 'undefined' ? (parseInt(waterCupsConsumed) || 0) : 0;
+        const targetLiters = parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
+        const totalCups = Math.max(6, Math.min(20, Math.round((targetLiters * 1000) / 250)));
+
+        const nextFlags = {
+            ...(prevProf.weeklyAdherenceFlags || { macro: true, workout: true, water: true, sleep: true }),
+            macro: checked.length >= Math.max(1, mealsTotal - 1) ? true : (prevProf.weeklyAdherenceFlags?.macro ?? true),
+            water: waterCupsNow >= Math.max(1, totalCups - 1) ? true : (prevProf.weeklyAdherenceFlags?.water ?? true)
+        };
+        const updated = (typeof stampChangedProfileSections === 'function')
+            ? stampChangedProfileSections(prevProf, {
+                ...prevProf,
+                todayCheckedMeals: checked,
+                waterCupsConsumed: waterCupsNow,
+                disciplineStreakLog: typeof getStudentStreakLog === 'function' ? getStudentStreakLog() : (prevProf.disciplineStreakLog || []),
+                weeklyAdherenceFlags: nextFlags
+            }, ['nutrition', 'workout'])
+            : { ...prevProf, todayCheckedMeals: checked, waterCupsConsumed: waterCupsNow, weeklyAdherenceFlags: nextFlags, updatedAt: new Date().toISOString() };
+
+        profiles[cName] = (typeof normalizeProfileSchema === 'function') ? normalizeProfileSchema(updated, cName) : updated;
+        saveProfilesSafe(profiles);
+
+        if (_adherenceAutoSyncTimer) clearTimeout(_adherenceAutoSyncTimer);
+        _adherenceAutoSyncTimer = setTimeout(() => {
+            _adherenceAutoSyncTimer = null;
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+                pushAllDataToCloud(false, {
+                    onlyCurrentProfile: true,
+                    clientName: cName,
+                    changedSections: ['nutrition', 'workout']
+                }).catch(() => {});
+            }
+        }, 2000);
+    }
+
     function toggleMealChecked(mealIdx) {
         let checked = getTodayCheckedMeals();
         if (checked.includes(mealIdx)) {
@@ -11712,11 +11912,17 @@ function loadSelectedProfile() {
         const mealsArr = Array.isArray(window.latestStructuredMeals) ? window.latestStructuredMeals : [];
         if (mealsArr.length > 0 && checked.length >= mealsArr.length) {
             recordTodayDisciplineStreak();
+            const chkMacro = document.getElementById('chkAdhereMacro');
+            if (chkMacro && !chkMacro.checked) {
+                chkMacro.checked = true;
+                if (typeof updateWeeklyAdherenceScore === 'function') updateWeeklyAdherenceScore(false);
+            }
         }
 
         if (typeof calculateAll === 'function') calculateAll();
         else if (typeof renderMealCheckoffProgressUI === 'function') renderMealCheckoffProgressUI();
         if (typeof saveWorkingDraftToLocal === 'function') saveWorkingDraftToLocal();
+        scheduleAdherenceProfileCloudSync();
     }
 
     function renderMealCheckoffProgressUI() {
@@ -12463,17 +12669,36 @@ function loadSelectedProfile() {
         document.getElementById('formCheckVideoModal')?.classList.remove('hidden');
     }
 
+    let _formCheckVideoObjectUrl = null;
+
+    function revokeFormCheckVideoUrl() {
+        if (_formCheckVideoObjectUrl) {
+            try { URL.revokeObjectURL(_formCheckVideoObjectUrl); } catch (_e) {}
+            _formCheckVideoObjectUrl = null;
+        }
+    }
+
     function closeFormCheckModal() {
         document.getElementById('formCheckVideoModal')?.classList.add('hidden');
+        const videoEl = document.getElementById('formCheckVideoPreview');
+        if (videoEl) {
+            try { videoEl.pause(); } catch (_e) {}
+            videoEl.removeAttribute('src');
+            videoEl.classList.add('hidden');
+        }
+        selectedFormCheckVideoFile = null;
+        revokeFormCheckVideoUrl();
     }
 
     function onFormCheckVideoSelected(event) {
         const file = event.target.files?.[0];
         if (!file) return;
+        revokeFormCheckVideoUrl();
         selectedFormCheckVideoFile = file;
         const videoEl = document.getElementById('formCheckVideoPreview');
         if (videoEl) {
-            videoEl.src = URL.createObjectURL(file);
+            _formCheckVideoObjectUrl = URL.createObjectURL(file);
+            videoEl.src = _formCheckVideoObjectUrl;
             videoEl.classList.remove('hidden');
         }
         showToastNotification('📹 Đã nạp clip tập luyện! Bấm Copy Nhãn hoặc Chia sẻ nhanh cho PT.', '📹');
@@ -12611,8 +12836,19 @@ function loadSelectedProfile() {
     let currentPipExerciseKey = null;
     let focusSwipeTouchState = { startX: 0, startY: 0, currentX: 0, setIdx: null };
     let biActivityFeedFilter = 'all';
-    let globalAutoLockExpiredPackages = true;
-    let lockedClientProfilesMap = {};
+    let globalAutoLockExpiredPackages = (() => {
+        try {
+            const raw = localStorage.getItem('macro_auto_lock_expired_v12');
+            return raw === null ? true : raw !== 'false';
+        } catch (_e) { return true; }
+    })();
+    let lockedClientProfilesMap = (() => {
+        try {
+            const raw = localStorage.getItem('macro_locked_clients_v12');
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (_e) { return {}; }
+    })();
     let realtimeActivityFeedEvents = [];
 
     // 1. HAPTIC FEEDBACK (RUNG PHẢN HỒI XÚC GIÁC MOBILE)

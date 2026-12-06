@@ -7,6 +7,13 @@ const HOST = '0.0.0.0';
 
 app.disable('x-powered-by');
 
+app.use('/assets/css', express.static(path.join(__dirname, 'assets', 'css'), {
+  etag: true,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
+
 app.use('/assets', express.static(path.join(__dirname, 'assets'), {
   maxAge: '1d',
   etag: true

@@ -327,6 +327,255 @@ async function verifyAccountPasswordSafety(ctx) {
   if (!pushedPt || pushedPt.password !== 'ptCloudPwd77') {
     throw new Error('pushAllDataToCloud() failed to preserve remote password during PATCH merge');
   }
+  if (!capturedBody?.userAccountsById || capturedBody.userAccountsById.pt_nam?.password !== 'ptCloudPwd77') {
+    throw new Error('pushAllDataToCloud() did not include map-keyed userAccountsById for concurrency-safe account sync');
+  }
+}
+
+async function verifyGroup1LogicAndSyncFixes(ctx) {
+  // 1. Default-deny RBAC when logged out
+  const loggedOutAccess = vm.runInContext(`
+    currentUser = null;
+    canCurrentUserAccessProfile({ ownerPt: 'cuong8000' }, 'HV Test');
+  `, ctx);
+  if (loggedOutAccess !== false) {
+    throw new Error('canCurrentUserAccessProfile() must deny access when currentUser is null');
+  }
+
+  // 2. High-rep Epley 1RM guard (continuous at 12 reps, damped above 12)
+  const rm12 = vm.runInContext(`calculateEpley1RM(100, 12)`, ctx);
+  const rm30 = vm.runInContext(`calculateEpley1RM(100, 30)`, ctx);
+  if (rm12 !== 140 || rm30 >= 170) {
+    throw new Error(`calculateEpley1RM() unexpected high-rep output: rm12=${rm12}, rm30=${rm30}`);
+  }
+
+  // 3. computeRealClientMetrics reads canonical workoutPlan (not only legacy weeklyWorkoutPlan) & skips warmup sets
+  const tonnageFromCanonical = vm.runInContext(`
+    computeRealClientMetrics('HV A', {
+      workoutPlan: {
+        mon: {
+          title: 'Push',
+          items: [{
+            name: 'Bench',
+            setLogs: [
+              { weight: 40, reps: 10, done: true, setType: 'W' },
+              { weight: 60, reps: 10, done: true, setType: 'S' },
+              { weight: 60, reps: 10, done: false, setType: 'S' }
+            ]
+          }]
+        }
+      },
+      ptPackage: { totalSessions: 12, usedSessions: 2 }
+    }).weeklyTonnage;
+  `, ctx);
+  if (tonnageFromCanonical !== 600) {
+    throw new Error(`computeRealClientMetrics() expected weeklyTonnage=600 from workoutPlan completed working sets, got ${tonnageFromCanonical}`);
+  }
+
+  // 4. Role-scoped storage pruning removes Admin/other PT credentials from Member localStorage
+  const memberPrunedCount = vm.runInContext(`
+    currentUser = { username: 'hv_an', role: 'member', actualRole: 'member', assignedProfile: 'HV An' };
+    userAccounts = [
+      { username: 'cuong8000', password: 'adminPassword', role: 'admin' },
+      { username: 'pt_nam', password: 'ptPassword', role: 'pt' },
+      { username: 'hv_an', password: 'memberPassword', role: 'member', assignedProfile: 'HV An' }
+    ];
+    localStorage.setItem('macro_accounts_v11', JSON.stringify(userAccounts));
+    saveProfilesSafe({
+      'HV An': { clientName: 'HV An', ownerPt: 'pt_nam' },
+      'HV Khac': { clientName: 'HV Khac', ownerPt: 'cuong8000' }
+    });
+    pruneClientStorageByCurrentUserRole();
+    const accs = JSON.parse(localStorage.getItem('macro_accounts_v11') || '[]');
+    const profs = Object.keys(getProfiles());
+    JSON.stringify({ accUsers: accs.map(a => a.username), profs });
+  `, ctx);
+  const parsedPrune = JSON.parse(memberPrunedCount);
+  if (parsedPrune.accUsers.length !== 1 || parsedPrune.accUsers[0] !== 'hv_an' || parsedPrune.profs.length !== 1 || parsedPrune.profs[0] !== 'HV An') {
+    throw new Error(`pruneClientStorageByCurrentUserRole() failed to isolate member storage: ${memberPrunedCount}`);
+  }
+
+  // 5. restoreSavedLoginSession refuses forged localStorage actualRole='admin' when not in verified userAccounts
+  const forgedRole = await vm.runInContext(`(async () => {
+    currentUser = null;
+    firebaseWebApiKey = 'dummy-key';
+    sessionStorage.setItem('macro_fb_id_token', 'fake-token');
+    userAccounts = [{ username: 'cuong8000', password: 'x', role: 'admin' }];
+    localStorage.setItem('macro_current_user_v11', JSON.stringify({ username: 'hacker01', actualRole: 'admin', role: 'admin' }));
+    await restoreSavedLoginSession();
+    return currentUser ? currentUser.actualRole : null;
+  })()`, ctx);
+  if (forgedRole !== 'member') {
+    throw new Error(`restoreSavedLoginSession() trusted forged localStorage role: ${forgedRole}`);
+  }
+
+  // 6. PT activity feed does not leak other PT's client audit logs
+  const leakedFeedCount = vm.runInContext(`
+    currentUser = { username: 'pt_nam', role: 'pt', actualRole: 'pt' };
+    saveProfilesSafe({ 'HV Nam': { clientName: 'HV Nam', ownerPt: 'pt_nam' } });
+    localStorage.setItem('macro_student_audit_logs_v11', JSON.stringify([
+      { profile: 'HV Nam', actor: 'hv_nam', action: 'Cập nhật', detail: 'OK' },
+      { profile: 'HV BiMat', actor: 'hv_bimat', action: 'Cập nhật', detail: 'LEAK' }
+    ]));
+    getRealActivityFeedEvents().filter(e => String(e.student).includes('BiMat')).length;
+  `, ctx);
+  if (leakedFeedCount !== 0) {
+    throw new Error('getRealActivityFeedEvents() leaked audit logs belonging to another PT');
+  }
+}
+
+async function verifyGroup2MobileUxFixes(ctx) {
+  // 1. quickCheckinClientSession increments usedSessions, logs attendance, and respects RBAC
+  const checkinRes = vm.runInContext(`
+    currentUser = { username: 'pt_nam', role: 'pt', actualRole: 'pt' };
+    saveProfilesSafe({
+      'HV An': {
+        clientName: 'HV An',
+        ownerPt: 'pt_nam',
+        ptPackage: { totalSessions: 12, usedSessions: 3, pricePerSession: 400000, attendanceLog: [] }
+      },
+      'HV Khac': {
+        clientName: 'HV Khac',
+        ownerPt: 'cuong8000',
+        ptPackage: { totalSessions: 12, usedSessions: 1, attendanceLog: [] }
+      }
+    });
+    renderPtRosterTableUI();
+    const mobileCardsHtml = document.getElementById('ptRosterMobileCards').innerHTML;
+    quickCheckinClientSession('HV An');
+    quickCheckinClientSession('HV Khac');
+    const updated = getProfiles()['HV An'];
+    const other = getProfiles()['HV Khac'];
+    JSON.stringify({
+      hasMobileCards: mobileCardsHtml.includes('quickCheckinClientSession') && mobileCardsHtml.includes('HV An'),
+      usedSessions: updated.ptPackage.usedSessions,
+      attendanceCount: (updated.ptPackage.attendanceLog || []).length,
+      otherUsedSessions: other.ptPackage.usedSessions
+    });
+  `, ctx);
+  const parsed = JSON.parse(checkinRes);
+  if (!parsed.hasMobileCards) {
+    throw new Error('renderPtRosterTableUI() did not populate #ptRosterMobileCards with 1-tap quick-checkin cards');
+  }
+  if (parsed.usedSessions !== 4 || parsed.attendanceCount !== 1 || parsed.otherUsedSessions !== 1) {
+    throw new Error(`quickCheckinClientSession() unexpected state: ${checkinRes}`);
+  }
+}
+
+async function verifyGroup3PwaAndIdbFixes(ctx) {
+  // 1. sw.js has network timeout fallback and reload precache
+  const sw = readFile('sw.js');
+  if (!sw.includes('NETWORK_TIMEOUT_MS') || !sw.includes("cache: 'reload'") || !sw.includes('fetchWithTimeout')) {
+    throw new Error('sw.js is missing reload precache or network timeout fallback');
+  }
+
+  // 2. manifest.json has id and clean icon purposes (no combined "any maskable")
+  const manifest = JSON.parse(readFile('manifest.json'));
+  if (!manifest.id) {
+    throw new Error('manifest.json must declare an explicit "id" field');
+  }
+  for (const icon of manifest.icons || []) {
+    if (String(icon.purpose || '').includes('any maskable')) {
+      throw new Error('manifest.json should not combine "any maskable" on unpadded icons');
+    }
+  }
+
+  // 3. IndexedDB photo storage stats, empty-delete, and orphan cleanup work cleanly
+  const mockStore = new Map();
+  ctx.idbSetItem = async (k, v) => { mockStore.set(k, v); return true; };
+  ctx.idbGetItem = async (k) => mockStore.get(k);
+  ctx.idbDeleteItem = async (k) => mockStore.delete(k);
+  ctx.idbGetAllKeys = async () => Array.from(mockStore.keys());
+
+  const gcRes = await vm.runInContext(`(async () => {
+    await saveClientPhotosToIdb('HV ConTonTai', { before: 'data:image/jpeg;base64,AAAA', after: null });
+    await saveClientPhotosToIdb('HV DaXoa', { before: 'data:image/jpeg;base64,BBBBBBBB', after: 'data:image/jpeg;base64,CCCCCCCC' });
+    await saveClientPhotosToIdb('HV Rong', { before: null, after: null });
+    const beforeStats = await getIndexedDbPhotoStats();
+    const cleaned = await cleanupOrphanClientPhotosInIdb(['HV ConTonTai']);
+    const afterStats = await getIndexedDbPhotoStats();
+    return JSON.stringify({ beforeStats, cleaned, afterStats });
+  })()`, ctx);
+
+  const parsedGc = JSON.parse(gcRes);
+  if (parsedGc.beforeStats.totalPhotos !== 3 || parsedGc.cleaned.removedKeys !== 1 || parsedGc.afterStats.totalPhotos !== 1) {
+    throw new Error(`IndexedDB photo stats/orphan GC unexpected result: ${gcRes}`);
+  }
+}
+
+async function verifyGroup4CoachingUpgrades(ctx) {
+  // 1. PT Attention Queue & 1-tap Weekly Summary
+  const ptRes = vm.runInContext(`
+    currentUser = { username: 'pt_nam', role: 'pt', actualRole: 'pt' };
+    saveProfilesSafe({
+      'HV SapHet': {
+        clientName: 'HV SapHet',
+        ownerPt: 'pt_nam',
+        weight: 68.5,
+        targetWeight: 65,
+        weightLogs: [{ date: '2026-12-01', weight: 69.2 }, { date: '2026-12-06', weight: 68.5 }],
+        ptPackage: { totalSessions: 12, usedSessions: 10, paymentStatus: 'paid', attendanceLog: ['2026-11-20'] }
+      }
+    });
+    renderPtAttentionQueueUI();
+    const queueHtml = document.getElementById('ptAttentionQueueList').innerHTML;
+    const weeklyText = buildPtWeeklySummaryText('HV SapHet');
+    JSON.stringify({ queueHtml, weeklyText });
+  `, ctx);
+  const parsedPt = JSON.parse(ptRes);
+  if (!parsedPt.queueHtml.includes('HV SapHet') || !parsedPt.queueHtml.includes('copyPtNudgeMessageToZalo')) {
+    throw new Error('renderPtAttentionQueueUI() did not surface urgent low-session/inactive client with Zalo nudge');
+  }
+  if (!parsedPt.weeklyText.includes('TÓM TẮT TIẾN ĐỘ TUẦN') || !parsedPt.weeklyText.includes('69.2kg ➔ 68.5kg')) {
+    throw new Error(`buildPtWeeklySummaryText() missing expected 7-day progress content: ${parsedPt.weeklyText}`);
+  }
+
+  // 2. Water intake persistence fix (waterCupsConsumed round-trip)
+  const waterVal = vm.runInContext(`
+    waterCupsConsumed = 7;
+    const state = collectCurrentScreenState();
+    state.waterCupsConsumed;
+  `, ctx);
+  if (waterVal !== 7) {
+    throw new Error(`collectCurrentScreenState() failed to persist waterCupsConsumed (got ${waterVal})`);
+  }
+
+  // 3. Focus Mode Progressive Overload Readiness evaluator
+  const overloadRes = vm.runInContext(`
+    const compoundReady = evaluateExerciseOverloadReadiness(
+      { name: 'Barbell Bench Press', reps: '8-10' },
+      [
+        { setType: 'W', weight: 40, reps: 10, done: true },
+        { setType: 'S', weight: 60, reps: 9, done: true },
+        { setType: 'S', weight: 60, reps: 8, done: true }
+      ]
+    );
+    const isoReady = evaluateExerciseOverloadReadiness(
+      { name: 'Lateral Raise', reps: '12-15' },
+      [
+        { setType: 'S', weight: 8, reps: 14, done: true },
+        { setType: 'S', weight: 8, reps: 12, done: true }
+      ]
+    );
+    const notReady = evaluateExerciseOverloadReadiness(
+      { name: 'Squat', reps: '8-10' },
+      [
+        { setType: 'S', weight: 100, reps: 8, done: true },
+        { setType: 'S', weight: 100, reps: 6, done: true }
+      ]
+    );
+    JSON.stringify({ compoundReady, isoReady, notReady });
+  `, ctx);
+  const parsedOv = JSON.parse(overloadRes);
+  if (!parsedOv.compoundReady.ready || parsedOv.compoundReady.recommendedNextWeight !== 62.5) {
+    throw new Error(`evaluateExerciseOverloadReadiness() compound check failed: ${overloadRes}`);
+  }
+  if (!parsedOv.isoReady.ready || parsedOv.isoReady.recommendedNextWeight !== 9) {
+    throw new Error(`evaluateExerciseOverloadReadiness() isolation check failed: ${overloadRes}`);
+  }
+  if (parsedOv.notReady.ready) {
+    throw new Error(`evaluateExerciseOverloadReadiness() falsely marked under-rep exercise as ready: ${overloadRes}`);
+  }
 }
 
 (async () => {
@@ -334,7 +583,11 @@ async function verifyAccountPasswordSafety(ctx) {
   const vmCtx = verifySharedGlobalScope();
   verifyVersionConsistency(vmCtx);
   await verifyAccountPasswordSafety(vmCtx);
-  console.log('Global-scope, static asset, version & account password safety verification passed.');
+  await verifyGroup1LogicAndSyncFixes(vmCtx);
+  await verifyGroup2MobileUxFixes(vmCtx);
+  await verifyGroup3PwaAndIdbFixes(vmCtx);
+  await verifyGroup4CoachingUpgrades(vmCtx);
+  console.log('Global-scope, static asset, version, password safety & Groups 1-4 verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

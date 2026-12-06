@@ -33,8 +33,46 @@
         }
     }
 
+    function getPtAgendaOwnerKey() {
+        const rawUser = (typeof currentUser !== 'undefined' && currentUser && currentUser.username)
+            ? String(currentUser.username).trim().toLowerCase()
+            : 'cuong8000';
+        return rawUser.replace(/[^a-z0-9._-]/g, '_') || 'cuong8000';
+    }
+
+    function getPtAgendaStorageKey(ownerKey = null) {
+        const safeOwner = String(ownerKey || getPtAgendaOwnerKey()).trim().toLowerCase() || 'cuong8000';
+        return `macro_pt_agenda_slots_v11_${safeOwner}`;
+    }
+
+    function resolveFirstActiveWorkoutDayPlan(profileObj) {
+        const p = profileObj || {};
+        const wPlan = (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0)
+            ? p.workoutPlan
+            : ((p.weeklyWorkoutPlan && typeof p.weeklyWorkoutPlan === 'object') ? p.weeklyWorkoutPlan : {});
+        const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const todayKey = dayMap[new Date().getDay()] || 'mon';
+        if (wPlan[todayKey] && Array.isArray(wPlan[todayKey].items) && wPlan[todayKey].items.length > 0) {
+            return wPlan[todayKey];
+        }
+        if (p.currentSelectedDay && wPlan[p.currentSelectedDay]) {
+            return wPlan[p.currentSelectedDay];
+        }
+        const firstActive = Object.values(wPlan).find(d => d && Array.isArray(d.items) && d.items.length > 0);
+        return firstActive || wPlan.mon || Object.values(wPlan)[0] || {};
+    }
+
     function getPtAgendaSlotsSafe() {
-        const raw = localStorage.getItem('macro_pt_agenda_slots_v11');
+        const ownerKey = getPtAgendaOwnerKey();
+        const scopedKey = getPtAgendaStorageKey(ownerKey);
+        let raw = localStorage.getItem(scopedKey);
+        if (!raw && ownerKey === 'cuong8000') {
+            const legacyRaw = localStorage.getItem('macro_pt_agenda_slots_v11');
+            if (legacyRaw) {
+                raw = legacyRaw;
+                try { localStorage.setItem(scopedKey, legacyRaw); } catch (_e) {}
+            }
+        }
         if (!raw) {
             const profiles = getScopedPtProfiles();
             const names = Object.keys(profiles);
@@ -43,8 +81,7 @@
             }
             const realSlots = names.slice(0, 3).map((clientName, idx) => {
                 const p = profiles[clientName] || {};
-                const wPlan = p.weeklyWorkoutPlan || {};
-                const firstDayPlan = wPlan[p.currentSelectedDay || 0] || wPlan[0] || {};
+                const firstDayPlan = resolveFirstActiveWorkoutDayPlan(p);
                 return {
                     id: 'slot_' + (idx + 1),
                     time: ['17:30', '18:45', '20:00'][idx] || '18:00',
@@ -53,19 +90,26 @@
                     note: p.injuryClinicalNotes || `Gói ${p.ptPackage?.usedSessions || 0}/${p.ptPackage?.totalSessions || 24} buổi`
                 };
             });
-            localStorage.setItem('macro_pt_agenda_slots_v11', JSON.stringify(realSlots));
+            try { localStorage.setItem(scopedKey, JSON.stringify(realSlots)); } catch (_e) {}
             return realSlots;
         }
         try {
-            return JSON.parse(raw) || [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed : [];
         } catch (e) {
             return [];
         }
     }
 
-    function savePtAgendaSlotsSafe(slots) {
-        localStorage.setItem('macro_pt_agenda_slots_v11', JSON.stringify(slots));
+    function savePtAgendaSlotsSafe(slots, { skipCloudSync = false } = {}) {
+        const ownerKey = getPtAgendaOwnerKey();
+        const scopedKey = getPtAgendaStorageKey(ownerKey);
+        const safeSlots = Array.isArray(slots) ? slots : [];
+        try { localStorage.setItem(scopedKey, JSON.stringify(safeSlots)); } catch (_e) {}
         renderPtAgendaSlotsUI();
+        if (!skipCloudSync && typeof syncPtAgendaToCloudSafe === 'function') {
+            syncPtAgendaToCloudSafe(ownerKey, safeSlots).catch(() => {});
+        }
     }
 
     function renderPtAgendaSlotsUI() {
@@ -83,30 +127,100 @@
             return;
         }
 
-        container.innerHTML = slots.map(s => `
+        container.innerHTML = slots.map(s => {
+            const safeClientJs = String(s.clientName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            return `
             <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs hover:border-zinc-300 transition space-y-2 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between gap-1">
-                        <span class="px-2 py-0.5 rounded-lg bg-zinc-100 text-black font-black text-xs">⏰ ${escapeHtmlVi(s.time)}</span>
+                        <span class="px-2.5 py-1 rounded-lg bg-zinc-100 text-black font-black text-xs">⏰ ${escapeHtmlVi(s.time)}</span>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="deletePtAgendaSlot('${s.id}')" class="text-slate-400 hover:text-zinc-900 text-xs p-1" title="Xóa ca này">🗑️</button>
+                            <button type="button" onclick="deletePtAgendaSlot('${s.id}')" class="text-slate-400 hover:text-rose-600 text-sm min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition" title="Xóa ca này">🗑️</button>
                         </div>
                     </div>
                     <div class="mt-1.5 flex items-center gap-1.5">
-                        <span class="text-sm font-extrabold text-slate-900 hover:text-zinc-900 cursor-pointer flex items-center gap-1" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')">
+                        <span class="text-sm font-extrabold text-slate-900 hover:text-orange-600 cursor-pointer flex items-center gap-1" onclick="quickJumpToClientWorkout('${safeClientJs}')">
                             <span>👤</span> ${escapeHtmlVi(s.clientName)}
                         </span>
                     </div>
-                    <div class="text-[11px] font-bold text-black mt-0.5">🎯 ${escapeHtmlVi(s.focusTopic || 'Tập theo giáo án')}</div>
-                    ${s.note ? `<div class="text-[10px] text-slate-500 italic mt-0.5">📝 ${escapeHtmlVi(s.note)}</div>` : ''}
+                    <div class="text-xs font-bold text-slate-800 mt-0.5">🎯 ${escapeHtmlVi(s.focusTopic || 'Tập theo giáo án')}</div>
+                    ${s.note ? `<div class="text-[11px] text-slate-500 italic mt-0.5">📝 ${escapeHtmlVi(s.note)}</div>` : ''}
                 </div>
-                <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
-                    <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(s.clientName)}')" class="w-full py-1.5 bg-zinc-50 hover:bg-zinc-100 text-black font-extrabold rounded-lg text-[11px] transition flex items-center justify-center gap-1">
-                        <span>🏋️ Mở lịch tập ngay</span>
+                <div class="pt-2 border-t border-slate-100 flex items-center gap-1.5">
+                    <button type="button" onclick="quickCheckinClientSession('${safeClientJs}')" class="flex-1 min-h-[42px] py-2 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold rounded-xl text-xs transition flex items-center justify-center gap-1 active:scale-95">
+                        <span>✓ Điểm danh</span>
+                    </button>
+                    <button type="button" onclick="quickJumpToClientWorkout('${safeClientJs}')" class="flex-1 min-h-[42px] py-2 px-2 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-xs transition flex items-center justify-center gap-1 active:scale-95">
+                        <span>🏋️ Lịch tập</span>
                     </button>
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
+    }
+
+    function quickCheckinClientSession(clientName) {
+        if (!clientName) return;
+        if (typeof isCurrentUserCoachOrAdmin === 'function' && !isCurrentUserCoachOrAdmin()) {
+            if (typeof showToastNotification === 'function') showToastNotification('⛔ Chỉ Huấn luyện viên mới có quyền điểm danh buổi tập!', '🔒');
+            return;
+        }
+        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const prevProf = profiles[clientName];
+        if (!prevProf) {
+            if (typeof showToastNotification === 'function') showToastNotification(`Chưa tìm thấy hồ sơ "${clientName}"!`, '⚠️');
+            return;
+        }
+        if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(prevProf, clientName)) {
+            if (typeof showToastNotification === 'function') showToastNotification('⛔ Bạn chỉ được điểm danh học viên do mình phụ trách!', '🔒');
+            return;
+        }
+
+        const pkg = (typeof normalizePtPackage === 'function') ? normalizePtPackage(prevProf.ptPackage) : { ...(prevProf.ptPackage || {}) };
+        const totalSess = Math.max(1, parseInt(pkg.totalSessions) || 24);
+        const curUsed = Math.max(0, parseInt(pkg.usedSessions) || 0);
+        if (curUsed >= totalSess) {
+            if (typeof showToastNotification === 'function') showToastNotification(`⚠️ ${clientName} đã hết số buổi trong gói (${curUsed}/${totalSess}) — hãy gia hạn gói trước!`, '⚠️');
+            return;
+        }
+
+        const now = new Date();
+        const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const nextUsed = Math.min(totalSess, curUsed + 1);
+        const nextLog = Array.isArray(pkg.attendanceLog) ? [...pkg.attendanceLog] : [];
+        if (!nextLog.includes(todayIso)) nextLog.push(todayIso);
+
+        const nextPkg = { ...pkg, totalSessions: totalSess, usedSessions: nextUsed, attendanceLog: nextLog };
+        const updatedProf = (typeof stampChangedProfileSections === 'function')
+            ? stampChangedProfileSections(prevProf, { ...prevProf, ptPackage: nextPkg }, ['package'])
+            : { ...prevProf, ptPackage: nextPkg, updatedAt: new Date().toISOString() };
+        profiles[clientName] = (typeof normalizeProfileSchema === 'function')
+            ? normalizeProfileSchema(updatedProf, clientName)
+            : updatedProf;
+
+        if (typeof saveProfilesSafe === 'function') saveProfilesSafe(profiles);
+
+        const loadedClient = (document.getElementById('clientName')?.value || '').trim();
+        if (loadedClient === clientName && typeof currentPtPackage !== 'undefined') {
+            currentPtPackage = nextPkg;
+            if (typeof updatePtPackageUI === 'function') updatePtPackageUI();
+        }
+
+        if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+            pushAllDataToCloud(false, {
+                onlyCurrentProfile: true,
+                clientName,
+                changedSections: ['package']
+            }).catch(() => {});
+        }
+
+        if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
+        renderPtCommandCenterUI();
+        if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+        const rem = Math.max(0, totalSess - nextUsed);
+        if (typeof showToastNotification === 'function') {
+            showToastNotification(`✅ Đã điểm danh ${clientName} (${nextUsed}/${totalSess} buổi • Còn ${rem} buổi)!`, '✅');
+        }
     }
 
     function openAddPtAgendaSlotModal() {
@@ -198,25 +312,39 @@
         const noteText = document.getElementById('quickCoachNoteContent')?.value.trim();
         if (!targetClient) return;
 
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
-        if (profiles[targetClient]) {
-            if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(profiles[targetClient], targetClient)) {
-                if (typeof showToastNotification === 'function') showToastNotification('⛔ Bạn chỉ được chỉnh sửa học viên do mình quản lý!', '🔒');
-                return;
-            }
-            profiles[targetClient].coachReviewNote = noteText;
-            if (typeof saveProfilesSafe === 'function') saveProfilesSafe(profiles);
-        }
-
         const currentLoaded = document.getElementById('clientName')?.value.trim();
         if (currentLoaded === targetClient && document.getElementById('coachReviewNoteInput')) {
             document.getElementById('coachReviewNoteInput').value = noteText;
             if (typeof renderMemberTodayActionCard === 'function') renderMemberTodayActionCard();
         }
 
+        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        if (profiles[targetClient]) {
+            if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(profiles[targetClient], targetClient)) {
+                if (typeof showToastNotification === 'function') showToastNotification('⛔ Bạn chỉ được chỉnh sửa học viên do mình quản lý!', '🔒');
+                return;
+            }
+            const prevProf = profiles[targetClient];
+            const updatedProf = (typeof stampChangedProfileSections === 'function')
+                ? stampChangedProfileSections(prevProf, { ...prevProf, coachReviewNote: noteText }, ['weightLogs'])
+                : { ...prevProf, coachReviewNote: noteText, updatedAt: new Date().toISOString() };
+            profiles[targetClient] = (typeof normalizeProfileSchema === 'function')
+                ? normalizeProfileSchema(updatedProf, targetClient)
+                : updatedProf;
+            if (typeof saveProfilesSafe === 'function') saveProfilesSafe(profiles);
+
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                pushAllDataToCloud(false, {
+                    onlyCurrentProfile: true,
+                    clientName: targetClient,
+                    changedSections: ['weightLogs']
+                }).catch(() => {});
+            }
+        }
+
         closeQuickCoachNoteModal();
         renderPtCommandCenterUI();
-        showToastNotification(`Đã lưu và ghim lời dặn cho ${targetClient}!`, '📌');
+        showToastNotification(`Đã lưu, ghim & đồng bộ lời dặn cho ${targetClient}!`, '📌');
     }
 
     function filterPtRosterTable() {
@@ -299,8 +427,11 @@
         }
 
         const rows = [];
+        const mobileCards = [];
+        const mobileContainer = document.getElementById('ptRosterMobileCards');
         enriched.forEach(item => {
             const { name, p, pkg, total, used, remaining, daysElapsed, injuries, isInjured, isFatLoss, isLowSessions, isInactive, isUnpaid } = item;
+            const safeNameJs = String(name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
             // Adherence
             const adh = p.weeklyAdherenceFlags || { macro: true, workout: true, water: true, sleep: true };
@@ -358,7 +489,7 @@
                 payBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-800 border border-rose-200">🔴 Chưa đóng</span>`;
             }
 
-            const coachNoteSnippet = p.coachReviewNote ? escapeHtmlVi(p.coachReviewNote).slice(0, 45) + (p.coachReviewNote.length > 45 ? '...' : '') : '<span class="text-slate-400 italic">(Chưa có lời dặn)</span>';
+            const coachNoteSnippet = p.coachReviewNote ? escapeHtmlVi(p.coachReviewNote).slice(0, 60) + (p.coachReviewNote.length > 60 ? '...' : '') : '<span class="text-slate-400 italic">(Chưa có lời dặn)</span>';
 
             const genderText = p.gender === 'female' ? 'Nữ' : 'Nam';
             const ageText = p.age ? `${p.age}t` : '';
@@ -374,7 +505,7 @@
             rows.push(`
                 <tr class="hover:bg-slate-50 transition">
                     <td class="p-3">
-                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-orange-600 flex items-center gap-1" onclick="quickJumpToClientAgenda('${escapeHtmlVi(name)}')">
+                        <div class="font-extrabold text-slate-900 cursor-pointer hover:text-orange-600 flex items-center gap-1" onclick="quickJumpToClientAgenda('${safeNameJs}')">
                             <span>👤</span> ${escapeHtmlVi(name)}
                         </div>
                         <div class="text-[10px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-1">${genderText} • ${ageText} • ${weightText} ${statusTags}</div>
@@ -390,25 +521,76 @@
                     </td>
                     <td class="p-3 text-center whitespace-nowrap">
                         <div class="flex items-center justify-center gap-1">
-                            <button type="button" onclick="quickJumpToClientWorkout('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
+                            <button type="button" onclick="quickCheckinClientSession('${safeNameJs}')" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg font-bold text-[11px] transition" title="Điểm danh nhanh (-1 buổi)">
+                                ✓ Điểm danh
+                            </button>
+                            <button type="button" onclick="quickJumpToClientWorkout('${safeNameJs}')" class="px-2.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-[11px] shadow-xs transition" title="Mở lịch tập của học viên">
                                 🏋️ Lịch tập
                             </button>
-                            <button type="button" onclick="openQuickCoachNoteModal('${escapeHtmlVi(name)}')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
+                            <button type="button" onclick="openQuickCoachNoteModal('${safeNameJs}')" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-bold text-[11px] transition" title="Viết lời dặn ghim lên màn hình">
                                 💬 Lời dặn
                             </button>
-                            <button type="button" onclick="if(typeof copyMonthlyProgressReportToZalo==='function') copyMonthlyProgressReportToZalo('${escapeHtmlVi(name)}')" class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg font-bold text-[11px] transition" title="Sao chép Báo cáo Tổng kết 30 ngày (Zalo)">
+                            <button type="button" onclick="copyQuickWeeklyPtSummaryForClient('${safeNameJs}')" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg font-bold text-[11px] transition" title="Sao chép Tóm tắt Tiến độ 7 ngày gửi Zalo học viên">
+                                📊 Tuần
+                            </button>
+                            <button type="button" onclick="if(typeof copyMonthlyProgressReportToZalo==='function') copyMonthlyProgressReportToZalo('${safeNameJs}')" class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg font-bold text-[11px] transition" title="Sao chép Báo cáo Tổng kết 30 ngày (Zalo)">
                                 📅 Tháng
                             </button>
                         </div>
                     </td>
                 </tr>
             `);
+
+            // Mobile 1-handed Quick Card (< 768px) — zero horizontal scrolling, >=44px thumb actions
+            mobileCards.push(`
+                <div class="bg-white border ${isLowSessions || isInactive ? 'border-orange-300' : 'border-slate-200'} rounded-2xl p-3.5 shadow-xs space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <button type="button" onclick="quickJumpToClientAgenda('${safeNameJs}')" class="text-left min-w-0 flex-1">
+                            <div class="font-extrabold text-sm text-slate-900 truncate flex items-center gap-1.5">
+                                <span>👤</span>
+                                <span class="truncate">${escapeHtmlVi(name)}</span>
+                            </div>
+                            <div class="text-xs text-slate-500 mt-0.5">${[genderText, ageText, weightText].filter(Boolean).join(' • ')}</div>
+                        </button>
+                        <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                            ${sessionBadge}
+                            ${payBadge}
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                        ${lastWorkoutBadge}
+                        ${adhBadge}
+                        ${statusTags}
+                    </div>
+                    ${p.coachReviewNote ? `<div class="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-xl px-2.5 py-1.5 line-clamp-2">📌 ${coachNoteSnippet}</div>` : ''}
+                    <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100">
+                        <button type="button" onclick="quickCheckinClientSession('${safeNameJs}')" class="min-h-[44px] px-2 py-2 bg-emerald-50 active:bg-emerald-600 active:text-white text-emerald-800 border border-emerald-200 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-1">
+                            <span>✓ Điểm danh</span>
+                        </button>
+                        <button type="button" onclick="quickJumpToClientWorkout('${safeNameJs}')" class="min-h-[44px] px-2 py-2 bg-orange-600 active:bg-orange-700 text-white rounded-xl font-extrabold text-xs shadow-xs transition flex items-center justify-center gap-1">
+                            <span>🏋️ Lịch tập</span>
+                        </button>
+                        <button type="button" onclick="openQuickCoachNoteModal('${safeNameJs}')" class="min-h-[44px] px-2 py-2 bg-slate-100 active:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-1">
+                            <span>💬 Lời dặn</span>
+                        </button>
+                        <button type="button" onclick="copyQuickWeeklyPtSummaryForClient('${safeNameJs}')" class="min-h-[44px] px-2 py-2 bg-amber-50 active:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl font-extrabold text-xs transition flex items-center justify-center gap-1">
+                            <span>📊 Báo cáo tuần</span>
+                        </button>
+                    </div>
+                </div>
+            `);
         });
 
         if (rows.length === 0) {
             tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">Không tìm thấy học viên nào phù hợp bộ lọc.</td></tr>`;
+            if (mobileContainer) {
+                mobileContainer.innerHTML = `<div class="p-5 bg-white border border-dashed border-slate-300 rounded-2xl text-center text-slate-400 text-xs">Không tìm thấy học viên nào phù hợp bộ lọc.</div>`;
+            }
         } else {
             tbody.innerHTML = rows.join('');
+            if (mobileContainer) {
+                mobileContainer.innerHTML = mobileCards.join('');
+            }
         }
     }
 
@@ -487,8 +669,197 @@
         if (elPayDetail) elPayDetail.innerText = `${paidCount}/${names.length} đã đóng đủ`;
 
         // Render sub-sections
+        renderPtAttentionQueueUI();
         renderPtAgendaSlotsUI();
         renderPtRosterTableUI();
+    }
+
+    function buildPtWeeklySummaryText(clientName) {
+        const profiles = getScopedPtProfiles();
+        const p = profiles[clientName];
+        if (!p) return '';
+
+        const now = new Date();
+        const cutoff7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+        const cutoffISO = `${cutoff7.getFullYear()}-${String(cutoff7.getMonth() + 1).padStart(2, '0')}-${String(cutoff7.getDate()).padStart(2, '0')}`;
+
+        const wLogs = Array.isArray(p.weightLogs) ? p.weightLogs : [];
+        const recentW = wLogs.filter(x => {
+            const iso = parseWorkoutDateToISO(x && x.date);
+            return !iso || iso >= cutoffISO;
+        });
+        const wSrc = recentW.length >= 2 ? recentW : wLogs.slice(-2);
+        const curW = parseFloat(p.weight) || (wLogs.length > 0 ? parseFloat(wLogs[wLogs.length - 1].weight) : 0);
+        const targetW = parseFloat(p.targetWeight) || 0;
+        let weightLine = curW > 0 ? `${curW}kg${targetW ? ` (Mục tiêu ${targetW}kg)` : ''}` : 'Chưa cập nhật cân nặng';
+        if (wSrc.length >= 2) {
+            const fW = parseFloat(wSrc[0].weight) || 0;
+            const lW = parseFloat(wSrc[wSrc.length - 1].weight) || 0;
+            const diff = +(lW - fW).toFixed(1);
+            weightLine = `${fW}kg ➔ ${lW}kg (${diff > 0 ? '+' : ''}${diff}kg)${targetW ? ` • Đích ${targetW}kg` : ''}`;
+        }
+
+        const metrics = computeRealClientMetrics(clientName, p);
+        const pkg = (typeof normalizePtPackage === 'function') ? normalizePtPackage(p.ptPackage) : (p.ptPackage || {});
+        const att7 = (Array.isArray(pkg.attendanceLog) ? pkg.attendanceLog : []).filter(d => {
+            const iso = parseWorkoutDateToISO(d);
+            return iso && iso >= cutoffISO;
+        }).length;
+        const sess7 = (Array.isArray(p.workoutSessionHistory) ? p.workoutSessionHistory : []).filter(s => {
+            const iso = parseWorkoutDateToISO(s && s.date);
+            return iso && iso >= cutoffISO;
+        }).length;
+        const sessionsDoneWeek = Math.max(att7, sess7);
+
+        const adh = p.weeklyAdherenceFlags || { macro: true, workout: true, water: true, sleep: true };
+        const adhPct = Math.round(([adh.macro, adh.workout, adh.water, adh.sleep].filter(Boolean).length / 4) * 100);
+        const greenDays = (metrics.adherence7d || []).filter(c => c === 'green').length;
+        const renewHint = metrics.remSess <= 3
+            ? `\n⚠️ Lưu ý nhẹ: Gói tập còn ${metrics.remSess}/${metrics.totalSess} buổi, mình chuẩn bị kế hoạch gia hạn cho chu kỳ mới nhé!`
+            : '';
+
+        const lines = [
+            `📊 TÓM TẮT TIẾN ĐỘ TUẦN — ${String(clientName).toUpperCase()}`,
+            `━━━━━━━━━━━━━━━━━━━━`,
+            `⚖️ Cân nặng 7 ngày: ${weightLine}`,
+            `🏋️ Buổi tập tuần này: ${sessionsDoneWeek} buổi • Tổng tạ: ${(metrics.weeklyTonnage || 0).toLocaleString('vi-VN')} kg`,
+            metrics.bestPrLabel ? `🏆 Kỷ lục nổi bật: ${metrics.bestPrLabel}` : null,
+            `🔥 Kỷ luật tuần: ${greenDays}/7 ngày đạt chuẩn • Tuân thủ: ${adhPct}%`,
+            `🎟️ Gói Coaching PT: Đã tập ${metrics.usedSess}/${metrics.totalSess} buổi (Còn ${metrics.remSess} buổi)${renewHint}`,
+            p.coachReviewNote ? `📌 Lời dặn Coach: ${p.coachReviewNote}` : `📌 Tiếp tục giữ nhịp ăn đủ đạm, uống đủ nước và ngủ đủ giấc nhé!`
+        ].filter(Boolean);
+
+        return lines.join('\n');
+    }
+
+    function copyQuickWeeklyPtSummaryForClient(clientName) {
+        if (!clientName) return;
+        const summary = buildPtWeeklySummaryText(clientName);
+        if (!summary) {
+            if (typeof showToastNotification === 'function') showToastNotification(`Không tìm thấy hồ sơ "${clientName}" để tạo báo cáo tuần!`, '⚠️');
+            return;
+        }
+        if (typeof copyTextSafe === 'function') {
+            copyTextSafe(summary, `📊 Đã copy Tóm tắt Tiến độ Tuần của "${clientName}" — dán gửi Zalo ngay!`);
+        }
+    }
+
+    function copyPtNudgeMessageToZalo(clientName, nudgeType, extraVal) {
+        if (!clientName) return;
+        let msg = '';
+        if (nudgeType === 'inactive') {
+            const days = parseInt(extraVal) || 4;
+            msg = `Chào ${clientName} ơi, mình thấy đã ${days} ngày rồi chưa thấy lịch tập mới trên app. Mấy hôm nay bạn có bận công việc hay mỏi cơ chỗ nào không? Hôm nay cố gắng dành 30 phút vận động nhẹ hoặc mở Chế độ Express 30p để giữ nhịp nhé! 💪`;
+        } else if (nudgeType === 'low_sessions') {
+            const rem = Math.max(0, parseInt(extraVal) || 0);
+            msg = `Chào ${clientName}, gói Coaching PT hiện tại của mình chỉ còn ${rem} buổi nữa là hoàn thành chặng này rồi! Tuần này mình tổng kết lại số đo & lên mục tiêu cho gói tiếp theo để không bị gián đoạn nhịp tập nhé! 🎟️`;
+        } else if (nudgeType === 'unpaid') {
+            msg = `Chào ${clientName}, mình nhắn nhẹ kiểm tra tình trạng học phí gói Coaching hiện tại để mình cập nhật đầy đủ trên hồ sơ nhé. Cảm ơn ${clientName} nhiều! 🙏`;
+        } else {
+            msg = `Chào ${clientName}, hôm nay nhớ ăn đủ đạm, uống đủ nước và tích hoàn thành bữa ăn trên app nhé! 🔥`;
+        }
+        if (typeof copyTextSafe === 'function') {
+            copyTextSafe(msg, `💬 Đã copy tin nhắn chăm sóc "${clientName}" — dán gửi Zalo ngay!`);
+        }
+    }
+
+    function renderPtAttentionQueueUI() {
+        const card = document.getElementById('ptAttentionQueueCard');
+        const listEl = document.getElementById('ptAttentionQueueList');
+        const badgeEl = document.getElementById('ptAttentionQueueCountBadge');
+        if (!card || !listEl) return;
+
+        const profiles = getScopedPtProfiles();
+        const names = Object.keys(profiles);
+        const alerts = [];
+
+        names.forEach((name) => {
+            const p = profiles[name] || {};
+            const pkg = p.ptPackage || { totalSessions: 24, usedSessions: 0, paymentStatus: 'paid', attendanceLog: [] };
+            const total = Math.max(1, parseInt(pkg.totalSessions) || 24);
+            const used = Math.max(0, parseInt(pkg.usedSessions) || 0);
+            const rem = Math.max(0, total - used);
+            const att = Array.isArray(pkg.attendanceLog) ? pkg.attendanceLog : [];
+            let lastDateStr = att.length > 0 ? att[att.length - 1] : null;
+            if (!lastDateStr && Array.isArray(p.workoutSessionHistory) && p.workoutSessionHistory.length > 0) {
+                lastDateStr = p.workoutSessionHistory[0].date;
+            }
+            const daysElapsed = getDaysSinceWorkoutDate(lastDateStr);
+
+            if (rem <= 3) {
+                alerts.push({
+                    priority: rem === 0 ? 1 : 2,
+                    name,
+                    type: 'low_sessions',
+                    extra: rem,
+                    tone: rem === 0 ? 'border-rose-200 bg-white' : 'border-amber-200 bg-white',
+                    tag: rem === 0 ? '🔴 Hết buổi (0)' : `⚠️ Còn ${rem}/${total} buổi`,
+                    tagClass: rem === 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-900',
+                    btnLabel: '🎟️ Nhắn gia hạn',
+                    desc: rem === 0 ? 'Cần gia hạn gói để tiếp tục tập' : 'Nên trao đổi gia hạn trong tuần này'
+                });
+            }
+            if (daysElapsed > 3 && daysElapsed < 900) {
+                alerts.push({
+                    priority: 3,
+                    name,
+                    type: 'inactive',
+                    extra: daysElapsed,
+                    tone: 'border-rose-200 bg-white',
+                    tag: `🔴 Nghỉ ${daysElapsed} ngày`,
+                    tagClass: 'bg-rose-100 text-rose-800',
+                    btnLabel: '💬 Nhắn hỏi thăm',
+                    desc: 'Chưa có buổi tập mới > 3 ngày'
+                });
+            }
+            if (pkg.paymentStatus && pkg.paymentStatus !== 'paid') {
+                alerts.push({
+                    priority: 4,
+                    name,
+                    type: 'unpaid',
+                    extra: 0,
+                    tone: 'border-slate-200 bg-white',
+                    tag: pkg.paymentStatus === 'installment' ? '🟡 Đang trả góp' : '🔴 Chưa đóng phí',
+                    tagClass: 'bg-amber-100 text-amber-900',
+                    btnLabel: '💳 Nhắc nhẹ phí',
+                    desc: 'Cần đối soát trạng thái học phí'
+                });
+            }
+        });
+
+        alerts.sort((a, b) => a.priority - b.priority);
+        const topAlerts = alerts.slice(0, 6);
+
+        if (badgeEl) badgeEl.innerText = `${alerts.length} việc`;
+        if (topAlerts.length === 0) {
+            card.classList.add('hidden');
+            listEl.innerHTML = '';
+            return;
+        }
+
+        card.classList.remove('hidden');
+        listEl.innerHTML = topAlerts.map((item) => {
+            const safeJs = String(item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            return `
+                <div class="p-2.5 rounded-xl border ${item.tone} flex flex-col justify-between gap-2 shadow-2xs">
+                    <div class="flex items-start justify-between gap-1.5">
+                        <button type="button" onclick="quickJumpToClientAgenda('${safeJs}')" class="text-left font-extrabold text-xs text-slate-900 hover:text-orange-600 truncate">
+                            👤 ${escapeHtmlVi(item.name)}
+                        </button>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${item.tagClass}">${item.tag}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500">${item.desc}</div>
+                    <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                        <button type="button" onclick="copyPtNudgeMessageToZalo('${safeJs}', '${item.type}', ${item.extra})" class="flex-1 min-h-[38px] px-2 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-[11px] font-extrabold transition active:scale-95">
+                            ${item.btnLabel}
+                        </button>
+                        <button type="button" onclick="copyQuickWeeklyPtSummaryForClient('${safeJs}')" class="min-h-[38px] px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-bold transition" title="Copy Tóm tắt tuần gửi kèm">
+                            📊 Tuần
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
     }
 
     // Tự động gọi render khi DOM sẵn sàng
@@ -602,18 +973,21 @@
             burnRate = +(Math.min(7, sessHist.length)).toFixed(1);
         }
 
-        // Tonnage thực tế từ workoutSessionHistory + các hiệp đã tick trong weeklyWorkoutPlan
+        // Tonnage thực tế từ workoutSessionHistory + các hiệp chính đã tick trong workoutPlan (tương thích ngược weeklyWorkoutPlan)
         let weeklyTonnage = 0;
         sessHist.forEach(s => {
             weeklyTonnage += (parseInt(s.tonnageKg) || 0);
         });
-        if (weeklyTonnage === 0 && p.weeklyWorkoutPlan && typeof p.weeklyWorkoutPlan === 'object') {
-            Object.values(p.weeklyWorkoutPlan).forEach(dayObj => {
+        const planForTonnage = (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0)
+            ? p.workoutPlan
+            : ((p.weeklyWorkoutPlan && typeof p.weeklyWorkoutPlan === 'object') ? p.weeklyWorkoutPlan : null);
+        if (weeklyTonnage === 0 && planForTonnage) {
+            Object.values(planForTonnage).forEach(dayObj => {
                 if (dayObj && Array.isArray(dayObj.items)) {
                     dayObj.items.forEach(ex => {
                         if (Array.isArray(ex.setLogs)) {
                             ex.setLogs.forEach(sl => {
-                                if (sl && sl.done) {
+                                if (sl && sl.done && sl.setType !== 'W') {
                                     const w = parseFloat(sl.weight) || 0;
                                     const r = parseInt(sl.reps) || 0;
                                     if (w > 0 && r > 0) weeklyTonnage += Math.round(w * r);
@@ -701,7 +1075,7 @@
             status = 'expiring';
         }
 
-        const isLocked = !!lockedClientProfilesMap[name] || (globalAutoLockExpiredPackages && remSess === 0);
+        const isLocked = !!(p.isAccountLocked || lockedClientProfilesMap[name]) || (globalAutoLockExpiredPackages && remSess === 0);
 
         return {
             name,
@@ -786,10 +1160,10 @@
                 urgentList.innerHTML = urgentClients.map(c => `
                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                         <div>
-                            <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-zinc-900 text-white' : 'bg-zinc-900 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
+                            <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
                             <div class="text-[10px] text-slate-500">Tốc độ tập: ${c.burnRate} buổi/tuần</div>
                         </div>
-                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${c.isLocked ? 'bg-orange-600 text-white' : 'bg-slate-200 text-slate-700 hover:bg-zinc-100'} hover:bg-orange-700">
+                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="min-h-[38px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${c.isLocked ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-slate-200 text-slate-700 hover:bg-orange-600 hover:text-white'}">
                             ${c.isLocked ? '🔒 Đang Tạm Dừng' : '🔓 Tạm Dừng TK'}
                         </button>
                     </div>
@@ -859,18 +1233,21 @@
                     const pct = Math.round((greenCount / 7) * 100);
                     const cellsHtml = c.adherence7d.map((st) => {
                         const cellCls = st === 'green'
-                            ? 'bg-zinc-900 text-white'
-                            : (st === 'yellow' ? 'bg-zinc-900 text-slate-950' : 'bg-zinc-900 text-white');
-                        const label = st === 'green' ? '✓ 100%' : (st === 'yellow' ? 'Lệch Macro' : 'Nghỉ/Lố');
-                        return `<td class="p-1.5 text-center"><span class="inline-block w-full py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${cellCls}">${label}</span></td>`;
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : (st === 'yellow'
+                                ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                : 'bg-rose-100 text-rose-800 border border-rose-200');
+                        const label = st === 'green' ? '✓ 100%' : (st === 'yellow' ? '~ Lệch' : '✕ Nghỉ');
+                        return `<td class="p-1.5 text-center whitespace-nowrap"><span class="inline-block w-full py-1 px-1.5 rounded-lg text-[10px] font-extrabold ${cellCls}">${label}</span></td>`;
                     }).join('');
+                    const pctTone = pct >= 80 ? 'text-emerald-700' : (pct >= 50 ? 'text-amber-700' : 'text-rose-700');
                     return `
                         <tr>
-                            <td class="p-2.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtmlVi(c.name)}</td>
+                            <td class="sticky left-0 z-10 bg-white p-2.5 font-extrabold text-slate-800 whitespace-nowrap border-r border-slate-100">${escapeHtmlVi(c.name)}</td>
                             ${cellsHtml}
-                            <td class="p-2.5 text-center font-black ${pct >= 80 ? 'text-zinc-900' : (pct >= 50 ? 'text-zinc-900' : 'text-zinc-900')}">${pct}%</td>
-                            <td class="p-2.5 text-center">
-                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="px-2.5 py-1 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[10px] font-extrabold transition">💬 Nhắc kỷ luật</button>
+                            <td class="p-2.5 text-center font-black ${pctTone}">${pct}%</td>
+                            <td class="p-2.5 text-center whitespace-nowrap">
+                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[11px] font-extrabold transition">💬 Nhắc</button>
                             </td>
                         </tr>
                     `;
@@ -949,21 +1326,113 @@
         renderBiRealtimeActivityFeed();
     }
 
+    function persistAccountLockSettingsLocal() {
+        try {
+            localStorage.setItem('macro_locked_clients_v12', JSON.stringify(lockedClientProfilesMap || {}));
+            localStorage.setItem('macro_auto_lock_expired_v12', globalAutoLockExpiredPackages ? 'true' : 'false');
+        } catch (_e) {}
+    }
+
+    function isProfileLockedForMember(profileObj, profileName = '') {
+        if (!profileObj || typeof profileObj !== 'object') return false;
+        const pkg = (typeof normalizePtPackage === 'function') ? normalizePtPackage(profileObj.ptPackage) : (profileObj.ptPackage || {});
+        const totalSess = Math.max(1, parseInt(pkg.totalSessions ?? profileObj.ptTotalSessions) || 24);
+        const usedSess = Math.max(0, parseInt(pkg.usedSessions ?? profileObj.ptUsedSessions) || 0);
+        const remSess = Math.max(0, totalSess - usedSess);
+        const autoLockEnabled = (typeof memberPermissions === 'object' && memberPermissions.autoLockExpiredPackages !== undefined)
+            ? !!memberPermissions.autoLockExpiredPackages
+            : !!globalAutoLockExpiredPackages;
+        return !!(profileObj.isAccountLocked || (profileName && lockedClientProfilesMap[profileName])) || (autoLockEnabled && remSess === 0);
+    }
+
+    function enforceMemberAccountLockOverlay() {
+        const overlay = document.getElementById('expiredPackageLockOverlay');
+        const closeBtn = document.getElementById('btnCloseExpiredLockPreview');
+        const logoutBtn = document.getElementById('btnLogoutFromExpiredLock');
+        if (!overlay) return false;
+
+        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
+        if (!isRealMember) {
+            if (closeBtn) closeBtn.classList.remove('hidden');
+            if (logoutBtn) logoutBtn.classList.add('hidden');
+            return false;
+        }
+
+        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
+        const prof = targetName ? profiles[targetName] : null;
+        if (prof && isProfileLockedForMember(prof, targetName)) {
+            const titleEl = document.getElementById('expiredLockStudentTitle');
+            if (titleEl) titleEl.innerText = `Tài khoản tạm dừng — liên hệ Huấn luyện viên để kích hoạt (${targetName})`;
+            if (closeBtn) closeBtn.classList.add('hidden');
+            if (logoutBtn) logoutBtn.classList.remove('hidden');
+            overlay.classList.remove('hidden');
+            return true;
+        }
+
+        overlay.classList.add('hidden');
+        return false;
+    }
+
     function toggleClientAppLock(clientName) {
-        lockedClientProfilesMap[clientName] = !lockedClientProfilesMap[clientName];
+        if (typeof isCurrentUserCoachOrAdmin === 'function' && !isCurrentUserCoachOrAdmin()) {
+            showToastNotification('⛔ Chỉ Huấn luyện viên (Admin / PT) mới có quyền khóa/mở khóa tài khoản!', '🔒');
+            return;
+        }
+        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const existingProf = profiles[clientName] || null;
+        if (existingProf && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(existingProf, clientName)) {
+            showToastNotification('⛔ Bạn chỉ được quản lý học viên do mình phụ trách!', '🔒');
+            return;
+        }
+
+        const prevLocked = !!(existingProf?.isAccountLocked || lockedClientProfilesMap[clientName]);
+        const nextLocked = !prevLocked;
+        lockedClientProfilesMap[clientName] = nextLocked;
+        persistAccountLockSettingsLocal();
+
+        if (existingProf) {
+            const updatedProf = (typeof stampChangedProfileSections === 'function')
+                ? stampChangedProfileSections(existingProf, { ...existingProf, isAccountLocked: nextLocked }, ['package'])
+                : { ...existingProf, isAccountLocked: nextLocked, updatedAt: new Date().toISOString() };
+            profiles[clientName] = (typeof normalizeProfileSchema === 'function')
+                ? normalizeProfileSchema(updatedProf, clientName)
+                : updatedProf;
+            if (typeof saveProfilesSafe === 'function') saveProfilesSafe(profiles);
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                pushAllDataToCloud(false, {
+                    onlyCurrentProfile: true,
+                    clientName,
+                    changedSections: ['package']
+                }).catch(() => {});
+            }
+        }
+
         triggerHapticFeedback('light');
         renderPtAnalyticsBiDashboard();
-        if (lockedClientProfilesMap[clientName]) {
-            showToastNotification(`🔒 Đã chuyển tài khoản "${clientName}" sang trạng thái tạm dừng (liên hệ HLV kích hoạt).`, '🔒');
+        if (nextLocked) {
+            showToastNotification(`🔒 Đã lưu & đồng bộ trạng thái tạm dừng cho "${clientName}".`, '🔒');
         } else {
-            showToastNotification(`🔓 Đã kích hoạt lại tài khoản cho "${clientName}".`, '🔓');
+            showToastNotification(`🔓 Đã mở khóa & đồng bộ lại tài khoản cho "${clientName}".`, '🔓');
         }
     }
 
     function toggleGlobalAutoLockExpired(isChecked) {
+        if (typeof isCurrentUserCoachOrAdmin === 'function' && !isCurrentUserCoachOrAdmin()) {
+            showToastNotification('⛔ Chỉ Huấn luyện viên (Admin / PT) mới có quyền thay đổi cài đặt này!', '🔒');
+            return;
+        }
         globalAutoLockExpiredPackages = !!isChecked;
+        persistAccountLockSettingsLocal();
+        if (typeof memberPermissions === 'object' && memberPermissions) {
+            memberPermissions.autoLockExpiredPackages = globalAutoLockExpiredPackages;
+            try { localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions)); } catch (_e) {}
+        }
+        if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function' && typeof isCurrentUserSuperAdmin === 'function' && isCurrentUserSuperAdmin()) {
+            pushAllDataToCloud(false, { skipUserAccounts: true, mergeRemote: true }).catch(() => {});
+        }
         renderPtAnalyticsBiDashboard();
-        showToastNotification(isChecked ? '🔒 Đã bật tự động tạm dừng tài khoản khi hết số buổi hướng dẫn (0 buổi)!' : 'Đã tắt tự động tạm dừng tài khoản.', '🔒');
+        showToastNotification(isChecked ? '🔒 Đã bật & lưu tự động tạm dừng tài khoản khi hết số buổi hướng dẫn (0 buổi)!' : 'Đã tắt & lưu cài đặt tự động tạm dừng tài khoản.', '🔒');
     }
 
     function previewExpiredStudentLockScreen(studentName) {
@@ -971,10 +1440,23 @@
         const targetName = studentName || (clients.find(c => c.remSess <= 3)?.name) || document.getElementById('clientName')?.value?.trim() || 'Học viên';
         const titleEl = document.getElementById('expiredLockStudentTitle');
         if (titleEl) titleEl.innerText = `Tài khoản tạm dừng — liên hệ Huấn luyện viên để kích hoạt (${targetName})`;
+        const closeBtn = document.getElementById('btnCloseExpiredLockPreview');
+        const logoutBtn = document.getElementById('btnLogoutFromExpiredLock');
+        if (closeBtn) closeBtn.classList.remove('hidden');
+        if (logoutBtn) logoutBtn.classList.add('hidden');
         document.getElementById('expiredPackageLockOverlay')?.classList.remove('hidden');
     }
 
     function closeExpiredPackageLockOverlay() {
+        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
+        if (isRealMember) {
+            const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+            const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
+            if (targetName && profiles[targetName] && isProfileLockedForMember(profiles[targetName], targetName)) {
+                showToastNotification('🔒 Tài khoản đang tạm dừng — vui lòng liên hệ Huấn luyện viên để kích hoạt!', '🔒');
+                return;
+            }
+        }
         document.getElementById('expiredPackageLockOverlay')?.classList.add('hidden');
     }
 
@@ -1045,29 +1527,45 @@
     }
 
     function getRealActivityFeedEvents() {
-        const combined = [...realtimeActivityFeedEvents];
+        const rawProfiles = getScopedPtProfiles();
+        const isSuperAdmin = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'admin');
+        const visibleProfileSet = new Set(Object.keys(rawProfiles).map(n => String(n).trim().toLowerCase()));
+        const currentUsernameNorm = String((typeof currentUser !== 'undefined' && currentUser?.username) || '').trim().toLowerCase();
 
-        // 1. Lấy từ Nhật ký chỉnh sửa thực tế của học viên (studentAuditLogs)
+        const combined = realtimeActivityFeedEvents.filter(ev => {
+            if (isSuperAdmin) return true;
+            const stuName = String(ev?.student || '').replace(/^HV\s+/i, '').trim().toLowerCase();
+            return !stuName || visibleProfileSet.has(stuName);
+        });
+
+        // 1. Lấy từ Nhật ký chỉnh sửa thực tế của học viên (lọc nghiêm ngặt theo phạm vi PT)
         try {
             const rawLogs = localStorage.getItem('macro_student_audit_logs_v11');
             const auditLogs = rawLogs ? JSON.parse(rawLogs) : [];
             if (Array.isArray(auditLogs)) {
-                auditLogs.slice(0, 15).forEach(log => {
-                    const desc = `${log.action || 'Cập nhật'}: ${log.detail || ''}`;
-                    const isNutri = /nước|ăn|bữa|calo|macro|cân/i.test(desc);
-                    combined.push({
-                        time: (log.timestamp || '').split(' ')[0] || 'Hôm nay',
-                        student: `HV ${log.profile || log.actor || 'Học viên'}`,
-                        category: isNutri ? 'nutrition' : 'workout',
-                        icon: isNutri ? '🥗' : '🏋️',
-                        text: desc
+                auditLogs
+                    .filter(log => {
+                        if (isSuperAdmin) return true;
+                        const profKey = String(log?.profile || '').trim().toLowerCase();
+                        const actorKey = String(log?.actor || '').trim().toLowerCase();
+                        return (profKey && visibleProfileSet.has(profKey)) || (actorKey && actorKey === currentUsernameNorm);
+                    })
+                    .slice(0, 15)
+                    .forEach(log => {
+                        const desc = `${log.action || 'Cập nhật'}: ${log.detail || ''}`;
+                        const isNutri = /nước|ăn|bữa|calo|macro|cân/i.test(desc);
+                        combined.push({
+                            time: (log.timestamp || '').split(' ')[0] || 'Hôm nay',
+                            student: `HV ${log.profile || log.actor || 'Học viên'}`,
+                            category: isNutri ? 'nutrition' : 'workout',
+                            icon: isNutri ? '🥗' : '🏋️',
+                            text: desc
+                        });
                     });
-                });
             }
         } catch (e) {}
 
         // 2. Lấy từ Lịch sử buổi tập (workoutSessionHistory) và Điểm danh (attendanceLog) của các hồ sơ thật
-        const rawProfiles = getScopedPtProfiles();
         Object.keys(rawProfiles).forEach(name => {
             const p = rawProfiles[name] || {};
             if (Array.isArray(p.workoutSessionHistory)) {

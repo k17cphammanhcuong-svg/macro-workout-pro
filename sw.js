@@ -35,10 +35,23 @@ const NETWORK_ONLY_HOSTS = [
     'gstatic.com'
 ];
 
+const NETWORK_TIMEOUT_MS = 3500;
+
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(PRECACHE_ASSETS))
+            .then((cache) => Promise.all(
+                PRECACHE_ASSETS.map((assetUrl) =>
+                    fetch(new Request(assetUrl, { cache: 'reload' }))
+                        .then((res) => {
+                            if (res && res.ok) {
+                                return cache.put(assetUrl, res);
+                            }
+                            return Promise.resolve();
+                        })
+                        .catch(() => cache.add(assetUrl).catch(() => {}))
+                )
+            ))
             .then(() => self.skipWaiting())
     );
 });
@@ -59,8 +72,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
+    if (!event.data) return;
+    if (event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
+    } else if (event.data.type === 'GET_SW_VERSION' && event.ports && event.ports[0]) {
+        event.ports[0].postMessage({ version: SW_APP_VERSION, cacheName: CACHE_NAME });
     }
 });
 
@@ -68,7 +84,25 @@ function isNetworkOnlyHost(hostname) {
     return NETWORK_ONLY_HOSTS.some((domain) => hostname === domain || hostname.endsWith('.' + domain));
 }
 
-// HTML, App JS, CSS và manifest dùng Network-First để GitHub Pages luôn nhận bản sửa lỗi mới nhất ngay khi có mạng
+function fetchWithTimeout(request, init, timeoutMs) {
+    if (typeof AbortController === 'undefined') {
+        return fetch(request, init);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(request, { ...(init || {}), signal: controller.signal })
+        .finally(() => clearTimeout(timer));
+}
+
+function safeCachePut(cache, request, response) {
+    try {
+        return cache.put(request, response).catch(() => {});
+    } catch (_e) {
+        return Promise.resolve();
+    }
+}
+
+// HTML, App JS, CSS và manifest dùng Network-First (có timeout 3.5s) để vừa nhận bản sửa lỗi mới nhất vừa không treo khi mạng gym yếu
 function shouldUseNetworkFirst(request, url) {
     if (request.mode === 'navigate') return true;
     const pathname = url.pathname || '';
@@ -80,9 +114,9 @@ function shouldUseNetworkFirst(request, url) {
 async function networkFirstWithCacheFallback(request) {
     const cache = await caches.open(CACHE_NAME);
     try {
-        const networkResponse = await fetch(request, { cache: 'no-cache' });
+        const networkResponse = await fetchWithTimeout(request, { cache: 'no-cache' }, NETWORK_TIMEOUT_MS);
         if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-            cache.put(request, networkResponse.clone());
+            safeCachePut(cache, request, networkResponse.clone());
         }
         return networkResponse;
     } catch (_err) {
@@ -103,10 +137,10 @@ async function cacheFirstWithBackgroundRevalidate(request) {
     const cache = await caches.open(CACHE_NAME);
     const cachedResponse = await cache.match(request, { ignoreSearch: true });
 
-    const networkPromise = fetch(request)
+    const networkPromise = fetchWithTimeout(request, {}, NETWORK_TIMEOUT_MS * 2)
         .then((networkResponse) => {
             if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-                cache.put(request, networkResponse.clone());
+                safeCachePut(cache, request, networkResponse.clone());
             }
             return networkResponse;
         })

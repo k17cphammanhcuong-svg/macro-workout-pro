@@ -142,8 +142,8 @@
         <!-- HEADER TINH GỌN 1 HÀNG (CLEAN STUDIO v13.6.6) -->
         <div class="relative header-studio-card bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 space-y-2.5 print-card">
             <!-- Hàng duy nhất luôn hiển thị: Logo + Chọn học viên + Lưu + Đồng bộ + Menu -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2 min-w-0">
+            <div class="header-top-row flex flex-wrap items-center justify-between gap-2.5">
+                <div class="header-brand-group flex items-center gap-2 min-w-0">
                     <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.6.6</span>
                     <h1 translate="no" class="notranslate text-sm md:text-base font-extrabold text-slate-800 tracking-tight truncate">Macro &amp; Workout</h1>
                 </div>
@@ -2065,7 +2065,9 @@
                         </div>
 
                         <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                            <canvas id="weightChart" height="175"></canvas>
+                            <div class="relative h-56 sm:h-64 w-full">
+                                <canvas id="weightChart"></canvas>
+                            </div>
                         </div>
 
                         <div class="space-y-1.5">
@@ -2379,9 +2381,12 @@
                                     </button>
                                 </div>
                             </div>
-                            <p class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-                                🔒 Ảnh được lưu riêng tư trên thiết bị này để đồng bộ Cloud nhanh nhất
-                            </p>
+                            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                                <span>🔒 Ảnh được lưu riêng tư trên máy (IndexedDB) • <strong id="idbPhotoStorageStatsText" class="text-slate-700">Đang kiểm tra dung lượng...</strong></span>
+                                <button type="button" id="btnCleanupOrphanPhotos" onclick="runOrphanPhotoCleanupUI()" class="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-md transition" title="Dọn dẹp ảnh Before/After cũ của các hồ sơ đã xóa khỏi IndexedDB">
+                                    🧹 Dọn ảnh thừa
+                                </button>
+                            </div>
 
                             <!-- G3 (v13.0.0): Chuyển đổi chế độ Kéo trượt So sánh (Slider) ⇄ Song song -->
                             <div id="beforeAfterModeToggleBar" class="hidden flex items-center justify-between gap-2 bg-orange-50/70 border border-orange-200 rounded-xl px-3 py-2 text-xs">
@@ -2782,6 +2787,21 @@
                         </div>
                     </div>
 
+                    <!-- KHỐI 1.5 (G4): RADAR CẦN PT CHĂM SÓC HÔM NAY (1-TAP ZALO NUDGE) -->
+                    <div id="ptAttentionQueueCard" class="hidden bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-base">🎯</span>
+                                <h3 class="font-extrabold text-amber-900 text-sm">Cần PT Chăm Sóc Hôm Nay (Nhắc 1 Chạm Zalo)</h3>
+                                <span id="ptAttentionQueueCountBadge" class="text-[10px] bg-amber-600 text-white font-black px-2 py-0.5 rounded-full">0 việc</span>
+                            </div>
+                            <span class="text-[11px] text-amber-900/80">Chạm nút để copy mẫu tin nhắn cá nhân hóa gửi ngay Zalo học viên</span>
+                        </div>
+                        <div id="ptAttentionQueueList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                            <!-- Rendered by JS -->
+                        </div>
+                    </div>
+
                     <!-- KHỐI 2: LỊCH CA DẠY PT TRONG NGÀY (DAILY PT SLOT AGENDA) -->
                     <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -2827,8 +2847,11 @@
                         <!-- C5 (v13.0.0): Thanh Chip Lọc Nhanh 1 Chạm có số lượng trực tiếp -->
                         <div id="ptRosterFilterChips" class="flex flex-wrap items-center gap-1.5"></div>
 
-                        <!-- Bảng danh sách học viên -->
-                        <div class="overflow-x-auto border border-slate-200 rounded-2xl shadow-xs bg-white">
+                        <!-- Thẻ danh sách học viên 1 tay cho Mobile (< 768px) -->
+                        <div id="ptRosterMobileCards" class="block md:hidden space-y-2.5"></div>
+
+                        <!-- Bảng danh sách học viên (Desktop >= 768px) -->
+                        <div class="hidden md:block overflow-x-auto border border-slate-200 rounded-2xl shadow-xs bg-white">
                             <table class="w-full text-left text-xs border-collapse">
                                 <thead>
                                     <tr class="bg-slate-100 text-slate-700 font-extrabold border-b border-slate-200">
@@ -2915,16 +2938,16 @@
                             <p class="text-xs text-slate-500">Nhìn lướt qua để phát hiện ngay ai đang hoàn thành 100% (Xanh), ai ăn lệch Macro (Vàng) và ai nghỉ tập/ăn lố (Đỏ)</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                            <span class="px-2.5 py-1 rounded-lg bg-zinc-50 text-black border border-zinc-200">🟢 Xanh: Đạt 100% Calo + Lịch tập</span>
-                            <span class="px-2.5 py-1 rounded-lg bg-zinc-50 text-black border border-zinc-200">🟡 Vàng: Có tập • Lệch Macro</span>
-                            <span class="px-2.5 py-1 rounded-lg bg-zinc-50 text-black border border-zinc-200">🔴 Đỏ: Nghỉ tập / Ăn lố</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">🟢 Xanh: Đạt 100% Calo + Lịch tập</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">🟡 Vàng: Có tập • Lệch Macro</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200">🔴 Đỏ: Nghỉ tập / Ăn lố</span>
                         </div>
                     </div>
                     <div class="overflow-x-auto border border-slate-200 rounded-2xl">
                         <table class="w-full text-left border-collapse text-xs">
                             <thead>
                                 <tr class="bg-slate-50 text-slate-700 font-extrabold border-b border-slate-200">
-                                    <th class="p-3">Học viên</th>
+                                    <th class="sticky left-0 z-10 bg-slate-50 p-3 border-r border-slate-200 whitespace-nowrap">Học viên</th>
                                     <th class="p-2.5 text-center">Thứ 2</th>
                                     <th class="p-2.5 text-center">Thứ 3</th>
                                     <th class="p-2.5 text-center">Thứ 4</th>
@@ -4178,8 +4201,11 @@
                 <button type="button" onclick="copyRenewalRequestFromLockScreen()" class="flex-1 py-3 px-4 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-xs shadow-lg transition">
                     💬 Liên hệ Huấn luyện viên kích hoạt
                 </button>
-                <button type="button" onclick="closeExpiredPackageLockOverlay()" class="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs border border-slate-200 transition">
+                <button id="btnCloseExpiredLockPreview" type="button" onclick="closeExpiredPackageLockOverlay()" class="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs border border-slate-200 transition">
                     Đóng (Xem thử PT)
+                </button>
+                <button id="btnLogoutFromExpiredLock" type="button" onclick="handleLogout()" class="hidden py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition">
+                    Đăng xuất
                 </button>
             </div>
         </div>
@@ -4365,6 +4391,12 @@
 
     
 
+    <!-- Thanh báo trạng thái Offline khi mất mạng ở phòng gym (tự ẩn khi có mạng) -->
+    <div id="offlineModeIndicator" class="hidden fixed bottom-20 md:bottom-5 left-3 z-[155] bg-amber-600 text-white rounded-xl px-3 py-2 shadow-lg flex items-center gap-2 text-xs font-extrabold no-print" role="status" aria-live="polite">
+        <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+        <span id="offlineModeIndicatorText">Đang dùng Offline — Dữ liệu vẫn lưu an toàn trên máy</span>
+    </div>
+
     <!-- Toast cập nhật phiên bản Service Worker mới -->
     <div id="swUpdateToastBanner" class="hidden fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[160] bg-slate-900 text-white border-2 border-zinc-900 rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-3 max-w-[92vw] no-print">
         <span class="text-xs font-bold">🚀 Đã có phiên bản ứng dụng mới!</span>
@@ -4388,10 +4420,26 @@
         (function setupPostLoginVersionUpdater() {
             let swRegPromise = null;
             let refreshing = false;
+            let lastSwUpdateCheckTs = 0;
+            const hadInitialController = ('serviceWorker' in navigator) && Boolean(navigator.serviceWorker.controller);
+
+            function isFocusWorkoutActiveNow() {
+                const focusEl = document.getElementById('gymFocusModeOverlay');
+                return Boolean(focusEl && !focusEl.classList.contains('hidden'));
+            }
 
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
-                    if (refreshing) return;
+                    if (!hadInitialController || refreshing) return;
+                    if (isFocusWorkoutActiveNow()) {
+                        const banner = document.getElementById('swUpdateToastBanner');
+                        const btn = document.getElementById('btnApplySwUpdateNow');
+                        if (banner && btn) {
+                            banner.classList.remove('hidden');
+                            btn.onclick = () => window.location.reload();
+                        }
+                        return;
+                    }
                     refreshing = true;
                     window.location.reload();
                 });
@@ -4435,6 +4483,7 @@
                         });
                     }
 
+                    lastSwUpdateCheckTs = Date.now();
                     try { await reg.update(); } catch (eUpd) {}
 
                     if (reg.waiting) {
@@ -4447,10 +4496,15 @@
                 return { hasUpdate: false };
             }
 
-            // Tự động đăng ký & kiểm tra bản cập nhật SW ngay khi mở trang để tránh kẹt cache cũ trước đăng nhập
+            // Tự động đăng ký & kiểm tra bản cập nhật SW ngay khi mở trang hoặc khi PWA quay lại từ nền
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', () => {
                     ensureServiceWorkerUpdated().catch(() => {});
+                });
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && (Date.now() - lastSwUpdateCheckTs) > 5 * 60 * 1000) {
+                        ensureServiceWorkerUpdated().catch(() => {});
+                    }
                 });
             }
 

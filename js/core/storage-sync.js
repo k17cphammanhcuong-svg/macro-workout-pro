@@ -428,6 +428,92 @@
             });
         }
 
+        function buildUserAccountsByIdMap(accountsList, deletedUsernames = []) {
+            const map = {};
+            if (Array.isArray(accountsList)) {
+                accountsList.forEach(acc => {
+                    const key = normalizeAccountUsernameKey(acc);
+                    if (!key) return;
+                    const safeKey = (typeof sanitizeFirebaseKey === 'function')
+                        ? (sanitizeFirebaseKey(key) || key)
+                        : key.replace(/[.#$\[\]\/]+/g, '_');
+                    map[safeKey] = { ...acc };
+                });
+            }
+            if (Array.isArray(deletedUsernames)) {
+                deletedUsernames.forEach(u => {
+                    const key = String(u || '').trim().toLowerCase();
+                    if (!key) return;
+                    const safeKey = (typeof sanitizeFirebaseKey === 'function')
+                        ? (sanitizeFirebaseKey(key) || key)
+                        : key.replace(/[.#$\[\]\/]+/g, '_');
+                    map[safeKey] = null;
+                });
+            }
+            return map;
+        }
+
+        function filterAccountsForActiveUserRole(accountsList) {
+            const list = Array.isArray(accountsList) ? accountsList.filter(a => a && a.username) : [];
+            if (!currentUser) return list;
+            const role = currentUser.actualRole || currentUser.role;
+            if (role === 'admin') return list;
+            const me = String(currentUser.username || '').trim().toLowerCase();
+            if (role === 'member') {
+                return list.filter(a => String(a.username || '').trim().toLowerCase() === me);
+            }
+            if (role === 'pt') {
+                return list.filter(a => {
+                    const uname = String(a.username || '').trim().toLowerCase();
+                    if (uname === me) return true;
+                    if (a.role === 'admin' || a.role === 'pt') return false;
+                    return String(a.ownerPt || 'cuong8000').trim().toLowerCase() === me;
+                });
+            }
+            return list;
+        }
+
+        function filterProfilesForActiveUserRole(profilesMap) {
+            if (!profilesMap || typeof profilesMap !== 'object') return {};
+            if (!currentUser) return profilesMap;
+            const role = currentUser.actualRole || currentUser.role;
+            if (role === 'admin') return profilesMap;
+            const scoped = {};
+            Object.keys(profilesMap).forEach(k => {
+                const prof = profilesMap[k];
+                if (!prof || typeof prof !== 'object') return;
+                if (typeof canCurrentUserAccessProfile === 'function') {
+                    if (canCurrentUserAccessProfile(prof, k)) scoped[k] = prof;
+                } else if (role === 'member') {
+                    if (currentUser.assignedProfile && currentUser.assignedProfile === k) scoped[k] = prof;
+                } else if (role === 'pt') {
+                    const owner = String(prof.ownerPt || 'cuong8000').trim().toLowerCase();
+                    if (owner === String(currentUser.username || '').trim().toLowerCase()) scoped[k] = prof;
+                }
+            });
+            return scoped;
+        }
+
+        function pruneClientStorageByCurrentUserRole() {
+            if (!currentUser) return;
+            const role = currentUser.actualRole || currentUser.role;
+            if (role !== 'member' && role !== 'pt') return;
+
+            const currentProfiles = typeof getProfiles === 'function' ? getProfiles() : {};
+            const scopedProfiles = filterProfilesForActiveUserRole(currentProfiles);
+            if (Object.keys(scopedProfiles).length !== Object.keys(currentProfiles).length) {
+                if (typeof saveProfilesSafe === 'function') saveProfilesSafe(scopedProfiles);
+            }
+
+            if (Array.isArray(userAccounts)) {
+                const scopedAccounts = filterAccountsForActiveUserRole(userAccounts);
+                if (scopedAccounts.length !== userAccounts.length) {
+                    userAccounts = scopedAccounts;
+                    try { localStorage.setItem('macro_accounts_v11', JSON.stringify(scopedAccounts)); } catch (_e) {}
+                }
+            }
+        }
+
         async function fetchRemoteAccountsOnlyFromFirebase() {
             if (!cloudEndpointUrl) return null;
             const cleanRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
@@ -436,22 +522,56 @@
             }
             try {
                 const accountsUrl = appendFirebaseAuthParam(`${cleanRoot}/macro_pro_v11/userAccounts.json`);
-                const res = await fetchWithSafeTimeout(accountsUrl, {}, 8000);
-                if (!res.ok) return null;
-                const raw = await safeParseJsonResponse(res);
-                return normalizeCloudAccountsList(raw);
+                const accountsByIdUrl = appendFirebaseAuthParam(`${cleanRoot}/macro_pro_v11/userAccountsById.json`);
+                const [arrRes, mapRes] = await Promise.allSettled([
+                    fetchWithSafeTimeout(accountsUrl, {}, 8000),
+                    fetchWithSafeTimeout(accountsByIdUrl, {}, 8000)
+                ]);
+                const rawArr = (arrRes.status === 'fulfilled' && arrRes.value && arrRes.value.ok)
+                    ? await safeParseJsonResponse(arrRes.value)
+                    : null;
+                const rawMap = (mapRes.status === 'fulfilled' && mapRes.value && mapRes.value.ok)
+                    ? await safeParseJsonResponse(mapRes.value)
+                    : null;
+                return normalizeCloudAccountsList(rawArr, rawMap);
             } catch (_err) {
                 return null;
             }
         }
 
+        async function syncPtAgendaToCloudSafe(ownerKey, slots) {
+            if (!cloudEndpointUrl || !ownerKey) return false;
+            const cleanRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
+            if (!cleanRoot || (!cleanRoot.includes('firebaseio.com') && !cleanRoot.includes('firebasedatabase.app'))) {
+                return false;
+            }
+            if (!hasCompletedInitialCloudFetch) return false;
+            try {
+                await ensureValidFirebaseIdToken();
+                const safeOwner = sanitizeFirebaseKey(String(ownerKey).trim().toLowerCase()) || 'cuong8000';
+                const agendaUrl = appendFirebaseAuthParam(`${cleanRoot}/macro_pro_v11/ptAgendaByOwner/${encodeURIComponent(safeOwner)}.json`);
+                const res = await fetchWithSafeTimeout(agendaUrl, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json;charset=utf-8' },
+                    body: JSON.stringify({
+                        slots: Array.isArray(slots) ? slots : [],
+                        updatedAt: Date.now()
+                    })
+                }, 8000);
+                return !!(res && res.ok);
+            } catch (_e) {
+                return false;
+            }
+        }
+
         function hydrateAccountsPasswordsFromCloudData(cloudData) {
             if (!cloudData || typeof cloudData !== 'object') return false;
-            const parsedCloudAccs = normalizeCloudAccountsList(cloudData.userAccounts);
+            const parsedCloudAccs = normalizeCloudAccountsList(cloudData.userAccounts, cloudData.userAccountsById);
             if (!parsedCloudAccs || parsedCloudAccs.length === 0) return false;
             const merged = mergeAccountsListsPreservingPasswords(userAccounts, parsedCloudAccs, { preferRemote: true });
-            if (merged.length > 0) {
-                userAccounts = merged;
+            const scoped = filterAccountsForActiveUserRole(merged);
+            if (scoped.length > 0) {
+                userAccounts = scoped;
                 if (typeof saveUserAccountsSafe === 'function') {
                     saveUserAccountsSafe(userAccounts);
                 }
@@ -517,12 +637,16 @@
                                 if (!rawP || typeof rawP !== 'object') return;
                                 const displayKey = String(rawP.clientName || pKey).trim();
                                 if (!displayKey) return;
+                                const normalizedRemote = normalizeProfileSchema(rawP, displayKey);
+                                if (currentUser && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(normalizedRemote, displayKey)) {
+                                    return;
+                                }
                                 localProfiles[displayKey] = normalizeProfileSchema(
-                                    mergeProfileBySectionTimestamps(localProfiles[displayKey], normalizeProfileSchema(rawP, displayKey)),
+                                    mergeProfileBySectionTimestamps(localProfiles[displayKey], normalizedRemote),
                                     displayKey
                                 );
                             });
-                            saveProfilesSafe(localProfiles);
+                            saveProfilesSafe(filterProfilesForActiveUserRole(localProfiles));
                         }
                     }
                     hasCompletedInitialCloudFetch = true;
@@ -631,7 +755,7 @@
                 'beforePhotoLabel', 'afterPhotoLabel', 'photoUpdatedAt', 'weeklyCheckinNote', 'coachReviewNote'
             ],
             package: [
-                'ownerPt', 'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState'
+                'ownerPt', 'ptPackage', 'packageFeeVnd', 'packageFeePaidVnd', 'sessionUnitPriceVnd', 'packageLifecycleState', 'isAccountLocked'
             ]
         };
 
@@ -770,6 +894,10 @@
             return changed;
         }
 
+        let _lastIdbQuotaError = false;
+        let _idbProfilesWriteTimer = null;
+        let _idbProfilesPendingPayload = null;
+
         function openMacroIndexedDB() {
             if (_idbInstancePromise) return _idbInstancePromise;
             _idbInstancePromise = new Promise((resolve) => {
@@ -792,6 +920,7 @@
         }
 
         async function idbSetItem(key, value) {
+            _lastIdbQuotaError = false;
             const db = await openMacroIndexedDB();
             if (!db) return false;
             return new Promise((resolve) => {
@@ -799,8 +928,19 @@
                     const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
                     tx.objectStore(IDB_STORE_NAME).put(value, key);
                     tx.oncomplete = () => resolve(true);
-                    tx.onerror = () => resolve(false);
+                    const handleErr = (ev) => {
+                        const err = ev?.target?.error || tx.error;
+                        if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+                            _lastIdbQuotaError = true;
+                        }
+                        resolve(false);
+                    };
+                    tx.onerror = handleErr;
+                    tx.onabort = handleErr;
                 } catch (err) {
+                    if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+                        _lastIdbQuotaError = true;
+                    }
                     resolve(false);
                 }
             });
@@ -817,6 +957,52 @@
                     req.onerror = () => resolve(undefined);
                 } catch (err) {
                     resolve(undefined);
+                }
+            });
+        }
+
+        async function idbDeleteItem(key) {
+            const db = await openMacroIndexedDB();
+            if (!db) return false;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+                    tx.objectStore(IDB_STORE_NAME).delete(key);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => resolve(false);
+                } catch (err) {
+                    resolve(false);
+                }
+            });
+        }
+
+        async function idbGetAllKeys() {
+            const db = await openMacroIndexedDB();
+            if (!db) return [];
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+                    const store = tx.objectStore(IDB_STORE_NAME);
+                    if (typeof store.getAllKeys === 'function') {
+                        const req = store.getAllKeys();
+                        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+                        req.onerror = () => resolve([]);
+                    } else {
+                        const keys = [];
+                        const cursorReq = store.openCursor();
+                        cursorReq.onsuccess = (e) => {
+                            const cursor = e.target.result;
+                            if (cursor) {
+                                keys.push(cursor.key);
+                                cursor.continue();
+                            } else {
+                                resolve(keys);
+                            }
+                        };
+                        cursorReq.onerror = () => resolve(keys);
+                    }
+                } catch (err) {
+                    resolve([]);
                 }
             });
         }
@@ -942,15 +1128,114 @@
                 after,
                 beforeSizeKB: before ? estimateBase64SizeKB(before) : 0,
                 afterSizeKB: after ? estimateBase64SizeKB(after) : 0,
-                updatedAt: Date.now()
+                updatedAt: (before || after) ? Date.now() : null
             };
             if (typeof beforeAfterPhotoData !== 'undefined') {
                 beforeAfterPhotoData = { ...record };
             }
-            if (typeof idbSetItem === 'function') {
-                await idbSetItem(key, record);
+            let savedToIdb = true;
+            let quotaExceeded = false;
+            if (!before && !after) {
+                if (typeof idbDeleteItem === 'function') {
+                    await idbDeleteItem(key);
+                }
+            } else if (typeof idbSetItem === 'function') {
+                savedToIdb = await idbSetItem(key, record);
+                quotaExceeded = Boolean(_lastIdbQuotaError);
             }
-            return record;
+            if (typeof renderPhotoStorageStatsUI === 'function') {
+                renderPhotoStorageStatsUI().catch(() => {});
+            }
+            return { ...record, savedToIdb, quotaExceeded };
+        }
+
+        async function deleteClientPhotosFromIdb(clientName) {
+            if (!clientName) return false;
+            const key = getSafePhotoClientKey(clientName);
+            const deleted = (typeof idbDeleteItem === 'function') ? await idbDeleteItem(key) : false;
+            if (typeof renderPhotoStorageStatsUI === 'function') {
+                renderPhotoStorageStatsUI().catch(() => {});
+            }
+            return deleted;
+        }
+
+        async function clearAllClientPhotosFromIdb() {
+            const keys = await idbGetAllKeys();
+            const photoKeys = keys.filter((k) => typeof k === 'string' && (k.startsWith('macro_photos_v12_') || k === 'macro_before_after_photos_v11'));
+            let removed = 0;
+            for (const k of photoKeys) {
+                const ok = await idbDeleteItem(k);
+                if (ok) removed++;
+            }
+            if (typeof beforeAfterPhotoData !== 'undefined') {
+                beforeAfterPhotoData = { before: null, after: null, beforeSizeKB: 0, afterSizeKB: 0, updatedAt: null };
+            }
+            if (typeof renderPhotoStorageStatsUI === 'function') {
+                renderPhotoStorageStatsUI().catch(() => {});
+            }
+            return removed;
+        }
+
+        async function getIndexedDbPhotoStats() {
+            const keys = await idbGetAllKeys();
+            const photoKeys = keys.filter((k) => typeof k === 'string' && k.startsWith('macro_photos_v12_'));
+            let totalPhotos = 0;
+            let totalKB = 0;
+            let clientCount = 0;
+            for (const k of photoKeys) {
+                const rec = await idbGetItem(k);
+                if (!rec || typeof rec !== 'object') continue;
+                const bKb = rec.before ? (rec.beforeSizeKB || estimateBase64SizeKB(rec.before)) : 0;
+                const aKb = rec.after ? (rec.afterSizeKB || estimateBase64SizeKB(rec.after)) : 0;
+                const count = (rec.before ? 1 : 0) + (rec.after ? 1 : 0);
+                if (count > 0) {
+                    clientCount++;
+                    totalPhotos += count;
+                    totalKB += bKb + aKb;
+                }
+            }
+            let browserUsageMB = null;
+            let browserQuotaMB = null;
+            try {
+                if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+                    const est = await navigator.storage.estimate();
+                    if (est && typeof est.usage === 'number') browserUsageMB = +(est.usage / (1024 * 1024)).toFixed(1);
+                    if (est && typeof est.quota === 'number') browserQuotaMB = +(est.quota / (1024 * 1024)).toFixed(0);
+                }
+            } catch (_e) {}
+            return { totalKeys: photoKeys.length, clientCount, totalPhotos, totalKB, browserUsageMB, browserQuotaMB };
+        }
+
+        async function cleanupOrphanClientPhotosInIdb(validProfileNames = null) {
+            const names = Array.isArray(validProfileNames)
+                ? validProfileNames
+                : Object.keys(typeof getProfiles === 'function' ? getProfiles() : {});
+            const validKeys = new Set(names.map((n) => getSafePhotoClientKey(n)));
+            const activeName = (document.getElementById('clientName')?.value || '').trim();
+            if (activeName) validKeys.add(getSafePhotoClientKey(activeName));
+
+            const keys = await idbGetAllKeys();
+            const photoKeys = keys.filter((k) => typeof k === 'string' && (k.startsWith('macro_photos_v12_') || k === 'macro_before_after_photos_v11'));
+            let removedKeys = 0;
+            let freedKB = 0;
+            for (const k of photoKeys) {
+                const rec = await idbGetItem(k);
+                const isEmpty = !rec || typeof rec !== 'object' || (!rec.before && !rec.after);
+                const isLegacy = (k === 'macro_before_after_photos_v11');
+                const isOrphan = !isLegacy && !validKeys.has(k);
+                if (isEmpty || isOrphan || isLegacy) {
+                    if (rec && typeof rec === 'object') {
+                        freedKB += (rec.before ? (rec.beforeSizeKB || estimateBase64SizeKB(rec.before)) : 0);
+                        freedKB += (rec.after ? (rec.afterSizeKB || estimateBase64SizeKB(rec.after)) : 0);
+                    }
+                    const ok = await idbDeleteItem(k);
+                    if (ok) removedKeys++;
+                }
+            }
+            if (typeof renderPhotoStorageStatsUI === 'function') {
+                renderPhotoStorageStatsUI().catch(() => {});
+            }
+            return { removedKeys, freedKB };
         }
 
         async function loadClientPhotosFromIdb(clientName) {
@@ -958,7 +1243,7 @@
             let record = null;
             if (typeof idbGetItem === 'function') {
                 record = await idbGetItem(key);
-                // Di trú mềm từ khóa cũ (v11) nếu khóa riêng theo học viên chưa tồn tại và đang có ảnh cũ
+                // Di trú mềm 1 lần từ khóa cũ (v11) rồi xóa khóa cũ để tránh tự dán ảnh sang các học viên khác
                 if (!record && clientName) {
                     const legacy = await idbGetItem('macro_before_after_photos_v11');
                     if (legacy && typeof legacy === 'object' && (legacy.before || legacy.after)) {
@@ -969,6 +1254,8 @@
                             afterSizeKB: legacy.after ? estimateBase64SizeKB(legacy.after) : 0,
                             updatedAt: Date.now()
                         };
+                        await idbSetItem(key, record);
+                        await idbDeleteItem('macro_before_after_photos_v11');
                     }
                 }
             }
@@ -986,19 +1273,51 @@
             if (typeof renderBeforeAfterPhotoPreviews === 'function') {
                 renderBeforeAfterPhotoPreviews();
             }
+            if (typeof renderPhotoStorageStatsUI === 'function') {
+                renderPhotoStorageStatsUI().catch(() => {});
+            }
             return beforeAfterPhotoData;
         }
 
-        function saveProfilesSafe(profilesObj) {
+        function flushPendingIdbProfilesWrite() {
+            if (_idbProfilesWriteTimer) {
+                clearTimeout(_idbProfilesWriteTimer);
+                _idbProfilesWriteTimer = null;
+            }
+            if (_idbProfilesPendingPayload !== null) {
+                const payload = _idbProfilesPendingPayload;
+                _idbProfilesPendingPayload = null;
+                idbSetItem('macro_profiles_v11', payload);
+            }
+        }
+
+        function saveProfilesSafe(profilesObj, { immediateIdb = false } = {}) {
             // Luôn loại bỏ hoàn toàn Base64 ảnh khỏi bộ nhớ hồ sơ, IndexedDB macro_profiles_v11 và localStorage
             const cleanProfiles = stripPhotosFromProfilesMap(profilesObj || {});
             _inMemoryProfilesCache = cleanProfiles;
-            idbSetItem('macro_profiles_v11', cleanProfiles);
+            if (immediateIdb) {
+                _idbProfilesPendingPayload = cleanProfiles;
+                flushPendingIdbProfilesWrite();
+            } else {
+                _idbProfilesPendingPayload = cleanProfiles;
+                if (!_idbProfilesWriteTimer) {
+                    _idbProfilesWriteTimer = setTimeout(() => {
+                        flushPendingIdbProfilesWrite();
+                    }, 220);
+                }
+            }
             try {
                 localStorage.setItem('macro_profiles_v11', JSON.stringify(cleanProfiles));
             } catch (quotaErr) {
                 console.warn('localStorage quota warning while saving profiles:', quotaErr);
             }
+        }
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', flushPendingIdbProfilesWrite);
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') flushPendingIdbProfilesWrite();
+            });
         }
 
         async function hydrateFromIndexedDBOnStartup() {
@@ -1108,12 +1427,17 @@
             return '';
         }
 
-        function normalizeCloudAccountsList(rawAccounts) {
-            if (Array.isArray(rawAccounts)) return rawAccounts.filter(Boolean);
-            if (rawAccounts && typeof rawAccounts === 'object') {
-                return Object.values(rawAccounts).filter(Boolean);
+        function normalizeCloudAccountsList(rawAccounts, rawAccountsById = null) {
+            const fromPrimary = Array.isArray(rawAccounts)
+                ? rawAccounts.filter(Boolean)
+                : ((rawAccounts && typeof rawAccounts === 'object') ? Object.values(rawAccounts).filter(Boolean) : null);
+            const fromById = (rawAccountsById && typeof rawAccountsById === 'object')
+                ? Object.values(rawAccountsById).filter(Boolean)
+                : null;
+            if (fromPrimary && fromById) {
+                return mergeAccountsListsPreservingPasswords(fromPrimary, fromById, { preferRemote: true });
             }
-            return null;
+            return fromById || fromPrimary || null;
         }
 
         function updateCloudStatusBadges(statusText) {
@@ -1346,7 +1670,7 @@
                     return true;
                 }
 
-                // 1B. ĐỒNG BỘ CHỈ DANH SÁCH TÀI KHOẢN (KHÔNG GHI ĐÈ HỒ SƠ VÀ LUÔN TRỘN BẢO TOÀN MẬT KHẨU)
+                // 1B. ĐỒNG BỘ CHỈ DANH SÁCH TÀI KHOẢN (KHÔNG GHI ĐÈ HỒ SƠ, HỢP NHẤT MAP userAccountsById CHỐNG XUNG ĐỘT ĐỒNG THỜI & BẢO TOÀN MẬT KHẨU)
                 if (isFirebase && options.onlyAccounts) {
                     const remoteAccounts = await fetchRemoteAccountsOnlyFromFirebase();
                     const safeAccountsForCloud = sanitizeUserAccountsForCloud(userAccounts, remoteAccounts, {
@@ -1354,12 +1678,15 @@
                         deletedUsernames: options.deletedUsernames || [],
                         preferRemote: false
                     });
-                    userAccounts = safeAccountsForCloud;
-                    if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
+                    const accountsByIdMap = buildUserAccountsByIdMap(
+                        safeAccountsForCloud,
+                        options.allowAccountDeletion ? (options.deletedUsernames || []) : []
+                    );
 
                     const accountsPatchPayload = JSON.parse(JSON.stringify({
                         updatedAt: new Date().toISOString(),
-                        userAccounts: safeAccountsForCloud
+                        userAccounts: safeAccountsForCloud,
+                        userAccountsById: accountsByIdMap
                     }));
                     const accRes = await fetchWithSafeTimeout(targetUrl, {
                         method: 'PATCH',
@@ -1376,6 +1703,9 @@
                         const errDetail = await accRes.text().catch(() => '');
                         throw new Error(`HTTP ${accRes.status} (${errDetail || accRes.statusText || 'Lỗi Firebase'})`);
                     }
+                    // Chỉ giữ trên máy cục bộ đúng danh sách tài khoản trong phạm vi vai trò hiện tại
+                    userAccounts = filterAccountsForActiveUserRole(safeAccountsForCloud);
+                    if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
                     updateCloudStatusBadges('✅ Đã đồng bộ tài khoản');
                     if (showAlert) showToastNotification('☁️ Đã đồng bộ danh sách tài khoản & bảo toàn mật khẩu lên Cloud!', '☁️');
                     return true;
@@ -1419,7 +1749,7 @@
                         if (remoteRes.ok) {
                             const remoteData = await safeParseJsonResponse(remoteRes);
                             if (remoteData && typeof remoteData === 'object') {
-                                fetchedRemoteAccounts = normalizeCloudAccountsList(remoteData.userAccounts);
+                                fetchedRemoteAccounts = normalizeCloudAccountsList(remoteData.userAccounts, remoteData.userAccountsById);
                                 if (options.mergeRemote && !options.isCleanReplace && remoteData.profiles && typeof remoteData.profiles === 'object') {
                                     Object.keys(remoteData.profiles).forEach(pKey => {
                                         const remoteProf = remoteData.profiles[pKey];
@@ -1469,9 +1799,13 @@
                         deletedUsernames: options.deletedUsernames || [],
                         preferRemote: false
                     });
-                    userAccounts = safeAccountsForCloud;
+                    userAccounts = filterAccountsForActiveUserRole(safeAccountsForCloud);
                     if (typeof saveUserAccountsSafe === 'function') saveUserAccountsSafe(userAccounts);
                     rawPayload.userAccounts = safeAccountsForCloud;
+                    rawPayload.userAccountsById = buildUserAccountsByIdMap(
+                        safeAccountsForCloud,
+                        options.allowAccountDeletion ? (options.deletedUsernames || []) : []
+                    );
                 }
 
                 const payload = JSON.parse(JSON.stringify(rawPayload));
@@ -1615,6 +1949,7 @@
                 if (data && typeof data === 'object') {
                     let localProfiles = getProfiles();
                     if (data.profiles && typeof data.profiles === 'object') {
+                        const shouldScopeByRole = !options.fromLoginScreen && !!currentUser && (currentUser.actualRole === 'member' || currentUser.actualRole === 'pt');
                         if (options && options.isCleanReplace) {
                             const replaced = {};
                             Object.keys(data.profiles).forEach(pKey => {
@@ -1622,7 +1957,11 @@
                                 if (!rawP || typeof rawP !== 'object') return;
                                 const displayKey = String(rawP.clientName || pKey).trim();
                                 if (!displayKey) return;
-                                replaced[displayKey] = normalizeProfileSchema(rawP, displayKey);
+                                const normalizedRemote = normalizeProfileSchema(rawP, displayKey);
+                                if (shouldScopeByRole && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(normalizedRemote, displayKey)) {
+                                    return;
+                                }
+                                replaced[displayKey] = normalizedRemote;
                             });
                             localProfiles = replaced;
                         } else {
@@ -1631,6 +1970,10 @@
                                 if (!rawP || typeof rawP !== 'object') return;
                                 const displayKey = String(rawP.clientName || pKey).trim();
                                 if (!displayKey) return;
+                                const normalizedRemote = normalizeProfileSchema(rawP, displayKey);
+                                if (shouldScopeByRole && typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(normalizedRemote, displayKey)) {
+                                    return;
+                                }
                                 // Gộp cả khóa đã sanitize nếu máy cũ từng lưu lệch khóa
                                 const altSafeKey = sanitizeFirebaseKey(displayKey);
                                 const existingLocal = localProfiles[displayKey] || (altSafeKey !== displayKey ? localProfiles[altSafeKey] : null);
@@ -1638,10 +1981,13 @@
                                     delete localProfiles[altSafeKey];
                                 }
                                 localProfiles[displayKey] = normalizeProfileSchema(
-                                    mergeProfileBySectionTimestamps(existingLocal, normalizeProfileSchema(rawP, displayKey)),
+                                    mergeProfileBySectionTimestamps(existingLocal, normalizedRemote),
                                     displayKey
                                 );
                             });
+                        }
+                        if (shouldScopeByRole) {
+                            localProfiles = filterProfilesForActiveUserRole(localProfiles);
                         }
                         saveProfilesSafe(localProfiles);
                         if (!options.fromLoginScreen) {
@@ -1701,23 +2047,36 @@
                         if (typeof renderPriceInputs === 'function') renderPriceInputs();
                     }
 
-                    // VÁ LỖI: Xử lý cả trường hợp Firebase trả về Array hoặc Object cho userAccounts
-                    // Trộn bảo toàn mật khẩu hiện có từ cả Cloud lẫn Local, tuyệt đối không làm mất password
-                    const parsedCloudAccounts = normalizeCloudAccountsList(data.userAccounts);
+                    // VÁ LỖI: Xử lý cả Array (userAccounts) lẫn Map theo username (userAccountsById)
+                    // Trộn bảo toàn mật khẩu hiện có từ cả Cloud lẫn Local, đồng thời lọc theo vai trò để tránh lộ mật khẩu chéo trên máy Học viên/PT
+                    const parsedCloudAccounts = normalizeCloudAccountsList(data.userAccounts, data.userAccountsById);
                     if (parsedCloudAccounts) {
                         const enrichedCloudAccounts = parsedCloudAccounts.map(cloudAcc => {
                             const profLookup = String(cloudAcc.assignedProfile || cloudAcc.displayName || '').trim().toLowerCase();
                             const recoveredUid = cloudAcc.uid || uidByEmailOrName[profLookup] || '';
                             return recoveredUid ? { ...cloudAcc, uid: recoveredUid } : { ...cloudAcc };
                         });
-                        userAccounts = mergeAccountsListsPreservingPasswords(userAccounts, enrichedCloudAccounts, {
+                        const mergedAccounts = mergeAccountsListsPreservingPasswords(userAccounts, enrichedCloudAccounts, {
                             preferRemote: true,
                             allowDeletions: !!(options && options.isCleanReplace)
                         });
-                        if (typeof ensureDefaultAccountsIntegrity === 'function') {
+                        const isScopedNonAdmin = !options.fromLoginScreen && !!currentUser && (currentUser.actualRole === 'member' || currentUser.actualRole === 'pt');
+                        userAccounts = isScopedNonAdmin ? filterAccountsForActiveUserRole(mergedAccounts) : mergedAccounts;
+
+                        if (!isScopedNonAdmin && typeof ensureDefaultAccountsIntegrity === 'function') {
                             ensureDefaultAccountsIntegrity({ allowSeedSample: false });
                         } else if (typeof saveUserAccountsSafe === 'function') {
                             saveUserAccountsSafe(userAccounts);
+                        }
+                    }
+
+                    // Đồng bộ lịch dạy PT theo từng tài khoản sở hữu (ptAgendaByOwner)
+                    if (!options.fromLoginScreen && !isMemberRole && data.ptAgendaByOwner && typeof data.ptAgendaByOwner === 'object' && typeof getPtAgendaOwnerKey === 'function') {
+                        const ownerKey = getPtAgendaOwnerKey();
+                        const safeOwnerKey = sanitizeFirebaseKey(ownerKey) || ownerKey;
+                        const remoteAgendaNode = data.ptAgendaByOwner[safeOwnerKey] || data.ptAgendaByOwner[ownerKey];
+                        if (remoteAgendaNode && Array.isArray(remoteAgendaNode.slots) && typeof savePtAgendaSlotsSafe === 'function') {
+                            savePtAgendaSlotsSafe(remoteAgendaNode.slots, { skipCloudSync: true });
                         }
                     }
 
@@ -1726,8 +2085,13 @@
                     if (data.memberPermissions) {
                         memberPermissions = { ...memberPermissions, ...data.memberPermissions };
                         localStorage.setItem('macro_perms_v11', JSON.stringify(memberPermissions));
+                        if (memberPermissions.autoLockExpiredPackages !== undefined && typeof globalAutoLockExpiredPackages !== 'undefined') {
+                            globalAutoLockExpiredPackages = !!memberPermissions.autoLockExpiredPackages;
+                            try { localStorage.setItem('macro_auto_lock_expired_v12', globalAutoLockExpiredPackages ? 'true' : 'false'); } catch (_e) {}
+                        }
                     }
                     if (!options.fromLoginScreen) {
+                        if (typeof enforceMemberAccountLockOverlay === 'function') enforceMemberAccountLockOverlay();
                         if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
                         if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
                         if (typeof renderPermissionsSettingsUI === 'function') renderPermissionsSettingsUI();
@@ -1803,8 +2167,27 @@
             }
         }
 
+        function updateOfflineConnectivityIndicator() {
+            const el = document.getElementById('offlineModeIndicator');
+            const textEl = document.getElementById('offlineModeIndicatorText');
+            if (!el) return;
+            const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+            el.classList.toggle('hidden', !isOffline);
+            if (isOffline && textEl) {
+                const pendingCount = Object.keys(pendingSectionChangesQueue || {}).length;
+                textEl.innerText = pendingCount > 0
+                    ? `Offline • Đang giữ ${pendingCount} hồ sơ chờ đồng bộ khi có mạng`
+                    : 'Đang dùng Offline — Dữ liệu vẫn lưu an toàn trên máy';
+            }
+        }
+
+        window.addEventListener('offline', () => {
+            updateOfflineConnectivityIndicator();
+        });
+
         // TỰ ĐỘNG ĐẨY HÀNG ĐỢI OFFLINE SYNC QUEUE NGAY KHI THIẾT BỊ CÓ MẠNG TRỞ LẠI ('online')
         window.addEventListener('online', async () => {
+            updateOfflineConnectivityIndicator();
             if (cloudEndpointUrl && currentUser) {
                 const initialReady = await ensureInitialCloudFetchCompleted({ silent: true });
                 if (!initialReady) return;
@@ -1814,6 +2197,14 @@
                 }
             }
         });
+
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', updateOfflineConnectivityIndicator);
+            } else {
+                updateOfflineConnectivityIndicator();
+            }
+        }
 
         function copyTextSafe(text, successMsg) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2109,7 +2500,7 @@
                 lastDetectedCloudData = cloudData;
                 const localProfiles = getProfiles() || {};
                 const cloudProfiles = cloudData.profiles || {};
-                const cloudAccounts = normalizeCloudAccountsList(cloudData.userAccounts) || [];
+                const cloudAccounts = normalizeCloudAccountsList(cloudData.userAccounts, cloudData.userAccountsById) || [];
 
                 // Tự động khôi phục mật khẩu còn thiếu cho các tài khoản cục bộ trùng khớp ngay sau initial fetch
                 if (cloudAccounts.length > 0 && Array.isArray(userAccounts)) {
