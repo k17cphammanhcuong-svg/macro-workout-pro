@@ -3,10 +3,10 @@
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Thực đơn thân thiện & Supplement Tags, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án)
 // =========================================================================
 
-        const APP_VERSION = '13.9.0';
+        const APP_VERSION = '13.10.0';
         const APP_VERSION_DISPLAY = `v${APP_VERSION}`;
-        const APP_BUILD_DATE = '2026-12-06';
-        const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · Auth Reset, 5-Metric Chart, .ics & Modular`;
+        const APP_BUILD_DATE = '2026-12-07';
+        const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · Clean Studio, White-Label & Quick Onboard`;
 
         const TABS = ['today', 'nutrition', 'injury', 'workout', 'cost', 'settings', 'analytics'];
 

@@ -42,7 +42,7 @@ function verifySharedGlobalScope(mode = 'bundle') {
   const html = readFile('index.html');
   const scriptSrcs = mode === 'sources'
     ? JS_MODULE_FILES
-    : [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"]+)"[^>]*><\/script>/gi)]
+    : [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"?#]+)(?:[?#][^"]*)?"[^>]*><\/script>/gi)]
         .map((m) => m[1].replace(/^\.\//, ''));
 
   if (scriptSrcs.length === 0) {

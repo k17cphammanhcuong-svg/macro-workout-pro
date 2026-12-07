@@ -2088,7 +2088,7 @@
             const calLines = [
                 'BEGIN:VCALENDAR',
                 'VERSION:2.0',
-                `PRODID:-//${(typeof getBrandAppName === 'function' ? getBrandAppName() : 'Macro & Workout Pro').replace(/[\\;\r\n]/g, '')}//Workout Schedule v13.9.0//VI`,
+                `PRODID:-//${(typeof getBrandAppName === 'function' ? getBrandAppName() : 'Macro & Workout Pro').replace(/[\\;\r\n]/g, '')}//Workout Schedule ${(typeof APP_VERSION_DISPLAY !== 'undefined' && APP_VERSION_DISPLAY) ? APP_VERSION_DISPLAY : 'v13.10.0'}//VI`,
                 'CALSCALE:GREGORIAN',
                 'METHOD:PUBLISH',
                 foldIcsLine(`X-WR-CALNAME:${escapeIcsText(`Lịch tập tuần — ${clientName}`)}`)

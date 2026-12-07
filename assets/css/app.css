@@ -64,16 +64,16 @@
         input[type="range"] { accent-color: var(--accent-primary); }
 
         .tab-active {
-            background: #ea580c;
+            background: var(--accent-primary, #ea580c);
             color: #ffffff;
-            border-color: #ea580c;
-            box-shadow: 0 4px 12px rgba(234, 88, 12, 0.28);
+            border-color: var(--accent-primary, #ea580c);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
         }
         .day-active {
-            background-color: #ea580c;
+            background-color: var(--accent-primary, #ea580c);
             color: #ffffff;
-            border-color: #c2410c;
-            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
+            border-color: var(--brand-accent-hover, #c2410c);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
         }
 
         /* Làm dịu khung cảnh báo chấn thương: Chu kỳ nhịp thở 3.5s dịu mắt và sang trọng */

@@ -183,6 +183,17 @@ async function runE2E() {
       const msgText = document.getElementById('quickOnboardZaloMessage')?.value || '';
       const resultVisible = !document.getElementById('quickOnboardResultSection')?.classList.contains('hidden');
       closeQuickOnboardClientModal();
+
+      // Test live White-Label Brand Studio update + reset
+      switchMainTab('settings', 's1');
+      document.getElementById('brandStudioAppName').value = 'Coach Studio E2E';
+      document.getElementById('brandStudioHeaderTitle').value = 'Coach Studio';
+      selectBrandAccentPreset('#0f766e');
+      saveBrandWhiteLabelFromUI();
+      const liveHeaderAfterBrand = document.getElementById('headerBrandTitle')?.textContent || '';
+      const liveAccentStyle = document.getElementById('dynamicBrandAccentStyle')?.textContent || '';
+      resetBrandWhiteLabelDefaults();
+
       return {
         langHidden,
         voiceHidden,
@@ -191,7 +202,9 @@ async function runE2E() {
         nutritionSubTabs,
         genUser,
         resultVisible,
-        msgHasClient: msgText.includes('HV Nhanh E2E') && msgText.includes(genUser)
+        msgHasClient: msgText.includes('HV Nhanh E2E') && msgText.includes(genUser),
+        liveHeaderAfterBrand,
+        liveAccentApplied: liveAccentStyle.includes('#0f766e')
       };
     });
     if (
@@ -201,7 +214,9 @@ async function runE2E() {
       phase1Check.analyticsSubTabs !== 3 ||
       phase1Check.nutritionSubTabs !== 2 ||
       !phase1Check.resultVisible ||
-      !phase1Check.msgHasClient
+      !phase1Check.msgHasClient ||
+      phase1Check.liveHeaderAfterBrand !== 'Coach Studio' ||
+      !phase1Check.liveAccentApplied
     ) {
       throw new Error(`Phase 1 E2E check failed: ${JSON.stringify(phase1Check)}`);
     }

@@ -1037,7 +1037,8 @@
                 }
             }
 
-            // Phương án A: Ẩn toàn bộ khối hệ thống (Cloud, Audit, RBAC, Backup, Xóa sạch) khỏi PT; chỉ mở rộng #cardAccountsManager gọn cho PT
+            // Phương án A: Ẩn toàn bộ khối hệ thống (Thương hiệu, Cloud, Audit, RBAC, Backup, Xóa sạch) khỏi PT; chỉ mở rộng #cardAccountsManager gọn cho PT
+            document.getElementById('cardBrandWhiteLabel')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('cardCloudSync')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('cardAuditLogs')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('cardPermissionsMatrix')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
@@ -1045,6 +1046,10 @@
             document.getElementById('btnMenuCloudCompare')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('btnDataManagerDeleteAll')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('btnDataManagerFactoryReset')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('todayPtQuickActionsBar')?.classList.toggle('hidden', !isEffectiveCoachView);
+            if (isEffectiveSuperAdminView && typeof renderBrandWhiteLabelSettingsUI === 'function') {
+                renderBrandWhiteLabelSettingsUI();
+            }
 
             const accCard = document.getElementById('cardAccountsManager');
             if (accCard) {

@@ -476,7 +476,7 @@
             settings: {
                 items: [
                     { key: 's3', num: '', icon: '', label: 'Tài khoản & Quyền', labelEn: 'Accounts & RBAC', ids: ['cardAccountsManager', 'cardPermissionsMatrix'] },
-                    { key: 's1', num: '', icon: '', label: 'Cloud & Sao lưu', labelEn: 'Cloud & Backup', ids: ['cardCloudSync', 'cardAdminEmergencyBackup'] },
+                    { key: 's1', num: '', icon: '', label: 'Thương hiệu & Cloud', labelEn: 'Brand & Cloud', ids: ['cardBrandWhiteLabel', 'cardCloudSync', 'cardAdminEmergencyBackup'] },
                     { key: 's4', num: '', icon: '', label: 'Nhật ký', labelEn: 'Audit Logs', ids: ['cardAuditLogs'] }
                 ],
                 grids: [['cardPermissionsMatrix', 'cardAccountsManager']]
@@ -711,6 +711,9 @@
                     try { if (typeof renderBodyMeasurementsTrendChart === 'function') renderBodyMeasurementsTrendChart(); } catch (e) {}
                     window.dispatchEvent(new Event('resize'));
                 }, 30);
+            }
+            if (resolvedKey === 's1' && typeof renderBrandWhiteLabelSettingsUI === 'function') {
+                renderBrandWhiteLabelSettingsUI();
             }
             if (resolvedKey === 's4' && typeof renderAuditLogsUI === 'function') {
                 renderAuditLogsUI();
