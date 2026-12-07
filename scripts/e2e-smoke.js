@@ -105,10 +105,20 @@ async function runE2E() {
     await page.waitForSelector('#loginGateOverlay:not(.hidden)', { timeout: 8000 });
     await page.waitForSelector('#loginFirstRunSetupBox:not(.hidden)', { timeout: 8000 });
 
-    // Confirm html2canvas was NOT synchronously loaded at startup
-    const html2canvasAtBoot = await page.evaluate(() => typeof window.html2canvas);
-    if (html2canvasAtBoot !== 'undefined') {
-      throw new Error(`Expected html2canvas to be lazy-loaded, but got typeof=${html2canvasAtBoot} at boot`);
+    // Confirm html2canvas, Chart.js, pt-admin & workout-programs were NOT synchronously loaded at startup (Pack 2)
+    const bootLazyState = await page.evaluate(() => ({
+      html2canvas: typeof window.html2canvas,
+      chart: typeof window.Chart,
+      ptAdmin: typeof window.renderPtCommandCenterUI,
+      excelProgramKeys: Object.keys(window.EXCEL_WORKOUT_PROGRAMS || {}).length
+    }));
+    if (
+      bootLazyState.html2canvas !== 'undefined' ||
+      bootLazyState.chart !== 'undefined' ||
+      bootLazyState.ptAdmin !== 'undefined' ||
+      bootLazyState.excelProgramKeys !== 0
+    ) {
+      throw new Error(`Expected heavy chunks to be lazy-loaded at boot, got: ${JSON.stringify(bootLazyState)}`);
     }
 
     // 3. Complete First-Run Admin Setup
@@ -119,9 +129,26 @@ async function runE2E() {
     await page.click('#loginFirstRunSetupBox button[type="submit"]');
 
     await page.waitForSelector('#mainAppContainer:not(.hidden)', { timeout: 8000 });
+    // Admin login automatically lazy-loads pt-admin.min.js in background
+    await page.waitForFunction(() => typeof window.renderPtCommandCenterUI === 'function', { timeout: 8000 });
     const loginHidden = await page.evaluate(() => document.getElementById('loginGateOverlay').classList.contains('hidden'));
     if (!loginHidden) {
       throw new Error('Login gate did not hide after first-run admin setup');
+    }
+
+    // Verify lazy-loading of workout-programs.min.js and Chart.js on real browser demand
+    const onDemandChunks = await page.evaluate(async () => {
+      const progOk = await ensureWorkoutProgramsLoaded();
+      const chartOk = await ensureChartJsLoaded();
+      return {
+        progOk,
+        progCount: Object.keys(window.EXCEL_WORKOUT_PROGRAMS || {}).length,
+        chartOk,
+        hasChartFn: typeof window.Chart === 'function'
+      };
+    });
+    if (!onDemandChunks.progOk || onDemandChunks.progCount < 15 || !onDemandChunks.chartOk || !onDemandChunks.hasChartFn) {
+      throw new Error(`On-demand lazy chunk loading failed: ${JSON.stringify(onDemandChunks)}`);
     }
 
     // 4. Create & save a client profile with an XSS payload name and verify real DOM safety

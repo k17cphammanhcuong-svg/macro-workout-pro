@@ -1305,53 +1305,7 @@
         renderBiRealtimeActivityFeed();
     }
 
-    function persistAccountLockSettingsLocal() {
-        try {
-            localStorage.setItem('macro_locked_clients_v12', JSON.stringify(lockedClientProfilesMap || {}));
-            localStorage.setItem('macro_auto_lock_expired_v12', globalAutoLockExpiredPackages ? 'true' : 'false');
-        } catch (_e) {}
-    }
-
-    function isProfileLockedForMember(profileObj, profileName = '') {
-        if (!profileObj || typeof profileObj !== 'object') return false;
-        const pkg = (typeof normalizePtPackage === 'function') ? normalizePtPackage(profileObj.ptPackage) : (profileObj.ptPackage || {});
-        const totalSess = Math.max(1, parseInt(pkg.totalSessions ?? profileObj.ptTotalSessions) || 24);
-        const usedSess = Math.max(0, parseInt(pkg.usedSessions ?? profileObj.ptUsedSessions) || 0);
-        const remSess = Math.max(0, totalSess - usedSess);
-        const autoLockEnabled = (typeof memberPermissions === 'object' && memberPermissions.autoLockExpiredPackages !== undefined)
-            ? !!memberPermissions.autoLockExpiredPackages
-            : !!globalAutoLockExpiredPackages;
-        return !!(profileObj.isAccountLocked || (profileName && lockedClientProfilesMap[profileName])) || (autoLockEnabled && remSess === 0);
-    }
-
-    function enforceMemberAccountLockOverlay() {
-        const overlay = document.getElementById('expiredPackageLockOverlay');
-        const closeBtn = document.getElementById('btnCloseExpiredLockPreview');
-        const logoutBtn = document.getElementById('btnLogoutFromExpiredLock');
-        if (!overlay) return false;
-
-        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
-        if (!isRealMember) {
-            if (closeBtn) closeBtn.classList.remove('hidden');
-            if (logoutBtn) logoutBtn.classList.add('hidden');
-            return false;
-        }
-
-        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
-        const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
-        const prof = targetName ? profiles[targetName] : null;
-        if (prof && isProfileLockedForMember(prof, targetName)) {
-            const titleEl = document.getElementById('expiredLockStudentTitle');
-            if (titleEl) titleEl.innerText = `Tài khoản tạm dừng — liên hệ Huấn luyện viên để kích hoạt (${targetName})`;
-            if (closeBtn) closeBtn.classList.add('hidden');
-            if (logoutBtn) logoutBtn.classList.remove('hidden');
-            overlay.classList.remove('hidden');
-            return true;
-        }
-
-        overlay.classList.add('hidden');
-        return false;
-    }
+    // (persistAccountLockSettingsLocal, isProfileLockedForMember, enforceMemberAccountLockOverlay đã chuyển sang core js/app.js để học viên không phải tải bundle PT)
 
     function toggleClientAppLock(clientName) {
         if (typeof isCurrentUserCoachOrAdmin === 'function' && !isCurrentUserCoachOrAdmin()) {
@@ -1426,22 +1380,7 @@
         document.getElementById('expiredPackageLockOverlay')?.classList.remove('hidden');
     }
 
-    function closeExpiredPackageLockOverlay() {
-        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
-        if (isRealMember) {
-            const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
-            const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
-            if (targetName && profiles[targetName] && isProfileLockedForMember(profiles[targetName], targetName)) {
-                showToastNotification('🔒 Tài khoản đang tạm dừng — vui lòng liên hệ Huấn luyện viên để kích hoạt!', '🔒');
-                return;
-            }
-        }
-        document.getElementById('expiredPackageLockOverlay')?.classList.add('hidden');
-    }
-
-    function copyRenewalRequestFromLockScreen() {
-        copyTextSafe('Chào Huấn luyện viên, tài khoản của mình đang ở trạng thái tạm dừng. Nhờ Huấn luyện viên hỗ trợ kích hoạt lại lộ trình giúp mình nhé!', '💬 Đã copy tin nhắn liên hệ Huấn luyện viên kích hoạt tài khoản!');
-    }
+    // (closeExpiredPackageLockOverlay, copyRenewalRequestFromLockScreen đã chuyển sang core js/app.js)
 
     function openBiZaloCareForStudent(studentName, mode = 'recovery') {
         const box = document.getElementById('biQuickZaloCareBox');
@@ -1491,19 +1430,7 @@
         renderBiRealtimeActivityFeed();
     }
 
-    function pushRealtimeActivityFeedEvent(category, icon, actionDesc) {
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        const sName = document.getElementById('clientName')?.value?.trim() || 'Học viên';
-        realtimeActivityFeedEvents.unshift({
-            time: timeStr,
-            student: `HV ${sName}`,
-            category: category || 'workout',
-            icon: icon || '⚡',
-            text: `${timeStr} - HV ${sName}: ${actionDesc}`
-        });
-        renderBiRealtimeActivityFeed();
-    }
+    // (pushRealtimeActivityFeedEvent đã chuyển sang core js/app.js)
 
     function getRealActivityFeedEvents() {
         const rawProfiles = getScopedPtProfiles();

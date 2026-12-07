@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const SW_APP_VERSION = '13.10.0';
+const SW_APP_VERSION = '13.11.0';
 const CACHE_NAME = `macro-pro-v${SW_APP_VERSION}`;
 
 const PRECACHE_ASSETS = [
@@ -19,7 +19,9 @@ const PRECACHE_ASSETS = [
     './assets/vendor/html2canvas.min.js',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png',
-    './assets/dist/app.min.js'
+    './assets/dist/app.min.js',
+    './assets/dist/pt-admin.min.js',
+    './assets/dist/workout-programs.min.js'
 ];
 
 // TUYỆT ĐỐI KHÔNG CACHE các API đồng bộ dữ liệu, Auth, Token & Google Translate online

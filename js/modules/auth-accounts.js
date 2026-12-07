@@ -611,8 +611,19 @@
             renderDaySelector();
             renderCurrentDayWorkout();
             if (typeof refreshAllSubTabs === 'function') refreshAllSubTabs();
-            if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
-            if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+            const isCoachOrAdminLogin = !!(currentUser && (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt'));
+            if (isCoachOrAdminLogin) {
+                if (typeof renderPtCommandCenterUI === 'function' && typeof renderPtAnalyticsBiDashboard === 'function') {
+                    renderPtCommandCenterUI();
+                    renderPtAnalyticsBiDashboard();
+                } else if (typeof ensurePtAdminBundleLoaded === 'function') {
+                    ensurePtAdminBundleLoaded().then((ok) => {
+                        if (!ok) return;
+                        if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                        if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                    });
+                }
+            }
             if (typeof applyAppLanguage === 'function') applyAppLanguage(savedLang, false);
 
             // Cắt lọc dữ liệu cục bộ theo đúng phạm vi vai trò sau khi đăng nhập & tải Cloud (không giữ mật khẩu/hồ sơ của người khác trên máy Học viên/PT)
@@ -1047,6 +1058,10 @@
             document.getElementById('btnDataManagerDeleteAll')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('btnDataManagerFactoryReset')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('todayPtQuickActionsBar')?.classList.toggle('hidden', !isEffectiveCoachView);
+            const ptShortcutBtn = document.getElementById('btnTodayPtSettingsShortcut');
+            if (ptShortcutBtn) {
+                ptShortcutBtn.innerText = isEffectiveSuperAdminView ? '🎨 Thương hiệu' : '👤 Tài khoản HV';
+            }
             if (isEffectiveSuperAdminView && typeof renderBrandWhiteLabelSettingsUI === 'function') {
                 renderBrandWhiteLabelSettingsUI();
             }
@@ -2334,12 +2349,32 @@
             if (roleSel) {
                 const ptOpt = roleSel.querySelector('option[value="pt"]');
                 const admOpt = roleSel.querySelector('option[value="admin"]');
-                if (ptOpt) ptOpt.hidden = !isSuperAdmin;
-                if (admOpt) admOpt.hidden = !isSuperAdmin;
-                if (!isSuperAdmin && roleSel.value !== 'member') {
+                if (ptOpt) {
+                    ptOpt.hidden = !isSuperAdmin;
+                    ptOpt.disabled = !isSuperAdmin;
+                }
+                if (admOpt) {
+                    admOpt.hidden = !isSuperAdmin;
+                    admOpt.disabled = !isSuperAdmin;
+                }
+                roleSel.classList.toggle('hidden', !isSuperAdmin);
+                if (!isSuperAdmin) {
                     roleSel.value = 'member';
                 }
                 onNewAccRoleChange();
+            }
+            document.getElementById('newAccRoleFixedMemberBadge')?.classList.toggle('hidden', isSuperAdmin);
+            const newAccUserInput = document.getElementById('newAccUsername');
+            if (newAccUserInput) {
+                newAccUserInput.placeholder = isSuperAdmin
+                    ? 'Tên đăng nhập (VD: pt_nam hoặc hv_minh)'
+                    : 'Tên đăng nhập học viên (VD: hv_minh)';
+            }
+            const newAccDispInput = document.getElementById('newAccDisplayName');
+            if (newAccDispInput) {
+                newAccDispInput.placeholder = isSuperAdmin
+                    ? 'Tên hiển thị (VD: PT Nam / Học viên Minh)'
+                    : 'Tên hiển thị học viên (VD: Học viên Minh)';
             }
 
             const visibleProfiles = getVisibleProfilesForCurrentUser();
@@ -2489,6 +2524,99 @@
             }
         }
 
+        async function checkCloudAccountDuplicateForCoach(username, emailRaw = '') {
+            const uLower = String(username || '').trim().toLowerCase();
+            const eLower = String(emailRaw || '').trim().toLowerCase();
+
+            const checkList = (list) => {
+                if (!Array.isArray(list)) return null;
+                if (uLower && list.some(a => a && String(a.username || '').trim().toLowerCase() === uLower)) {
+                    return `Tên tài khoản (ID) "${username}" đã tồn tại trên hệ thống — vui lòng chọn ID khác!`;
+                }
+                if (eLower && list.some(a => a && a.email && String(a.email).trim().toLowerCase() === eLower)) {
+                    return `Email "${emailRaw}" đã được sử dụng cho tài khoản khác!`;
+                }
+                return null;
+            };
+
+            const localConflict = checkList(userAccounts);
+            if (localConflict) return localConflict;
+
+            // Khi PT tạo tài khoản, kiểm tra thêm toàn bộ danh sách Cloud để không bao giờ trùng ID với Admin hoặc PT khác
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof fetchRemoteAccountsOnlyFromFirebase === 'function') {
+                try {
+                    const remoteAccounts = await fetchRemoteAccountsOnlyFromFirebase();
+                    const remoteConflict = checkList(remoteAccounts);
+                    if (remoteConflict) return remoteConflict;
+                } catch (_e) {}
+            }
+            return null;
+        }
+
+        async function syncMemberProfileToFirebaseUserBranch(uid, accObj, profileObj, createdIdToken = '') {
+            if (!uid || !accObj || !profileObj || typeof cloudEndpointUrl === 'undefined' || !cloudEndpointUrl) return false;
+            const baseRoot = (typeof getFirebaseBaseRootUrl === 'function') ? getFirebaseBaseRootUrl(cloudEndpointUrl) : '';
+            if (!baseRoot) return false;
+            const nowTs = Date.now();
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+            try {
+                const userNodePayload = {
+                    uid,
+                    username: accObj.username,
+                    email: accObj.email || accObj.firebaseEmail || '',
+                    displayName: accObj.displayName || accObj.username,
+                    role: accObj.role || 'member',
+                    ownerPt: accObj.ownerPt || profileObj.ownerPt || defaultRoot,
+                    assignedProfile: accObj.assignedProfile || profileObj.clientName || '',
+                    clientName: profileObj.clientName || accObj.assignedProfile || '',
+                    nutritionUpdatedAt: Number(profileObj.nutritionUpdatedAt) || nowTs,
+                    workoutUpdatedAt: Number(profileObj.workoutUpdatedAt) || nowTs,
+                    weightLogsUpdatedAt: Number(profileObj.weightLogsUpdatedAt) || nowTs,
+                    packageUpdatedAt: Number(profileObj.packageUpdatedAt) || nowTs,
+                    nutrition: extractProfileSectionPayload(profileObj, 'nutrition'),
+                    workout: extractProfileSectionPayload(profileObj, 'workout'),
+                    weightLogs: extractProfileSectionPayload(profileObj, 'weightLogs'),
+                    package: extractProfileSectionPayload(profileObj, 'package')
+                };
+                const authTokenForUserBranch = createdIdToken || (typeof getActiveFirebaseIdToken === 'function' ? getActiveFirebaseIdToken() : '');
+                let userBranchUrl = `${baseRoot}/users/${encodeURIComponent(uid)}.json`;
+                if (authTokenForUserBranch) {
+                    userBranchUrl += `?auth=${encodeURIComponent(authTokenForUserBranch)}`;
+                }
+                const res = await fetch(userBranchUrl, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(userNodePayload)
+                });
+                return !!(res && res.ok);
+            } catch (e) {
+                console.warn('[Firebase /users/{uid}] Không thể ghi nhánh riêng ngay lúc tạo:', e);
+                return false;
+            }
+        }
+
+        async function registerPtUidInFirebaseRulesNode(ptUid) {
+            if (!ptUid || !isCurrentUserSuperAdmin() || typeof cloudEndpointUrl === 'undefined' || !cloudEndpointUrl) return false;
+            const baseRoot = (typeof getFirebaseBaseRootUrl === 'function') ? getFirebaseBaseRootUrl(cloudEndpointUrl) : '';
+            if (!baseRoot) return false;
+            try {
+                const adminToken = (typeof getActiveFirebaseIdToken === 'function') ? getActiveFirebaseIdToken() : '';
+                let ptRuleUrl = `${baseRoot}/pts/${encodeURIComponent(ptUid)}.json`;
+                if (adminToken) {
+                    ptRuleUrl += `?auth=${encodeURIComponent(adminToken)}`;
+                }
+                const res = await fetch(ptRuleUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(true)
+                });
+                return !!(res && res.ok);
+            } catch (e) {
+                console.warn('[Firebase /pts/{uid}] Không thể đăng ký quyền PT:', e);
+                return false;
+            }
+        }
+
         async function createNewUserAccount() {
             assertPermission('createNewUserAccount');
             const u = document.getElementById('newAccUsername').value.trim();
@@ -2515,12 +2643,10 @@
                 if (!emailValid || emailRaw.endsWith('@macropro.app')) {
                     return showToastNotification('⚠️ Email thật không hợp lệ (VD: hocvien@gmail.com)!', '⚠️');
                 }
-                if (userAccounts.some(a => a && a.email && String(a.email).trim().toLowerCase() === emailRaw)) {
-                    return showToastNotification(`⚠️ Email "${emailRaw}" đã được sử dụng cho tài khoản khác!`, '⚠️');
-                }
             }
-            if (userAccounts.some(a => a.username.toLowerCase() === u.toLowerCase())) {
-                return showToastNotification('Tên tài khoản (ID) này đã tồn tại!', '⚠️');
+            const duplicateErr = await checkCloudAccountDuplicateForCoach(u, emailRaw);
+            if (duplicateErr) {
+                return showToastNotification(`⚠️ ${duplicateErr}`, '⚠️');
             }
 
             const apiKeyInput = document.getElementById('firebaseApiKeyInput');
@@ -2600,6 +2726,11 @@
             userAccounts.push(newAccountObj);
             saveUserAccountsSafe();
 
+            // Nếu Super Admin tạo tài khoản PT có UID Firebase -> tự động cấp quyền nhánh /pts/{uid}
+            if (r === 'pt' && createdUid && isSuperAdmin) {
+                await registerPtUidInFirebaseRulesNode(createdUid);
+            }
+
             // Chỉ tạo/gắn hồ sơ học viên khi role === 'member' (KHÔNG tạo hồ sơ giả cho PT/Admin!)
             const nowTs = Date.now();
             if (r === 'member' && targetProfileName) {
@@ -2624,41 +2755,8 @@
                 }
 
                 // Lưu trực tiếp hồ sơ vào nhánh /users/{uid} trên Firebase Realtime DB
-                const baseRoot = getFirebaseBaseRootUrl(cloudEndpointUrl);
-                if (baseRoot && createdUid && profiles[targetProfileName]) {
-                    try {
-                        const pObj = profiles[targetProfileName];
-                        const userNodePayload = {
-                            uid: createdUid,
-                            username: u,
-                            email: emailRaw || createdEmail || '',
-                            displayName: d || u,
-                            role: r,
-                            ownerPt: ownerPtUsername || defaultRoot,
-                            assignedProfile: targetProfileName,
-                            clientName: pObj.clientName || targetProfileName,
-                            nutritionUpdatedAt: Number(pObj.nutritionUpdatedAt) || nowTs,
-                            workoutUpdatedAt: Number(pObj.workoutUpdatedAt) || nowTs,
-                            weightLogsUpdatedAt: Number(pObj.weightLogsUpdatedAt) || nowTs,
-                            packageUpdatedAt: Number(pObj.packageUpdatedAt) || nowTs,
-                            nutrition: extractProfileSectionPayload(pObj, 'nutrition'),
-                            workout: extractProfileSectionPayload(pObj, 'workout'),
-                            weightLogs: extractProfileSectionPayload(pObj, 'weightLogs'),
-                            package: extractProfileSectionPayload(pObj, 'package')
-                        };
-                        const authTokenForUserBranch = createdIdToken || getActiveFirebaseIdToken();
-                        let userBranchUrl = `${baseRoot}/users/${encodeURIComponent(createdUid)}.json`;
-                        if (authTokenForUserBranch) {
-                            userBranchUrl += `?auth=${encodeURIComponent(authTokenForUserBranch)}`;
-                        }
-                        await fetch(userBranchUrl, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(userNodePayload)
-                        });
-                    } catch (e) {
-                        console.warn('[Firebase /users/{uid}] Không thể ghi nhánh riêng ngay lúc tạo:', e);
-                    }
+                if (createdUid && profiles[targetProfileName]) {
+                    await syncMemberProfileToFirebaseUserBranch(createdUid, newAccountObj, profiles[targetProfileName], createdIdToken);
                 }
             }
 
@@ -2787,7 +2885,7 @@
 
         async function submitQuickOnboardClient(event) {
             if (event && typeof event.preventDefault === 'function') event.preventDefault();
-            if (!isCurrentUserCoachOrAdmin()) return;
+            assertPermission('createNewUserAccount');
 
             const showErr = (msg) => {
                 const errBox = document.getElementById('qoErrorMsg');
@@ -2819,8 +2917,9 @@
             if (createAccount) {
                 if (!username) return showErr('Vui lòng nhập Tên đăng nhập cho học viên (hoặc bỏ tích tạo tài khoản).');
                 if (password.length < 6) return showErr('Mật khẩu học viên cần tối thiểu 6 ký tự.');
-                if (userAccounts.some(a => String(a.username || '').trim().toLowerCase() === username.toLowerCase())) {
-                    return showErr(`Tên đăng nhập "${username}" đã tồn tại. Vui lòng đổi sang tên khác (VD: ${username}1).`);
+                const dupErr = await checkCloudAccountDuplicateForCoach(username, '');
+                if (dupErr) {
+                    return showErr(dupErr);
                 }
             }
 
@@ -2903,6 +3002,10 @@
                     allProfilesAfter[clientName].ownerPt = ownerPtUsername;
                     if (createdUid) allProfilesAfter[clientName].uid = createdUid;
                     saveProfilesSafe(allProfilesAfter);
+                }
+
+                if (createdUid && allProfilesAfter[clientName]) {
+                    await syncMemberProfileToFirebaseUserBranch(createdUid, accObj, allProfilesAfter[clientName], createdIdToken);
                 }
 
                 if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();

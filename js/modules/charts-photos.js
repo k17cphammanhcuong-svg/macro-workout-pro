@@ -475,7 +475,10 @@
             const tplSelectEl = document.getElementById('excelWorkoutTemplateSelect');
             if (tplSelectEl) {
                 const customMap = (typeof getPtCustomWorkoutTemplates === 'function') ? getPtCustomWorkoutTemplates() : {};
-                const validBuiltIn = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey]);
+                const validBuiltIn = Boolean(
+                    (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey])
+                    || (typeof WORKOUT_PROGRAM_TIERS !== 'undefined' && WORKOUT_PROGRAM_TIERS[selectedWorkoutProgramKey])
+                );
                 const validCustom = !!(selectedWorkoutProgramKey && customMap[selectedWorkoutProgramKey]);
                 tplSelectEl.value = (validBuiltIn || validCustom) ? selectedWorkoutProgramKey : '';
             }
@@ -1040,9 +1043,15 @@ function loadSelectedProfile() {
             if (emptyState) emptyState.classList.add('hidden');
 
             if (typeof Chart === 'undefined') {
-                if (typeof showToastNotification === 'function' && !window._offlineWeightChartNotified) {
-                    window._offlineWeightChartNotified = true;
-                    showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                if (typeof ensureChartJsLoaded === 'function') {
+                    ensureChartJsLoaded().then((ok) => {
+                        if (ok) {
+                            renderWeightChart();
+                        } else if (typeof showToastNotification === 'function' && !window._offlineWeightChartNotified) {
+                            window._offlineWeightChartNotified = true;
+                            showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                        }
+                    });
                 }
                 return;
             }
@@ -1502,6 +1511,15 @@ function loadSelectedProfile() {
             const yMinVal = Math.min(...allPlottedValues);
             const yMaxVal = Math.max(...allPlottedValues);
             const yPad = Math.max(2, Math.round((yMaxVal - yMinVal) * 0.15));
+
+            if (typeof Chart === 'undefined') {
+                if (typeof ensureChartJsLoaded === 'function') {
+                    ensureChartJsLoaded().then((ok) => {
+                        if (ok) renderBodyMeasurementsTrendChart();
+                    });
+                }
+                return;
+            }
 
             if (bodyMeasurementsTrendChartInstance) {
                 bodyMeasurementsTrendChartInstance.destroy();

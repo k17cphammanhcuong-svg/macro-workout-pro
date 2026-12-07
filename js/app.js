@@ -692,11 +692,17 @@
             applySubTab(tab);
 
             // Biểu đồ Chart.js vẽ khi đang bị ẩn sẽ có kích thước 0 → vẽ lại khi mở tab con tương ứng
-            if (resolvedKey === 'a1' && typeof renderPtCommandCenterUI === 'function') {
-                renderPtCommandCenterUI();
-            }
-            if (tab === 'analytics' && typeof renderPtAnalyticsBiDashboard === 'function') {
-                renderPtAnalyticsBiDashboard();
+            if (tab === 'analytics') {
+                if (typeof renderPtCommandCenterUI === 'function' && typeof renderPtAnalyticsBiDashboard === 'function') {
+                    if (resolvedKey === 'a1') renderPtCommandCenterUI();
+                    renderPtAnalyticsBiDashboard();
+                } else if (typeof ensurePtAdminBundleLoaded === 'function') {
+                    ensurePtAdminBundleLoaded().then((ok) => {
+                        if (!ok) return;
+                        if (resolvedKey === 'a1' && typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                        if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                    });
+                }
             }
             if (resolvedKey === 'c2') {
                 if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
@@ -1870,6 +1876,87 @@
     })();
     let realtimeActivityFeedEvents = [];
 
+    function persistAccountLockSettingsLocal() {
+        try {
+            localStorage.setItem('macro_locked_clients_v12', JSON.stringify(lockedClientProfilesMap || {}));
+            localStorage.setItem('macro_auto_lock_expired_v12', globalAutoLockExpiredPackages ? 'true' : 'false');
+        } catch (_e) {}
+    }
+
+    function isProfileLockedForMember(profileObj, profileName = '') {
+        if (!profileObj || typeof profileObj !== 'object') return false;
+        const pkg = (typeof normalizePtPackage === 'function') ? normalizePtPackage(profileObj.ptPackage) : (profileObj.ptPackage || {});
+        const totalSess = Math.max(1, parseInt(pkg.totalSessions ?? profileObj.ptTotalSessions) || 24);
+        const usedSess = Math.max(0, parseInt(pkg.usedSessions ?? profileObj.ptUsedSessions) || 0);
+        const remSess = Math.max(0, totalSess - usedSess);
+        const autoLockEnabled = (typeof memberPermissions === 'object' && memberPermissions.autoLockExpiredPackages !== undefined)
+            ? !!memberPermissions.autoLockExpiredPackages
+            : !!globalAutoLockExpiredPackages;
+        return !!(profileObj.isAccountLocked || (profileName && lockedClientProfilesMap[profileName])) || (autoLockEnabled && remSess === 0);
+    }
+
+    function enforceMemberAccountLockOverlay() {
+        const overlay = document.getElementById('expiredPackageLockOverlay');
+        const closeBtn = document.getElementById('btnCloseExpiredLockPreview');
+        const logoutBtn = document.getElementById('btnLogoutFromExpiredLock');
+        if (!overlay) return false;
+
+        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
+        if (!isRealMember) {
+            if (closeBtn) closeBtn.classList.remove('hidden');
+            if (logoutBtn) logoutBtn.classList.add('hidden');
+            return false;
+        }
+
+        const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+        const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
+        const prof = targetName ? profiles[targetName] : null;
+        if (prof && isProfileLockedForMember(prof, targetName)) {
+            const titleEl = document.getElementById('expiredLockStudentTitle');
+            if (titleEl) titleEl.innerText = `Tài khoản tạm dừng — liên hệ Huấn luyện viên để kích hoạt (${targetName})`;
+            if (closeBtn) closeBtn.classList.add('hidden');
+            if (logoutBtn) logoutBtn.classList.remove('hidden');
+            overlay.classList.remove('hidden');
+            return true;
+        }
+
+        overlay.classList.add('hidden');
+        return false;
+    }
+
+    function closeExpiredPackageLockOverlay() {
+        const isRealMember = !!(typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'member');
+        if (isRealMember) {
+            const profiles = typeof getProfiles === 'function' ? getProfiles() : {};
+            const targetName = String(currentUser.assignedProfile || document.getElementById('clientName')?.value || '').trim();
+            if (targetName && profiles[targetName] && isProfileLockedForMember(profiles[targetName], targetName)) {
+                showToastNotification('🔒 Tài khoản đang tạm dừng — vui lòng liên hệ Huấn luyện viên để kích hoạt!', '🔒');
+                return;
+            }
+        }
+        document.getElementById('expiredPackageLockOverlay')?.classList.add('hidden');
+    }
+
+    function copyRenewalRequestFromLockScreen() {
+        copyTextSafe('Chào Huấn luyện viên, tài khoản của mình đang ở trạng thái tạm dừng. Nhờ Huấn luyện viên hỗ trợ kích hoạt lại lộ trình giúp mình nhé!', '💬 Đã copy tin nhắn liên hệ Huấn luyện viên kích hoạt tài khoản!');
+    }
+
+    function pushRealtimeActivityFeedEvent(category, icon, actionDesc) {
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const sName = document.getElementById('clientName')?.value?.trim() || 'Học viên';
+        realtimeActivityFeedEvents.unshift({
+            time: timeStr,
+            student: `HV ${sName}`,
+            category: category || 'workout',
+            icon: icon || '⚡',
+            text: `${timeStr} - HV ${sName}: ${actionDesc}`
+        });
+        if (typeof renderBiRealtimeActivityFeed === 'function') {
+            renderBiRealtimeActivityFeed();
+        }
+    }
+
     // 1. HAPTIC FEEDBACK (RUNG PHẢN HỒI XÚC GIÁC MOBILE)
     function triggerHapticFeedback(level = 'light') {
         try {
@@ -2384,7 +2471,7 @@
         setTimeout(() => {
             updateFloatingDockManager();
             renderMuscleRecoveryHeatmap();
-            renderPtAnalyticsBiDashboard();
+            if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
         }, 850);
     });
     
@@ -3115,8 +3202,14 @@
 
         if (!canvas) return;
         if (typeof Chart === 'undefined') {
-            if (typeof showToastNotification === 'function') {
-                showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+            if (typeof ensureChartJsLoaded === 'function') {
+                ensureChartJsLoaded().then((ok) => {
+                    if (ok) {
+                        openExerciseProgressionModal(exerciseIdOrName);
+                    } else if (typeof showToastNotification === 'function') {
+                        showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                    }
+                });
             }
             return;
         }

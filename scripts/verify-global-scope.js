@@ -36,14 +36,17 @@ function verifyStaticAssets() {
   }
 }
 
-const { JS_MODULE_FILES } = require('./build-assets');
+const { JS_MODULE_FILES, ALL_SOURCE_MODULE_FILES } = require('./build-assets');
 
 function verifySharedGlobalScope(mode = 'bundle') {
   const html = readFile('index.html');
+  const htmlScripts = [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"?#]+)(?:[?#][^"]*)?"[^>]*><\/script>/gi)]
+    .map((m) => m[1].replace(/^\.\//, ''));
   const scriptSrcs = mode === 'sources'
-    ? JS_MODULE_FILES
-    : [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"?#]+)(?:[?#][^"]*)?"[^>]*><\/script>/gi)]
-        .map((m) => m[1].replace(/^\.\//, ''));
+    ? ALL_SOURCE_MODULE_FILES
+    : (mode === 'core'
+        ? htmlScripts
+        : [...htmlScripts, 'assets/dist/workout-programs.min.js', 'assets/dist/pt-admin.min.js']);
 
   if (scriptSrcs.length === 0) {
     throw new Error(`No app script tags found for mode=${mode}`);
@@ -1537,6 +1540,129 @@ async function verifyPhase1WhiteLabelAndStreamlining() {
   }
 }
 
+async function verifyPack2CodeSplittingAndLazyLoading() {
+  const html = readFile('index.html');
+  if (/<script[^>]+chart\.umd\.min\.js/i.test(html)) {
+    throw new Error('chart.umd.min.js must be lazy-loaded, not included synchronously in index.html');
+  }
+  if (/<script[^>]+pt-admin\.min\.js/i.test(html) || /<script[^>]+workout-programs\.min\.js/i.test(html)) {
+    throw new Error('pt-admin.min.js and workout-programs.min.js must be lazy-loaded, not included synchronously in index.html');
+  }
+
+  assertExists('assets/dist/app.min.js', 'Pack 2 core bundle');
+  assertExists('assets/dist/pt-admin.min.js', 'Pack 2 lazy PT/Admin bundle');
+  assertExists('assets/dist/workout-programs.min.js', 'Pack 2 lazy workout programs bundle');
+
+  const coreBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.js')).size;
+  const ptBytes = fs.statSync(path.join(ROOT, 'assets/dist/pt-admin.min.js')).size;
+  const progBytes = fs.statSync(path.join(ROOT, 'assets/dist/workout-programs.min.js')).size;
+  if (ptBytes < 30 * 1024 || progBytes < 50 * 1024) {
+    throw new Error(`Expected substantial lazy chunks, got pt=${ptBytes}B, prog=${progBytes}B`);
+  }
+
+  // Verify Student core bundle boots cleanly WITHOUT pt-admin.min.js, workout-programs.min.js, or Chart.js
+  const coreVm = verifySharedGlobalScope('core');
+  const coreCheck = vm.runInContext(`
+    const hasPtAnalytics = typeof renderPtCommandCenterUI === 'function';
+    const hasMemberLock = typeof isProfileLockedForMember === 'function' && typeof enforceMemberAccountLockOverlay === 'function';
+    const hasActivityPush = typeof pushRealtimeActivityFeedEvent === 'function';
+    const hasLazyLoaders = typeof ensureChartJsLoaded === 'function'
+      && typeof ensureWorkoutProgramsLoaded === 'function'
+      && typeof ensurePtAdminBundleLoaded === 'function';
+    const initialProgKeys = Object.keys(EXCEL_WORKOUT_PROGRAMS || {}).length;
+    JSON.stringify({ hasPtAnalytics, hasMemberLock, hasActivityPush, hasLazyLoaders, initialProgKeys });
+  `, coreVm);
+  const parsed = JSON.parse(coreCheck);
+  if (parsed.hasPtAnalytics || !parsed.hasMemberLock || !parsed.hasActivityPush || !parsed.hasLazyLoaders || parsed.initialProgKeys !== 0) {
+    throw new Error(`Pack 2 core-only isolation check failed: ${coreCheck}`);
+  }
+  console.log(
+    `Pack 2 code-split verified: core=${(coreBytes / 1024).toFixed(1)}KB, lazy pt-admin=${(ptBytes / 1024).toFixed(1)}KB, lazy workout-programs=${(progBytes / 1024).toFixed(1)}KB, lazy Chart.js=202KB.`
+  );
+}
+
+async function verifyPtAccountPermissionHardening() {
+  const html = readFile('index.html');
+  if (!html.includes('"pts": {') || !html.includes("root.child('pts/' + auth.uid).exists()")) {
+    throw new Error('index.html Firebase RTDB Security Rules must include /pts/{uid} authorization branch');
+  }
+
+  const freshVm = verifySharedGlobalScope('bundle');
+  const res = await vm.runInContext(`(async () => {
+    // 1. PT role UI hides #newAccRole completely and shows fixed member badge + correct Today shortcut
+    currentUser = { username: 'pt_nam', displayName: 'PT Nam', role: 'pt', actualRole: 'pt' };
+    applyRolePermissionsUI();
+    renderAccountsTableUI();
+    const roleSelectHiddenForPt = document.getElementById('newAccRole').classList.contains('hidden');
+    const fixedBadgeVisibleForPt = !document.getElementById('newAccRoleFixedMemberBadge').classList.contains('hidden');
+    const ptShortcutLabel = document.getElementById('btnTodayPtSettingsShortcut').innerText;
+
+    // 2. Cloud merge protection: PT cannot overwrite or delete Admin or another PT's account, and cannot smuggle admin/pt role
+    const remoteList = [
+      { username: 'cuong8000', role: 'admin', displayName: 'Root Admin' },
+      { username: 'pt_other', role: 'pt', displayName: 'PT Other' },
+      { username: 'hv_minh', role: 'member', ownerPt: 'pt_other', displayName: 'HV của PT khác' },
+      { username: 'pt_nam', role: 'pt', displayName: 'PT Nam' }
+    ];
+    const maliciousLocal = [
+      { username: 'hv_minh', role: 'member', ownerPt: 'pt_nam', displayName: 'HIJACKED' },
+      { username: 'rogue_admin', role: 'admin', displayName: 'Fake Admin' }
+    ];
+    const merged = mergeAccountsListsPreservingPasswords(maliciousLocal, remoteList, {
+      preferRemote: false,
+      allowDeletions: true,
+      deletedUsernames: ['cuong8000', 'pt_other', 'hv_minh']
+    });
+    const adminPreserved = merged.some(a => a.username === 'cuong8000' && a.role === 'admin');
+    const otherPtPreserved = merged.some(a => a.username === 'pt_other' && a.role === 'pt');
+    const otherClientUnchanged = merged.some(a => a.username === 'hv_minh' && a.ownerPt === 'pt_other' && a.displayName === 'HV của PT khác');
+    const rogueClamped = merged.some(a => a.username === 'rogue_admin' && a.role === 'member' && a.ownerPt === 'pt_nam');
+
+    // 3. Remote duplicate check blocks PT from reusing another PT's student username even when local userAccounts is filtered
+    userAccounts = [{ username: 'pt_nam', role: 'pt' }];
+    cloudEndpointUrl = 'https://mock-test-default-rtdb.asia-southeast1.firebasedatabase.app/';
+    fetch = async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(remoteList)
+    });
+    const remoteDupErr = await checkCloudAccountDuplicateForCoach('hv_minh', '');
+    const remoteUniqueErr = await checkCloudAccountDuplicateForCoach('hv_brand_new_99', '');
+
+    // 4. Member calling submitQuickOnboardClient must be blocked by assertPermission
+    currentUser = { username: 'hv_test', role: 'member', actualRole: 'member' };
+    let memberBlocked = false;
+    try {
+      await submitQuickOnboardClient({ preventDefault() {} });
+    } catch (e) {
+      memberBlocked = String(e.message || '').includes('Forbidden');
+    }
+
+    return {
+      roleSelectHiddenForPt,
+      fixedBadgeVisibleForPt,
+      ptShortcutLabel,
+      adminPreserved,
+      otherPtPreserved,
+      otherClientUnchanged,
+      rogueClamped,
+      hasRemoteDupErr: Boolean(remoteDupErr),
+      remoteUniqueOk: remoteUniqueErr === null,
+      memberBlocked
+    };
+  })()`, freshVm);
+
+  if (!res.roleSelectHiddenForPt || !res.fixedBadgeVisibleForPt || res.ptShortcutLabel !== '👤 Tài khoản HV') {
+    throw new Error(`PT role UI isolation check failed: ${JSON.stringify(res)}`);
+  }
+  if (!res.adminPreserved || !res.otherPtPreserved || !res.otherClientUnchanged || !res.rogueClamped) {
+    throw new Error(`PT Cloud merge ownership protection failed: ${JSON.stringify(res)}`);
+  }
+  if (!res.hasRemoteDupErr || !res.remoteUniqueOk || !res.memberBlocked) {
+    throw new Error(`PT duplicate check or member permission block failed: ${JSON.stringify(res)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1556,7 +1682,9 @@ async function verifyPhase1WhiteLabelAndStreamlining() {
   await verifyP2ArchitectureAndBuild();
   await verifyMealCheckoffCloudSyncFix();
   await verifyPhase1WhiteLabelAndStreamlining();
-  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build, meal check-off Cloud sync & Phase 1 white-label/streamlining verification passed.');
+  await verifyPack2CodeSplittingAndLazyLoading();
+  await verifyPtAccountPermissionHardening();
+  console.log('Global-scope (core + bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build, meal check-off Cloud sync, Phase 1 white-label, Pack 2 code-splitting & PT account permission hardening verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

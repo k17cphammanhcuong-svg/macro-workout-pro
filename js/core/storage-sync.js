@@ -45,6 +45,71 @@
             return escapeHtml(jsSafe);
         }
 
+        // =========================================================================
+        // LAZY SCRIPT LOADERS (GÓI 2 — TỐI ƯU TỐC ĐỘ MỞ APP 4G CHO HỌC VIÊN & PT)
+        // =========================================================================
+        const _lazyScriptLoadPromises = {};
+
+        function _loadLazyScriptOnce(key, srcUrl, isReadyFn) {
+            try {
+                if (typeof isReadyFn === 'function' && isReadyFn()) {
+                    return Promise.resolve(true);
+                }
+            } catch (_e) {}
+            if (_lazyScriptLoadPromises[key]) return _lazyScriptLoadPromises[key];
+            if (typeof document === 'undefined' || !document.head) {
+                return Promise.resolve(false);
+            }
+            const p = new Promise((resolve) => {
+                const s = document.createElement('script');
+                s.src = srcUrl;
+                s.async = true;
+                s.dataset.lazyChunk = key;
+                s.onload = () => resolve(true);
+                s.onerror = () => {
+                    delete _lazyScriptLoadPromises[key];
+                    resolve(false);
+                };
+                document.head.appendChild(s);
+            });
+            _lazyScriptLoadPromises[key] = p;
+            return p;
+        }
+
+        function _getAssetVersionQuery() {
+            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.11.0';
+            return `?v=${encodeURIComponent(ver)}`;
+        }
+
+        function ensureChartJsLoaded() {
+            return _loadLazyScriptOnce(
+                'chartjs',
+                './assets/vendor/chart.umd.min.js',
+                () => typeof Chart !== 'undefined'
+            );
+        }
+
+        function ensureWorkoutProgramsLoaded() {
+            return _loadLazyScriptOnce(
+                'workout-programs',
+                `./assets/dist/workout-programs.min.js${_getAssetVersionQuery()}`,
+                () => typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && Object.keys(EXCEL_WORKOUT_PROGRAMS || {}).length > 0
+            ).then((ok) => {
+                if (ok && typeof window !== 'undefined' && window.EXCEL_WORKOUT_PROGRAMS) {
+                    EXCEL_WORKOUT_PROGRAMS = window.EXCEL_WORKOUT_PROGRAMS;
+                }
+                return ok;
+            });
+        }
+
+        function ensurePtAdminBundleLoaded() {
+            return _loadLazyScriptOnce(
+                'pt-admin',
+                `./assets/dist/pt-admin.min.js${_getAssetVersionQuery()}`,
+                () => typeof renderPtCommandCenterUI === 'function' && typeof renderPtAnalyticsBiDashboard === 'function'
+            );
+        }
+
         async function fetchWithSafeTimeout(url, fetchOptions = {}, timeoutMs = 12000) {
             if (typeof AbortController === 'undefined') {
                 return await fetch(url, fetchOptions);
@@ -547,21 +612,67 @@
             const allowDeletions = !!options.allowDeletions;
             const preferRemote = !!options.preferRemote;
 
+            const activePtUsername = (typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'pt')
+                ? String(currentUser.username || '').trim().toLowerCase()
+                : '';
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+
+            const remoteByKey = new Map();
+            safeRemote.forEach(a => {
+                const k = normalizeAccountUsernameKey(a);
+                if (k) remoteByKey.set(k, a);
+            });
+
+            const isProtectedFromCurrentPt = (remoteAcc) => {
+                if (!activePtUsername || !remoteAcc) return false;
+                const rKey = normalizeAccountUsernameKey(remoteAcc);
+                if (rKey === activePtUsername) return false;
+                if (remoteAcc.role === 'admin' || remoteAcc.role === 'pt') return true;
+                const owner = String(remoteAcc.ownerPt || defaultRoot).trim().toLowerCase();
+                return owner !== activePtUsername;
+            };
+
+            const sanitizeLocalRecordForPt = (acc) => {
+                if (!activePtUsername || !acc) return acc;
+                const k = normalizeAccountUsernameKey(acc);
+                if (k === activePtUsername) return acc;
+                // PT tuyệt đối không bao giờ được đẩy tài khoản role 'admin' hoặc 'pt' lên Cloud
+                return {
+                    ...acc,
+                    role: 'member',
+                    ownerPt: activePtUsername
+                };
+            };
+
             const mergedByKey = new Map();
             const order = [];
 
             const upsert = (acc, isRemote) => {
                 const key = normalizeAccountUsernameKey(acc);
                 if (!key) return;
+                const remoteRef = remoteByKey.get(key);
+                const protectedRemote = isProtectedFromCurrentPt(remoteRef);
+
+                // Bảo vệ cứng: PT không được xóa hoặc ghi đè tài khoản của Admin hoặc PT khác trên Cloud
+                if (protectedRemote) {
+                    if (!isRemote) return;
+                    if (!mergedByKey.has(key)) {
+                        order.push(key);
+                    }
+                    mergedByKey.set(key, { ...remoteRef });
+                    return;
+                }
+
                 if (deletedSet.has(key)) return;
+                const safeAcc = isRemote ? acc : sanitizeLocalRecordForPt(acc);
                 if (!mergedByKey.has(key)) {
                     order.push(key);
-                    mergedByKey.set(key, { ...acc });
+                    mergedByKey.set(key, { ...safeAcc });
                 } else {
                     const existing = mergedByKey.get(key);
                     const updated = isRemote
-                        ? mergeAccountRecordPreservingPassword(existing, acc, { preferIncoming: preferRemote })
-                        : mergeAccountRecordPreservingPassword(existing, acc, { preferIncoming: !preferRemote });
+                        ? mergeAccountRecordPreservingPassword(existing, safeAcc, { preferIncoming: preferRemote })
+                        : mergeAccountRecordPreservingPassword(existing, safeAcc, { preferIncoming: !preferRemote });
                     mergedByKey.set(key, updated);
                 }
             };
@@ -577,7 +688,7 @@
                 safeLocal.forEach(a => upsert(a, false));
                 safeRemote.forEach(a => {
                     const key = normalizeAccountUsernameKey(a);
-                    if (allowDeletions && deletedSet.has(key)) return;
+                    if (allowDeletions && deletedSet.has(key) && !isProtectedFromCurrentPt(a)) return;
                     upsert(a, true);
                 });
             }

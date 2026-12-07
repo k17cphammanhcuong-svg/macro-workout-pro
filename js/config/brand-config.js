@@ -169,7 +169,7 @@ function applyBrandConfigToDom() {
     const headerTitle = getBrandHeaderTitle();
 
     try {
-        const ver = (typeof APP_VERSION_DISPLAY !== 'undefined' && APP_VERSION_DISPLAY) ? APP_VERSION_DISPLAY : 'v13.10.0';
+        const ver = (typeof APP_VERSION_DISPLAY !== 'undefined' && APP_VERSION_DISPLAY) ? APP_VERSION_DISPLAY : 'v13.11.0';
         document.title = `${appName} ${ver} - Offline-First PWA`;
 
         const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');

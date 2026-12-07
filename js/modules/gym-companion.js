@@ -1906,6 +1906,14 @@
             const chartLabels = chartPoints.map(p => (includeYear && p.year) ? `${p.label}/${p.year.slice(2)}` : p.label);
 
             const isTonnage = modeKey === '__tonnage__';
+            if (typeof Chart === 'undefined') {
+                if (typeof ensureChartJsLoaded === 'function') {
+                    ensureChartJsLoaded().then((ok) => {
+                        if (ok) renderStrengthProgressionChart();
+                    });
+                }
+                return;
+            }
             strengthProgressionChartInstance = new Chart(canvas.getContext('2d'), {
                 type: isTonnage ? 'bar' : 'line',
                 data: {

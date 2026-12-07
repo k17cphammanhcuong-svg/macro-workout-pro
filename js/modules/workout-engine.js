@@ -113,7 +113,16 @@
                 renderPermissionsSettingsUI();
                 renderAccountsTableUI();
             } else if (activeTab === 'analytics') {
-                if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                if (typeof renderPtCommandCenterUI === 'function' && typeof renderPtAnalyticsBiDashboard === 'function') {
+                    renderPtCommandCenterUI();
+                    renderPtAnalyticsBiDashboard();
+                } else if (typeof ensurePtAdminBundleLoaded === 'function') {
+                    ensurePtAdminBundleLoaded().then((ok) => {
+                        if (!ok) return;
+                        if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+                        if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
+                    });
+                }
             }
             window.currentActiveMainTab = activeTab;
             if (subKey && typeof SUB_TAB_CONFIG !== 'undefined' && SUB_TAB_CONFIG[activeTab] && typeof switchSubTab === 'function') {
@@ -1728,6 +1737,14 @@
             const customMap = getPtCustomWorkoutTemplates();
             const customProg = (tplKey && customMap[tplKey]) ? customMap[tplKey] : null;
             const builtInProg = (typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tplKey]) ? EXCEL_WORKOUT_PROGRAMS[tplKey] : null;
+            const isCoreQuickTpl = !tplKey || tplKey === 'ppl' || tplKey === 'ul' || tplKey === 'fullbody' || tplKey.startsWith('custom_');
+            if (!builtInProg && !customProg && !isCoreQuickTpl && typeof ensureWorkoutProgramsLoaded === 'function') {
+                ensureWorkoutProgramsLoaded().then((ok) => {
+                    if (ok && typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tplKey]) {
+                        renderWorkoutProgramBanner(tplKey);
+                    }
+                });
+            }
             const tierInfo = (typeof WORKOUT_PROGRAM_TIERS !== 'undefined' && WORKOUT_PROGRAM_TIERS[tplKey])
                 ? WORKOUT_PROGRAM_TIERS[tplKey]
                 : (customProg ? { tier: customProg.tier || 'natural', freq: 'Tùy chỉnh PT', vol: 'Theo thiết kế PT', rir: '1-2 RIR', note: `⭐ Mẫu giáo án riêng của PT (${customProg.tier === 'enhanced' ? '🟣 Pro / High-Volume (VĐV Chuyên Nghiệp)' : '🟢 Natural'}).` } : null);
@@ -1804,6 +1821,16 @@
                 populateCustomTemplatesOptgroup();
                 renderWorkoutProgramBanner(tpl);
                 showToastNotification(`Đã nạp giáo án "${prog.title}"!`, '📂');
+            } else if (tpl && tpl !== 'ppl' && tpl !== 'ul' && tpl !== 'fullbody' && !tpl.startsWith('custom_') && typeof ensureWorkoutProgramsLoaded === 'function') {
+                showToastNotification('⏳ Đang nạp gói 20 giáo án chuẩn...', '📂');
+                ensureWorkoutProgramsLoaded().then((ok) => {
+                    if (ok && typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tpl]) {
+                        applyWorkoutTemplate(tpl);
+                    } else {
+                        showToastNotification('⚠️ Không tải được gói giáo án mẫu (kiểm tra kết nối mạng).', '⚠️');
+                    }
+                });
+                return;
             } else {
                 if (selectEl) selectEl.value = '';
                 populateCustomTemplatesOptgroup();

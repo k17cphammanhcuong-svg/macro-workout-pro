@@ -7,12 +7,11 @@ const esbuild = require('esbuild');
 const ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT, 'assets', 'dist');
 
-// Authoritative load order for the modular source files (shared global scope)
+// 1. Core bundle loaded on startup for ALL users (Students + PT + Admin)
 const JS_MODULE_FILES = [
   'js/config/brand-config.js',
   'js/data/static-data.js',
   'js/core/storage-sync.js',
-  'js/modules/pt-analytics.js',
   'js/modules/auth-accounts.js',
   'js/modules/workout-engine.js',
   'js/modules/nutrition-macros.js',
@@ -22,32 +21,60 @@ const JS_MODULE_FILES = [
   'js/modules/focus-workout.js'
 ];
 
-async function buildAssets() {
-  fs.mkdirSync(DIST_DIR, { recursive: true });
+// 2. Lazy PT/Admin analytics & BI chunk (NEVER downloaded by Students)
+const PT_ADMIN_MODULE_FILES = [
+  'js/modules/pt-analytics.js'
+];
 
-  // 1. Concatenate & minify all modular JS files into assets/dist/app.min.js
-  let rawJsTotal = 0;
-  const parts = JS_MODULE_FILES.map((relPath) => {
+// 3. Lazy 20 Excel workout programs chunk (loaded only when selecting/viewing built-in Excel programs)
+const WORKOUT_PROGRAMS_FILES = [
+  'js/data/workout-programs.js'
+];
+
+const ALL_SOURCE_MODULE_FILES = [
+  ...JS_MODULE_FILES,
+  ...WORKOUT_PROGRAMS_FILES,
+  ...PT_ADMIN_MODULE_FILES
+];
+
+async function buildJsChunk(relFiles, outFileName) {
+  let rawTotal = 0;
+  const parts = relFiles.map((relPath) => {
     const absPath = path.join(ROOT, relPath);
     if (!fs.existsSync(absPath)) {
       throw new Error(`Missing JS module: ${relPath}`);
     }
     const content = fs.readFileSync(absPath, 'utf8');
-    rawJsTotal += Buffer.byteLength(content, 'utf8');
+    rawTotal += Buffer.byteLength(content, 'utf8');
     return `/* === ${relPath} === */\n${content}\n;`;
   });
 
-  const combinedJs = parts.join('\n');
-  const jsResult = await esbuild.transform(combinedJs, {
+  const combined = parts.join('\n');
+  const result = await esbuild.transform(combined, {
     loader: 'js',
     minify: true,
     target: 'es2020',
     charset: 'utf8'
   });
 
-  const outJsPath = path.join(DIST_DIR, 'app.min.js');
-  fs.writeFileSync(outJsPath, jsResult.code, 'utf8');
-  const minJsBytes = Buffer.byteLength(jsResult.code, 'utf8');
+  const outPath = path.join(DIST_DIR, outFileName);
+  fs.writeFileSync(outPath, result.code, 'utf8');
+  const minBytes = Buffer.byteLength(result.code, 'utf8');
+  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+  const pct = (raw, min) => `${(((raw - min) / raw) * 100).toFixed(1)}%`;
+  console.log(
+    `Built assets/dist/${outFileName}: ${kb(rawTotal)} -> ${kb(minBytes)} (-${pct(rawTotal, minBytes)}, ${relFiles.length} file${relFiles.length > 1 ? 's' : ''})`
+  );
+  return { rawTotal, minBytes };
+}
+
+async function buildAssets() {
+  fs.mkdirSync(DIST_DIR, { recursive: true });
+
+  // 1. Build split JS bundles (Core + Lazy PT/Admin + Lazy 20 Workout Programs)
+  await buildJsChunk(JS_MODULE_FILES, 'app.min.js');
+  await buildJsChunk(PT_ADMIN_MODULE_FILES, 'pt-admin.min.js');
+  await buildJsChunk(WORKOUT_PROGRAMS_FILES, 'workout-programs.min.js');
 
   // 2. Minify assets/css/app.css -> assets/dist/app.min.css
   const rawCssPath = path.join(ROOT, 'assets', 'css', 'app.css');
@@ -67,9 +94,6 @@ async function buildAssets() {
   const pct = (raw, min) => `${(((raw - min) / raw) * 100).toFixed(1)}%`;
 
   console.log(
-    `Built assets/dist/app.min.js: ${kb(rawJsTotal)} -> ${kb(minJsBytes)} (-${pct(rawJsTotal, minJsBytes)}, ${JS_MODULE_FILES.length} files -> 1 bundle)`
-  );
-  console.log(
     `Built assets/dist/app.min.css: ${kb(rawCssBytes)} -> ${kb(minCssBytes)} (-${pct(rawCssBytes, minCssBytes)})`
   );
 }
@@ -81,4 +105,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { JS_MODULE_FILES, buildAssets };
+module.exports = {
+  JS_MODULE_FILES,
+  PT_ADMIN_MODULE_FILES,
+  WORKOUT_PROGRAMS_FILES,
+  ALL_SOURCE_MODULE_FILES,
+  buildAssets
+};
