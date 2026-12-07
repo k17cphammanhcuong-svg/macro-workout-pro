@@ -120,45 +120,106 @@
 
 
         // =========================================================================
-        // 2. ENGINE ĐỒNG BỘ ĐÁM MÂY (FIREBASE REALTIME DB / GOOGLE APPS SCRIPT)
+        // 2. ENGINE ĐỒNG BỘ ĐÁM MÂY & BẢO MẬT TÀI KHOẢN (KHÔNG HARDCODE MẬT KHẨU)
         // =========================================================================
-        function ensureDefaultAccountsIntegrity(options = {}) {
+        function ensureDefaultAccountsIntegrity(_options = {}) {
             if (!Array.isArray(userAccounts)) userAccounts = [];
-            const isCloudConfigured = !!(typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && String(cloudEndpointUrl).trim());
-            const isInitialCloudDone = !!(typeof hasCompletedInitialCloudFetch !== 'undefined' && hasCompletedInitialCloudFetch);
-            const allowSeedSample = options.allowSeedSample !== undefined
-                ? !!options.allowSeedSample
-                : (!isCloudConfigured);
+            userAccounts = userAccounts.filter(a => a && typeof a === 'object' && a.username);
 
-            const adminIdx = userAccounts.findIndex(a => a && a.username === 'cuong8000');
-            if (adminIdx === -1) {
-                userAccounts.unshift({
-                    username: 'cuong8000',
-                    password: 'cuong8001a',
-                    displayName: 'Admin Mạnh Cường',
-                    role: 'admin',
-                    assignedProfile: ''
-                });
-            } else {
-                // Chỉ điền mật khẩu mặc định cho Admin nếu hoàn toàn chưa có mật khẩu và chưa từng bị xóa chủ động
-                if (!firebaseWebApiKey && !userAccounts[adminIdx].password && userAccounts[adminIdx].passwordCleared !== true) {
-                    userAccounts[adminIdx].password = 'cuong8001a';
-                }
+            // Giữ nguyên vai trò admin cho tài khoản gốc nếu đã tồn tại trong dữ liệu cục bộ/Cloud (tuyệt đối không nhúng mật khẩu cứng)
+            const adminIdx = userAccounts.findIndex(a => String(a.username || '').trim().toLowerCase() === 'cuong8000');
+            if (adminIdx !== -1) {
                 userAccounts[adminIdx].role = 'admin';
             }
 
-            // TUYỆT ĐỐI không tự động nạp tài khoản mẫu hocvien01 khi đang dùng Cloud trước khi initial fetch hoàn tất
-            if (allowSeedSample && (!isCloudConfigured || isInitialCloudDone) && userAccounts.length === 1) {
-                userAccounts.push({
-                    username: 'hocvien01',
-                    password: '123456',
-                    displayName: 'Học viên Minh',
-                    role: 'member',
-                    assignedProfile: '',
-                    ownerPt: 'cuong8000'
-                });
+            if (userAccounts.length > 0) {
+                saveUserAccountsSafe();
+            }
+        }
+
+        function needsFirstRunAdminSetup() {
+            const hasApiKey = !!(typeof firebaseWebApiKey !== 'undefined' && firebaseWebApiKey && String(firebaseWebApiKey).trim());
+            if (hasApiKey) return false;
+            const list = Array.isArray(userAccounts) ? userAccounts : [];
+            const hasConfiguredAdmin = list.some(a =>
+                a && a.role === 'admin' && (
+                    (a.password && String(a.password).trim().length > 0) ||
+                    a.authManagedByFirebase === true ||
+                    Boolean(a.uid)
+                )
+            );
+            return !hasConfiguredAdmin;
+        }
+
+        function updateLoginGateSetupModeUI() {
+            const box = document.getElementById('loginFirstRunSetupBox');
+            if (!box) return;
+            if (needsFirstRunAdminSetup()) {
+                box.classList.remove('hidden');
+            } else {
+                box.classList.add('hidden');
+            }
+        }
+
+        async function handleFirstRunAdminSetup(e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            const errBox = document.getElementById('firstRunSetupErrorMsg');
+            const showErr = (msg) => {
+                if (errBox) {
+                    errBox.innerText = msg;
+                    errBox.classList.remove('hidden');
+                }
+            };
+            if (!needsFirstRunAdminSetup()) {
+                showErr('Hệ thống đã có tài khoản Quản trị viên. Vui lòng đăng nhập ở biểu mẫu phía trên.');
+                return false;
+            }
+            const u = String(document.getElementById('setupAdminUsername')?.value || '').trim();
+            const p = String(document.getElementById('setupAdminPassword')?.value || '').trim();
+            const pConfirm = String(document.getElementById('setupAdminPasswordConfirm')?.value || '').trim();
+            const displayName = String(document.getElementById('setupAdminDisplayName')?.value || '').trim() || 'Quản trị viên';
+
+            if (!u || !/^[a-zA-Z0-9._@-]{3,64}$/.test(u)) {
+                showErr('⚠️ Tên tài khoản Admin cần từ 3–64 ký tự (chữ, số, ., _, -, @).');
+                return false;
+            }
+            if (p.length < 8) {
+                showErr('⚠️ Mật khẩu Admin cần tối thiểu 8 ký tự để đảm bảo an toàn.');
+                return false;
+            }
+            if (p !== pConfirm) {
+                showErr('⚠️ Mật khẩu xác nhận không khớp!');
+                return false;
+            }
+            if (errBox) errBox.classList.add('hidden');
+
+            const newAdmin = {
+                username: u,
+                password: p,
+                passwordUpdatedAt: Date.now(),
+                passwordCleared: false,
+                displayName,
+                role: 'admin',
+                assignedProfile: ''
+            };
+            const existingIdx = userAccounts.findIndex(a => a && String(a.username || '').trim().toLowerCase() === u.toLowerCase());
+            if (existingIdx !== -1) {
+                userAccounts[existingIdx] = { ...userAccounts[existingIdx], ...newAdmin };
+            } else {
+                userAccounts.unshift(newAdmin);
             }
             saveUserAccountsSafe();
+            updateLoginGateSetupModeUI();
+
+            const loginU = document.getElementById('loginUsername');
+            const loginP = document.getElementById('loginPassword');
+            if (loginU) loginU.value = u;
+            if (loginP) loginP.value = p;
+            if (typeof showToastNotification === 'function') {
+                showToastNotification(`🛡️ Đã khởi tạo tài khoản Admin "${u}" thành công!`, '✅');
+            }
+            await handleLoginSubmit();
+            return true;
         }
 
         function persistCurrentUserSession(userObj, rememberMe = true) {
@@ -172,6 +233,10 @@
                     localStorage.setItem('macro_current_user_v11', serialized);
                 } else {
                     localStorage.removeItem('macro_current_user_v11');
+                    // Không lưu trữ token Firebase lâu dài trên máy dùng chung khi tắt "Ghi nhớ đăng nhập"
+                    ['macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at'].forEach(k => {
+                        try { localStorage.removeItem(k); } catch (_e2) {}
+                    });
                 }
             } catch (e) {}
         }
@@ -182,6 +247,7 @@
                 try { userAccounts = JSON.parse(savedAcc); } catch (e) { userAccounts = []; }
             }
             ensureDefaultAccountsIntegrity();
+            updateLoginGateSetupModeUI();
 
             const savedPerms = localStorage.getItem('macro_perms_v11') || localStorage.getItem('macro_perms_v10');
             if (savedPerms) {
@@ -349,7 +415,7 @@
             const totalS = pkg ? (parseInt(pkg.totalSessions) || 24) : null;
             const usedS = pkg ? (parseInt(pkg.usedSessions) || 0) : null;
             const remS = totalS !== null ? Math.max(0, totalS - usedS) : null;
-            const safeLabel = activeName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeLabel = escapeHtml(activeName);
             const isDirty = Boolean(typeof _hasUnsavedProfileChanges !== 'undefined' && _hasUnsavedProfileChanges);
 
             bar.className = `sticky top-2 z-30 rounded-2xl px-3.5 py-2 shadow-sm border ${isDirty ? 'border-orange-300 bg-orange-50/95' : 'border-slate-200 bg-white/95'} backdrop-blur-md transition flex flex-wrap items-center justify-between gap-2 text-xs no-print`;
@@ -414,8 +480,8 @@
                 const used = Math.max(0, parseInt(pkg.usedSessions) || 0);
                 const rem = Math.max(0, total - used);
                 const isSelected = name === activeName;
-                const safeHtml = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                const safeJs = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                const safeHtml = escapeHtml(name);
+                const safeJs = escapeJsAttrArg(name);
                 return `
                     <button type="button" onclick="selectStudentFromQuickPicker('${safeJs}')" class="w-full text-left p-2.5 rounded-xl border ${isSelected ? 'border-orange-500 bg-orange-50/70' : 'border-slate-200 bg-white hover:bg-slate-50'} transition flex items-center justify-between gap-2 min-h-[44px]">
                         <div class="min-w-0">
@@ -423,7 +489,7 @@
                                 <span>${isSelected ? '✅' : '👤'}</span>
                                 <span class="truncate">${safeHtml}</span>
                             </div>
-                            <div class="text-[11px] text-slate-500 mt-0.5">${p.weight ? `${p.weight}kg` : '--kg'} • ${p.gender === 'female' ? 'Nữ' : 'Nam'}${p.age ? ` • ${p.age}t` : ''}</div>
+                            <div class="text-[11px] text-slate-500 mt-0.5">${p.weight ? `${escapeHtml(p.weight)}kg` : '--kg'} • ${p.gender === 'female' ? 'Nữ' : 'Nam'}${p.age ? ` • ${escapeHtml(p.age)}t` : ''}</div>
                         </div>
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ${rem <= 3 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}">Còn ${rem}/${total}</span>
                     </button>
@@ -874,6 +940,7 @@
             const keysToClear = ['macro_current_user_v11', 'macro_fb_id_token', 'macro_fb_uid', 'macro_fb_refresh_token', 'macro_fb_token_expires_at', 'macro_active_profile_v11', 'macro_last_active_profile_v11'];
             if (shouldWipeSharedDeviceCache) {
                 keysToClear.push('macro_profiles_v11', 'macro_accounts_v11');
+                userAccounts = [];
                 if (typeof _inMemoryProfilesCache !== 'undefined') _inMemoryProfilesCache = null;
                 if (typeof beforeAfterPhotoData !== 'undefined') {
                     beforeAfterPhotoData = { before: null, after: null, beforeSizeKB: 0, afterSizeKB: 0, updatedAt: null };
@@ -884,6 +951,7 @@
                 try { localStorage.removeItem(k); } catch (e) {}
             });
             updateFirebaseAuthModeUI();
+            updateLoginGateSetupModeUI();
             const errBox = document.getElementById('loginErrorMsg');
             if (errBox) errBox.classList.add('hidden');
             const pwEl = document.getElementById('loginPassword');
@@ -1069,9 +1137,10 @@
         function buildRpeExplainChipHtml(noteText, deloadActive) {
             const raw = String(noteText || '');
             const label = deloadActive ? 'Deload RPE 6' : ((raw.match(/RPE\s*[0-9.]+(?:\s*-\s*[0-9.]+)?/i) || ['RPE 8'])[0]);
-            const safeNote = (deloadActive ? 'Deload RPE 6' : (raw || 'RPE 8')).replace(/'/g, "\\'");
-            return `<button type="button" onclick="openTermTooltip(event, 'RPE', '${safeNote}')" class="rpe-explain-chip mt-1 no-print" title="Chạm để xem giải thích ${label} bằng ngôn ngữ dễ hiểu">
-                <span>ⓘ ${label} là gì?</span>
+            const safeNote = escapeJsAttrArg(deloadActive ? 'Deload RPE 6' : (raw || 'RPE 8'));
+            const safeLabel = escapeHtml(label);
+            return `<button type="button" onclick="openTermTooltip(event, 'RPE', '${safeNote}')" class="rpe-explain-chip mt-1 no-print" title="Chạm để xem giải thích ${safeLabel} bằng ngôn ngữ dễ hiểu">
+                <span>ⓘ ${safeLabel} là gì?</span>
             </button>`;
         }
 
@@ -1295,8 +1364,8 @@
 
             const activeSuppsToday = (typeof selectedSupplements !== 'undefined' && Array.isArray(selectedSupplements)) ? selectedSupplements : [];
             const todaySuppSummaryBadgeHtml = activeSuppsToday.length > 0
-                ? `<button type="button" onclick="switchMainTab('nutrition'); document.getElementById('friendlyNutritionControlPanel')?.scrollIntoView({behavior:'smooth'});" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 transition" title="Chạm để bật/tắt tùy chọn Supplement">💊 ${activeSuppsToday.map(k => (typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META[k]) ? SUPPLEMENT_TAGS_META[k].short : '').filter(Boolean).join(' • ')}</button>`
-                : `<button type="button" onclick="switchMainTab('nutrition'); document.getElementById('friendlyNutritionControlPanel')?.scrollIntoView({behavior:'smooth'});" class="px-2 py-0.5 rounded-lg text-[10px] font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition" title="Đang ăn 100% thức ăn tự nhiên — chạm nếu muốn thêm tùy chọn TPBS">🥗 100% Thức ăn thật</button>`;
+                ? `<button type="button" onclick="switchMainTab('nutrition'); scrollToElementRevealingSubTab('friendlyNutritionControlPanel');" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 transition" title="Chạm để bật/tắt tùy chọn Supplement">💊 ${activeSuppsToday.map(k => (typeof SUPPLEMENT_TAGS_META === 'object' && SUPPLEMENT_TAGS_META[k]) ? SUPPLEMENT_TAGS_META[k].short : '').filter(Boolean).join(' • ')}</button>`
+                : `<button type="button" onclick="switchMainTab('nutrition'); scrollToElementRevealingSubTab('friendlyNutritionControlPanel');" class="px-2 py-0.5 rounded-lg text-[10px] font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition" title="Đang ăn 100% thức ăn tự nhiên — chạm nếu muốn thêm tùy chọn TPBS">🥗 100% Thức ăn thật</button>`;
 
             const mealBoxHtml = `
                 <div class="bg-white rounded-2xl p-4 border-2 ${slot === 'morning' ? 'border-zinc-300 shadow-md' : 'border-slate-200'} space-y-3">
@@ -1366,7 +1435,7 @@
                             <button type="button" onclick="toggleWaterCup(Math.min(${totalCups}, waterCupsConsumed + 1)); renderMemberTodayActionCard();" class="px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl shadow-sm transition active:scale-95 text-xs flex items-center gap-1">
                                 <span>🥤 +1 Cốc (250ml)</span>
                             </button>
-                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); document.getElementById('detailsSocialMealCompensator')?.scrollIntoView({behavior:'smooth'});" class="px-2.5 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
+                            <button type="button" onclick="switchMainTab('nutrition'); document.getElementById('detailsSocialMealCompensator')?.setAttribute('open', 'open'); scrollToElementRevealingSubTab('detailsSocialMealCompensator');" class="px-2.5 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold rounded-xl transition text-xs" title="Bù trừ khi hôm nay lỡ ăn Phở, Cơm tấm, Trà sữa...">
                                 🍜 Lỡ ăn ngoài
                             </button>
                         </div>
@@ -1381,7 +1450,7 @@
                         <div>
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md uppercase">${slot === 'evening' ? '🔥 Ưu tiên #1 Giờ Tập' : 'Lịch tập hôm nay'}</span>
-                                <span class="text-xs font-extrabold text-slate-900">${wkMeta.dayLabel} • ${wkMeta.plan.title || 'Buổi tập trong ngày'}</span>
+                                <span class="text-xs font-extrabold text-slate-900">${escapeHtml(wkMeta.dayLabel)} • ${escapeHtml(wkMeta.plan.title || 'Buổi tập trong ngày')}</span>
                                 ${isDeloadWeek ? '<span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">🌿 Deload RPE 6</span>' : ''}
                                 ${(typeof isExpressWorkoutMode !== 'undefined' && isExpressWorkoutMode) ? '<span class="bg-orange-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded">⚡ Express 30p</span>' : ''}
                                 ${todayEstDurationMin > 0 ? `<span class="bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold px-2 py-0.5 rounded">⏱️ ~${todayEstDurationMin} phút</span>` : ''}
@@ -1392,8 +1461,8 @@
                         </div>
 
                         <!-- NÚT HÀNH ĐỘNG CHÍNH: BẮT ĐẦU BUỔI TẬP HÔM NAY (THỨ X) -->
-                        <button type="button" onclick="startTodayWorkoutFromActionCard('${wkMeta.dayKey}')" class="w-full sm:w-auto px-5 py-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-2xl shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
-                            <span>🔥 Bắt đầu buổi tập hôm nay (${wkMeta.dayLabel})</span>
+                        <button type="button" onclick="startTodayWorkoutFromActionCard('${escapeJsAttrArg(wkMeta.dayKey)}')" class="w-full sm:w-auto px-5 py-3 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-2xl shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 transition active:scale-95">
+                            <span>🔥 Bắt đầu buổi tập hôm nay (${escapeHtml(wkMeta.dayLabel)})</span>
                         </button>
                     </div>
 
@@ -1403,8 +1472,8 @@
                             <div class="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-[11px]">
                                 <span class="font-extrabold text-orange-600">#${i + 1}</span>
                                 ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
-                                <span class="font-bold text-slate-800 truncate max-w-[165px]">${ex.name.split('(')[0].trim()}</span>
-                                <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${ex.reps}</span>
+                                <span class="font-bold text-slate-800 truncate max-w-[165px]">${escapeHtml(String(ex.name || '').split('(')[0].trim())}</span>
+                                <span class="text-slate-500 font-semibold">${getDeloadEffectiveSets(ex.sets)}×${escapeHtml(ex.reps)}</span>
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
                             </div>
                         `).join('')}
@@ -1424,7 +1493,7 @@
                         <span class="text-[10px] font-extrabold px-2 py-0.5 bg-orange-600 text-white rounded-full">QUAN TRỌNG</span>
                     </div>
                     <div class="text-xs text-slate-800 font-semibold whitespace-pre-wrap leading-relaxed pl-2 border-l-2 border-orange-500">
-                        ${coachNote.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}
+                        ${escapeHtml(coachNote)}
                     </div>
                 </div>
             ` : `
@@ -1880,6 +1949,9 @@
         function applyMemberSimpleModeUI() {
             const isMemberView = !!(currentUser && currentUser.role === 'member');
             applyMemberLeanUI(isMemberView);
+            if (!isMemberView && typeof refreshAllSubTabs === 'function') {
+                try { refreshAllSubTabs(); } catch (e) {}
+            }
         }
 
         function toggleLockElement(id, shouldLock) {
@@ -1992,17 +2064,62 @@
                         showToastNotification('Mật khẩu mới cần tối thiểu 6 ký tự (hoặc để trống để giữ nguyên mật khẩu cũ)!', '⚠️');
                         return;
                     }
+                    const strictAuthActive = (typeof isStrictFirebaseAuthActive === 'function' && isStrictFirebaseAuthActive());
+                    const isEditingOwnAccount = !!(currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase());
+                    const activeToken = (typeof getActiveFirebaseIdToken === 'function') ? getActiveFirebaseIdToken() : '';
+
+                    if (strictAuthActive) {
+                        if (!isEditingOwnAccount) {
+                            showToastNotification('🛡️ Chế độ Bảo mật cao (Firebase Auth Only) không lưu mật khẩu dạng chữ! Hãy dùng nút "📧 Reset MK" để gửi link đặt lại mật khẩu an toàn qua email.', '🔐');
+                            return;
+                        }
+                        if (!activeToken) {
+                            showToastNotification('⚠️ Phiên Firebase Auth đã hết hạn — vui lòng đăng nhập lại để đổi mật khẩu!', '🔐');
+                            return;
+                        }
+                        try {
+                            const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${encodeURIComponent(firebaseWebApiKey.trim())}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ idToken: activeToken, password: newPwd, returnSecureToken: true })
+                            });
+                            const data = await res.json();
+                            if (!res.ok || data.error) {
+                                showToastNotification(`❌ Firebase từ chối đổi mật khẩu: ${data?.error?.message || res.status}`, '⚠️');
+                                return;
+                            }
+                            if (data.idToken && typeof saveFirebaseAuthSessionTokens === 'function') {
+                                saveFirebaseAuthSessionTokens(data);
+                            }
+                            delete acc.password;
+                            acc.authManagedByFirebase = true;
+                            acc.authProtected = true;
+                            acc.passwordCleared = false;
+                            acc.passwordUpdatedAt = Date.now();
+                            saveUserAccountsSafe();
+                            persistCurrentUserSession(currentUser, localStorage.getItem('macro_remember_login_v11') !== 'false');
+                            renderAccountsTableUI();
+                            if (cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                                await pushAllDataToCloud(false, { onlyAccounts: true });
+                            }
+                            showToastNotification(`🔐 Đã đổi mật khẩu Firebase Auth cho "${acc.username}" (không lưu mật khẩu dạng chữ)!`, '✅');
+                        } catch (fbErr) {
+                            console.warn('Firebase password update error:', fbErr);
+                            showToastNotification('❌ Lỗi kết nối khi đổi mật khẩu trên Firebase Auth!', '⚠️');
+                        }
+                        return;
+                    }
+
                     acc.password = newPwd;
                     acc.passwordCleared = false;
                     acc.passwordUpdatedAt = Date.now();
                     saveUserAccountsSafe();
-                    if (currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
+                    if (isEditingOwnAccount) {
                         persistCurrentUserSession(currentUser, localStorage.getItem('macro_remember_login_v11') !== 'false');
                     }
 
                     // Nếu đang đăng nhập Firebase Auth bằng đúng tài khoản này -> gọi API đổi mật khẩu thật trên Firebase Auth
-                    const activeToken = (typeof getActiveFirebaseIdToken === 'function') ? getActiveFirebaseIdToken() : '';
-                    if (firebaseWebApiKey && activeToken && currentUser && currentUser.username.toLowerCase() === acc.username.toLowerCase()) {
+                    if (firebaseWebApiKey && activeToken && isEditingOwnAccount) {
                         try {
                             const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${encodeURIComponent(firebaseWebApiKey.trim())}`, {
                                 method: 'POST',
@@ -2248,7 +2365,7 @@
                 const isRevealed = _revealedAccountPasswordIdx.has(idx);
                 let pwdDisplay = '';
                 if (acc.password) {
-                    const safePwd = String(acc.password).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const safePwd = escapeHtml(acc.password);
                     pwdDisplay = `
                         <div class="inline-flex items-center gap-1">
                             <span class="font-mono text-slate-800">${isRevealed ? safePwd : '••••••••'}</span>
@@ -2440,20 +2557,27 @@
                 return showToastNotification(`⛔ Hồ sơ "${targetProfileName}" thuộc PT khác — vui lòng chọn tên khác!`, '🔒');
             }
 
+            const strictAuthNow = (typeof isStrictFirebaseAuthActive === 'function' && isStrictFirebaseAuthActive());
             const newAccountObj = {
                 username: u,
-                password: p,
                 passwordUpdatedAt: Date.now(),
                 passwordCleared: false,
                 displayName: d || u,
                 role: r,
                 assignedProfile: targetProfileName
             };
+            if (strictAuthNow) {
+                newAccountObj.authManagedByFirebase = true;
+                newAccountObj.authProtected = true;
+            } else {
+                newAccountObj.password = p;
+            }
             if (emailRaw) newAccountObj.email = emailRaw;
             if (ownerPtUsername) newAccountObj.ownerPt = ownerPtUsername;
             if (createdUid) {
                 newAccountObj.uid = createdUid;
                 newAccountObj.firebaseEmail = createdEmail || emailRaw;
+                newAccountObj.authProtected = true;
             } else if (emailRaw) {
                 newAccountObj.firebaseEmail = emailRaw;
             }

@@ -36,13 +36,17 @@ function verifyStaticAssets() {
   }
 }
 
-function verifySharedGlobalScope() {
+const { JS_MODULE_FILES } = require('./build-assets');
+
+function verifySharedGlobalScope(mode = 'bundle') {
   const html = readFile('index.html');
-  const scriptSrcs = [...html.matchAll(/<script[^>]*\bsrc="(\.\/js\/[^"]+)"[^>]*><\/script>/gi)]
-    .map((m) => m[1].replace(/^\.\//, ''));
+  const scriptSrcs = mode === 'sources'
+    ? JS_MODULE_FILES
+    : [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"]+)"[^>]*><\/script>/gi)]
+        .map((m) => m[1].replace(/^\.\//, ''));
 
   if (scriptSrcs.length === 0) {
-    throw new Error('No ./js/*.js script tags found in index.html');
+    throw new Error(`No app script tags found for mode=${mode}`);
   }
 
   const makeEl = (id) => ({
@@ -951,7 +955,7 @@ function verifyTypographySystem() {
 }
 
 async function verifyV1390Features(vmCtx) {
-  // 1. Verify modular split files exist and are wired in index.html & sw.js
+  // 1. Verify modular source files exist on disk and compiled dist bundles are wired in index.html & sw.js
   const moduleFiles = [
     'js/modules/auth-accounts.js',
     'js/modules/workout-engine.js',
@@ -964,11 +968,14 @@ async function verifyV1390Features(vmCtx) {
   const swJs = readFile('sw.js');
   for (const mod of moduleFiles) {
     assertExists(mod, 'verifyV1390Features');
-    if (!indexHtml.includes(`./${mod}`)) {
-      throw new Error(`index.html missing modular script "./${mod}"`);
+  }
+  for (const distAsset of ['assets/dist/app.min.js', 'assets/dist/app.min.css']) {
+    assertExists(distAsset, 'verifyV1390Features');
+    if (!indexHtml.includes(`./${distAsset}`)) {
+      throw new Error(`index.html missing compiled bundle "./${distAsset}"`);
     }
-    if (!swJs.includes(`./${mod}`)) {
-      throw new Error(`sw.js PRECACHE_ASSETS missing modular script "./${mod}"`);
+    if (!swJs.includes(`./${distAsset}`)) {
+      throw new Error(`sw.js PRECACHE_ASSETS missing compiled bundle "./${distAsset}"`);
     }
   }
 
@@ -1073,10 +1080,261 @@ async function verifyV1390Features(vmCtx) {
   }
 }
 
+async function verifyP0SecurityHardening() {
+  // 1. Ensure zero hardcoded default passwords/sample credentials remain in client source
+  const authSrc = readFile('js/modules/auth-accounts.js');
+  if (authSrc.includes('cuong8001a') || authSrc.includes('hocvien01')) {
+    throw new Error('Hardcoded default credentials (cuong8001a / hocvien01) must not exist in js/modules/auth-accounts.js');
+  }
+
+  // 2. Verify server.js sets baseline HTTP security headers
+  const serverSrc = readFile('server.js');
+  for (const hdr of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy']) {
+    if (!serverSrc.includes(hdr)) {
+      throw new Error(`server.js is missing security header "${hdr}"`);
+    }
+  }
+
+  // 3. Fresh VM checks: strict Firebase Auth defaults to ON, no seeded default passwords, first-run admin setup
+  const freshVm = verifySharedGlobalScope();
+  const authChecks = await vm.runInContext(`(async () => {
+    // Default strict mode must be ON when localStorage has no explicit override
+    const defaultStrictFlag = firebaseAuthStrictMode;
+
+    // ensureDefaultAccountsIntegrity must NOT inject any hardcoded password
+    userAccounts = [];
+    firebaseWebApiKey = '';
+    cloudEndpointUrl = '';
+    ensureDefaultAccountsIntegrity();
+    const accountsAfterEmptyIntegrity = userAccounts.length;
+    const needsSetupWhenEmpty = needsFirstRunAdminSetup();
+
+    // When Firebase Web API Key is configured, Strict No-Plaintext Auth activates automatically
+    firebaseWebApiKey = 'AIzaSyFakeTestKey12345';
+    const strictActiveWithKey = isStrictFirebaseAuthActive();
+    const sanitizedStrict = sanitizeUserAccountsForCloud([
+      { username: 'pt_nam', password: 'plaintextShouldBeStripped', role: 'pt' }
+    ]);
+
+    // First-run setup rejects weak (<8 char) password and accepts strong (>=8 char) password
+    firebaseWebApiKey = '';
+    document.getElementById('setupAdminUsername').value = 'coach_owner';
+    document.getElementById('setupAdminDisplayName').value = 'Coach Owner';
+    document.getElementById('setupAdminPassword').value = 'short7';
+    document.getElementById('setupAdminPasswordConfirm').value = 'short7';
+    const weakRejected = await handleFirstRunAdminSetup();
+
+    document.getElementById('setupAdminPassword').value = 'StrongPass!2026';
+    document.getElementById('setupAdminPasswordConfirm').value = 'StrongPass!2026';
+    const strongAccepted = await handleFirstRunAdminSetup();
+    const needsSetupAfter = needsFirstRunAdminSetup();
+
+    // Turning off rememberMe removes Firebase tokens from localStorage while keeping sessionStorage
+    localStorage.setItem('macro_fb_id_token', 'tok-123');
+    localStorage.setItem('macro_fb_refresh_token', 'ref-123');
+    persistCurrentUserSession({ username: 'coach_owner', role: 'admin', actualRole: 'admin' }, false);
+    const localTokenAfterNoRemember = localStorage.getItem('macro_fb_id_token');
+    const localRefreshAfterNoRemember = localStorage.getItem('macro_fb_refresh_token');
+
+    return {
+      defaultStrictFlag,
+      accountsAfterEmptyIntegrity,
+      needsSetupWhenEmpty,
+      strictActiveWithKey,
+      strictStrippedPwd: !('password' in (sanitizedStrict[0] || {})) && sanitizedStrict[0]?.authManagedByFirebase === true,
+      weakRejected,
+      strongAccepted,
+      needsSetupAfter,
+      localTokenAfterNoRemember,
+      localRefreshAfterNoRemember
+    };
+  })()`, freshVm);
+
+  if (!authChecks.defaultStrictFlag || !authChecks.strictActiveWithKey || !authChecks.strictStrippedPwd) {
+    throw new Error(`Strict Firebase Auth default-on check failed: ${JSON.stringify(authChecks)}`);
+  }
+  if (authChecks.accountsAfterEmptyIntegrity !== 0 || !authChecks.needsSetupWhenEmpty) {
+    throw new Error(`ensureDefaultAccountsIntegrity() unexpectedly seeded accounts: ${JSON.stringify(authChecks)}`);
+  }
+  if (authChecks.weakRejected !== false || authChecks.strongAccepted !== true || authChecks.needsSetupAfter !== false) {
+    throw new Error(`First-run local admin setup check failed: ${JSON.stringify(authChecks)}`);
+  }
+  if (authChecks.localTokenAfterNoRemember !== null || authChecks.localRefreshAfterNoRemember !== null) {
+    throw new Error(`persistCurrentUserSession(..., false) leaked Firebase tokens in localStorage: ${JSON.stringify(authChecks)}`);
+  }
+
+  // 4. XSS & inline onclick attribute breakout neutralization checks
+  const xssRes = vm.runInContext(`(() => {
+    const payload = 'HV" onmouseover="alert(1)\\'<img src=x onerror=alert(2)>';
+    const escHtml = escapeHtml(payload);
+    const escJsAttr = escapeJsAttrArg(payload);
+
+    currentUser = { username: 'coach_owner', role: 'admin', actualRole: 'admin' };
+    saveProfilesSafe({
+      [payload]: {
+        clientName: payload,
+        ownerPt: 'coach_owner',
+        coachReviewNote: payload,
+        ptPackage: { totalSessions: 12, usedSessions: 10, attendanceLog: [] }
+      }
+    });
+
+    // PT Roster (table + mobile cards)
+    renderPtRosterTableUI();
+    const rosterHtml = document.getElementById('ptRosterTableBody').innerHTML + document.getElementById('ptRosterMobileCards').innerHTML;
+
+    // Quick Student Picker
+    document.getElementById('quickStudentSearchInput').value = '';
+    renderQuickStudentPickerList();
+    const pickerHtml = document.getElementById('quickStudentPickerList').innerHTML;
+
+    // Audit Logs
+    studentAuditLogs = [{
+      studentName: payload,
+      actionType: 'save_profile',
+      timeDisplay: payload,
+      summary: payload,
+      actorName: payload,
+      actorRole: payload,
+      details: { changes: [payload] }
+    }];
+    renderAuditLogsUI();
+    const auditHtml = document.getElementById('auditLogsListContainer').innerHTML;
+
+    // Pain History
+    painHistoryLogs = [{ date: payload, vas: 7, area: payload, note: payload }];
+    renderPainHistoryLogsUI();
+    const painHtml = document.getElementById('painHistoryLogList').innerHTML;
+
+    // Current Day Workout (exercise name, muscle, note, RPE chip)
+    currentSelectedDay = 'mon';
+    weeklyWorkoutPlan = {
+      mon: {
+        title: payload,
+        items: [{
+          id: 'bench_press',
+          name: payload,
+          muscle: payload,
+          sets: 3,
+          reps: payload,
+          note: 'RPE 8 ' + payload,
+          rest: 60,
+          setLogs: [{ weight: payload, reps: payload, done: false }]
+        }]
+      }
+    };
+    document.getElementById('workoutDayTableBody').children = [];
+    document.getElementById('workoutDayCardsContainer').children = [];
+    renderCurrentDayWorkout();
+    const wkHtml = (document.getElementById('workoutDayTableBody').children[0]?.innerHTML || '') +
+      (document.getElementById('workoutDayCardsContainer').children[0]?.innerHTML || '');
+
+    const combined = [rosterHtml, pickerHtml, auditHtml, painHtml, wkHtml].join('\\n');
+    return {
+      escHtmlClean: !escHtml.includes('<') && !escHtml.includes('"') && !escHtml.includes("'"),
+      escJsAttrClean: !escJsAttr.includes('<') && !escJsAttr.includes('"') && !escJsAttr.includes("'"),
+      hasRawImgTag: combined.includes('<img'),
+      hasAttrBreakout: combined.includes('" onmouseover="')
+    };
+  })()`, freshVm);
+
+  if (!xssRes.escHtmlClean || !xssRes.escJsAttrClean || xssRes.hasRawImgTag || xssRes.hasAttrBreakout) {
+    throw new Error(`P0 XSS neutralization failed: ${JSON.stringify(xssRes)}`);
+  }
+}
+
+async function verifyP1StabilityAndPerfFixes(vmCtx) {
+  // 1. SW install handler must NOT call self.skipWaiting() unconditionally (must wait for SKIP_WAITING message)
+  const swSrc = readFile('sw.js');
+  const installMatch = swSrc.match(/self\.addEventListener\('install'[\s\S]*?\n\}\);/);
+  if (!installMatch || installMatch[0].includes('skipWaiting')) {
+    throw new Error('sw.js install handler must not call self.skipWaiting() unconditionally (wait for SKIP_WAITING message)');
+  }
+  if (!swSrc.includes("event.data.type === 'SKIP_WAITING'") || !swSrc.includes('self.skipWaiting()')) {
+    throw new Error('sw.js must still honor explicit SKIP_WAITING message');
+  }
+
+  // 2. index.html guards controllerchange against unsaved changes, has no stale v13.6.6 badges, and lazy-loads html2canvas
+  const htmlSrc = readFile('index.html');
+  if (!htmlSrc.includes('hasUnsavedProfileChangesNow') || !htmlSrc.includes('userRequestedSwUpdate')) {
+    throw new Error('index.html SW controllerchange handler must guard against reloading with unsaved changes');
+  }
+  if (htmlSrc.includes('v13.6.6')) {
+    throw new Error('index.html still contains stale v13.6.6 fallback badges');
+  }
+  if (htmlSrc.includes('<script src="./assets/vendor/html2canvas.min.js">')) {
+    throw new Error('index.html should lazy-load html2canvas.min.js instead of blocking startup with a synchronous script tag');
+  }
+  if (!swSrc.includes('./assets/vendor/html2canvas.min.js')) {
+    throw new Error('sw.js PRECACHE_ASSETS must still precache ./assets/vendor/html2canvas.min.js for offline exports');
+  }
+  if (vm.runInContext('typeof ensureHtml2CanvasLoaded', vmCtx) !== 'function') {
+    throw new Error('ensureHtml2CanvasLoaded() must be defined in global scope');
+  }
+
+  // 3. Static exercise catalog has zero duplicate IDs and zero 1RM ratio conflicts with EXERCISE_1RM_LOOKUP
+  const staticSrc = readFile('js/data/static-data.js');
+  const libMatch = staticSrc.match(/const EXERCISE_LIBRARY = \[([\s\S]*?)\];/);
+  const addMatch = staticSrc.match(/const EXCEL_ADDITIONAL_EXERCISES = \[([\s\S]*?)\];/);
+  const libIds = [...libMatch[1].matchAll(/id:\s*'([^']+)'/g)].map(m => m[1]);
+  const addIds = [...addMatch[1].matchAll(/id:\s*'([^']+)'/g)].map(m => m[1]);
+  const overlap = addIds.filter(id => libIds.includes(id));
+  if (overlap.length > 0) {
+    throw new Error(`EXCEL_ADDITIONAL_EXERCISES contains duplicate IDs already in EXERCISE_LIBRARY: ${overlap.join(', ')}`);
+  }
+
+  const ratioConflicts = vm.runInContext(`(() => {
+    const out = [];
+    for (const ex of EXERCISE_LIBRARY) {
+      const lk = EXERCISE_1RM_LOOKUP[ex.id];
+      if (lk && ex.rmRatio !== undefined && (ex.rmRatio !== lk.ratio || (ex.rmRef && ex.rmRef !== lk.ref))) {
+        out.push(ex.id);
+      }
+    }
+    return out;
+  })()`, vmCtx);
+  if (ratioConflicts.length > 0) {
+    throw new Error(`EXERCISE_LIBRARY has 1RM ratio/ref conflicts with EXERCISE_1RM_LOOKUP: ${ratioConflicts.join(', ')}`);
+  }
+}
+
+async function verifyP2ArchitectureAndBuild() {
+  // 1. Verify no HTMLElement.prototype monkey-patching or global function overwrite hacks remain in js/app.js
+  const appSrc = readFile('js/app.js');
+  if (appSrc.includes('HTMLElement.prototype[')) {
+    throw new Error('js/app.js must not monkey-patch HTMLElement.prototype');
+  }
+  if (appSrc.includes('switchMainTab = function') || appSrc.includes('applyMemberSimpleModeUI = function')) {
+    throw new Error('js/app.js must not overwrite switchMainTab or applyMemberSimpleModeUI at runtime');
+  }
+
+  // 2. Verify tailwind.config.js includes Plus Jakarta Sans and tailwind.input.css exists
+  assertExists('assets/css/tailwind.input.css', 'verifyP2ArchitectureAndBuild');
+  const twCfg = readFile('tailwind.config.js');
+  if (!twCfg.includes('Plus Jakarta Sans')) {
+    throw new Error('tailwind.config.js fontFamily.sans must include "Plus Jakarta Sans"');
+  }
+
+  // 3. Verify compiled dist bundles are smaller than raw sources and load cleanly in both source and bundle modes
+  const rawJsBytes = JS_MODULE_FILES.reduce((sum, rel) => sum + fs.statSync(path.join(ROOT, rel)).size, 0);
+  const minJsBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.js')).size;
+  if (minJsBytes >= rawJsBytes) {
+    throw new Error(`assets/dist/app.min.js (${minJsBytes}B) is not smaller than raw JS sources (${rawJsBytes}B)`);
+  }
+  const rawCssBytes = fs.statSync(path.join(ROOT, 'assets/css/app.css')).size;
+  const minCssBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.css')).size;
+  if (minCssBytes >= rawCssBytes) {
+    throw new Error(`assets/dist/app.min.css (${minCssBytes}B) is not smaller than raw app.css (${rawCssBytes}B)`);
+  }
+
+  // Verify raw modular sources also boot cleanly in shared global scope
+  verifySharedGlobalScope('sources');
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
-  const vmCtx = verifySharedGlobalScope();
+  const vmCtx = verifySharedGlobalScope('bundle');
   verifyVersionConsistency(vmCtx);
   await verifyAccountPasswordSafety(vmCtx);
   await verifyGroup1LogicAndSyncFixes(vmCtx);
@@ -1087,7 +1345,10 @@ async function verifyV1390Features(vmCtx) {
   await verifyWorkoutScheduleAnd1RMAutoFill(vmCtx);
   await verifyScheduleRedesignAndRealData(vmCtx);
   await verifyV1390Features(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule & v13.9.0 verification passed.');
+  await verifyP0SecurityHardening();
+  await verifyP1StabilityAndPerfFixes(vmCtx);
+  await verifyP2ArchitectureAndBuild();
+  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf & P2 architecture/build verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

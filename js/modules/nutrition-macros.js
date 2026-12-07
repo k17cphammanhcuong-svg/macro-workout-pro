@@ -800,14 +800,15 @@
                 const isBought = checkedShopKeys.includes(shopKey);
                 const tr = document.createElement('tr');
                 tr.className = isBought ? 'shop-row-checked transition' : 'hover:bg-slate-50 transition';
+                const safeShopKeyJs = escapeJsAttrArg(shopKey);
                 tr.innerHTML = `
                     <td class="py-2 px-1.5 text-center no-print">
-                        <input type="checkbox" ${isBought ? 'checked' : ''} onchange="toggleShoppingCheckItem('${shopKey.replace(/'/g, "\\'")}')" class="w-4 h-4 accent-orange-600 rounded cursor-pointer" title="Tích khi đã mua món này">
+                        <input type="checkbox" ${isBought ? 'checked' : ''} onchange="toggleShoppingCheckItem('${safeShopKeyJs}')" class="w-4 h-4 accent-orange-600 rounded cursor-pointer" title="Tích khi đã mua món này">
                     </td>
-                    <td class="py-2 px-2 text-slate-500 font-medium">${item.group}</td>
-                    <td class="py-2 px-2 text-slate-800 font-bold shop-item-label">${item.label}</td>
-                    <td class="py-2 px-2 text-center font-semibold text-black bg-zinc-50 shop-item-label">${item.weekQty}</td>
-                    <td class="py-2 px-2 text-right text-slate-500">${item.unitPrice}</td>
+                    <td class="py-2 px-2 text-slate-500 font-medium">${escapeHtml(item.group)}</td>
+                    <td class="py-2 px-2 text-slate-800 font-bold shop-item-label">${escapeHtml(item.label)}</td>
+                    <td class="py-2 px-2 text-center font-semibold text-black bg-zinc-50 shop-item-label">${escapeHtml(item.weekQty)}</td>
+                    <td class="py-2 px-2 text-right text-slate-500">${escapeHtml(item.unitPrice)}</td>
                     <td class="py-2 px-2 text-right font-extrabold text-black">${item.cost.toLocaleString()}đ</td>
                 `;
                 tbody.appendChild(tr);

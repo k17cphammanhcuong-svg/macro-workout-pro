@@ -15,7 +15,7 @@
     <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/css/tailwind.min.css">
-    <link rel="stylesheet" href="./assets/css/app.css">
+    <link rel="stylesheet" href="./assets/dist/app.min.css">
 </head>
 <body class="min-h-screen">
 
@@ -29,7 +29,7 @@
                     🏋️
                 </div>
                 <div class="flex items-center justify-center gap-1.5">
-                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.6.6 CLOUD</span>
+                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.9.0 CLOUD</span>
                     <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Chế độ máy</span>
                 </div>
                 <h1 class="text-2xl font-extrabold text-slate-800">Đăng nhập</h1>
@@ -79,6 +79,31 @@
                     🔐 Đăng nhập
                 </button>
             </form>
+
+            <!-- Khởi tạo Admin lần đầu khi chạy cục bộ (thay thế hoàn toàn mật khẩu cứng mặc định) -->
+            <div id="loginFirstRunSetupBox" class="hidden pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+                <div class="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-2.5">
+                    <span>🛡️</span>
+                    <div class="leading-snug">
+                        <strong>Thiết lập Quản trị viên lần đầu (Offline/Local):</strong>
+                        <span class="block text-[11px] text-amber-800 mt-0.5">Ứng dụng không dùng mật khẩu mặc định. Nếu chưa kết nối Firebase Auth, hãy tạo mật khẩu Admin riêng (≥ 8 ký tự).</span>
+                    </div>
+                </div>
+                <form onsubmit="handleFirstRunAdminSetup(event)" class="space-y-2">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" id="setupAdminUsername" required placeholder="ID Admin (VD: admin_pt)" class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-lg px-3 py-2 text-xs outline-none">
+                        <input type="text" id="setupAdminDisplayName" placeholder="Tên hiển thị (VD: Coach A)" class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-lg px-3 py-2 text-xs outline-none">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="password" id="setupAdminPassword" required minlength="8" placeholder="Mật khẩu Admin (≥ 8 ký tự)" class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-lg px-3 py-2 text-xs outline-none">
+                        <input type="password" id="setupAdminPasswordConfirm" required minlength="8" placeholder="Nhập lại mật khẩu" class="w-full bg-slate-50 border border-slate-300 focus:border-zinc-900 focus:bg-white rounded-lg px-3 py-2 text-xs outline-none">
+                    </div>
+                    <div id="firstRunSetupErrorMsg" class="hidden text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2 text-center"></div>
+                    <button type="submit" class="w-full py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl transition text-xs">
+                        🛡️ Khởi tạo tài khoản Admin &amp; Vào ứng dụng
+                    </button>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -146,12 +171,12 @@
     <!-- ========================================================================= -->
     <div id="mainAppContainer" class="hidden max-w-7xl mx-auto p-3 md:p-6 space-y-5 pb-20">
         
-        <!-- HEADER TINH GỌN 1 HÀNG (CLEAN STUDIO v13.6.6) -->
+        <!-- HEADER TINH GỌN 1 HÀNG (CLEAN STUDIO v13.9.0) -->
         <div class="relative header-studio-card bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 space-y-2.5 print-card">
             <!-- Hàng duy nhất luôn hiển thị: Logo + Chọn học viên + Lưu + Đồng bộ + Menu -->
             <div class="header-top-row flex flex-wrap items-center justify-between gap-2.5">
                 <div class="header-brand-group flex items-center gap-2 min-w-0">
-                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.6.6</span>
+                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.9.0</span>
                     <h1 translate="no" class="notranslate text-sm md:text-base font-extrabold text-slate-800 tracking-tight truncate">Macro &amp; Workout</h1>
                 </div>
 
@@ -236,7 +261,7 @@
 
                             <div class="pt-1.5 mt-1 border-t border-slate-100 px-3 flex items-center justify-between text-[11px] text-slate-400 font-semibold">
                                 <span>Macro &amp; Workout Pro</span>
-                                <span id="menuAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-bold text-slate-500">Phiên bản v13.6.6</span>
+                                <span id="menuAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-bold text-slate-500">Phiên bản v13.9.0</span>
                             </div>
                         </div>
                     </details>
@@ -2593,10 +2618,10 @@
                                 </div>
                             </div>
                             <label class="flex items-start gap-2 pt-1 cursor-pointer select-none text-[11px] text-slate-800">
-                                <input type="checkbox" id="firebaseAuthStrictToggle" class="mt-0.5 w-4 h-4 accent-zinc-900 rounded">
+                                <input type="checkbox" id="firebaseAuthStrictToggle" checked class="mt-0.5 w-4 h-4 accent-zinc-900 rounded">
                                 <span>
-                                    <strong class="text-slate-900">🛡️ Chế độ Bảo mật cao (Firebase Auth Only — không lưu mật khẩu dạng chữ lên Cloud):</strong>
-                                    <span class="block text-slate-600">Chặn tải dữ liệu trước khi đăng nhập, bỏ trường mật khẩu văn bản gốc khi đẩy lên RTDB và tự dọn bộ nhớ máy khi đăng xuất (yêu cầu đã nhập Firebase Web API Key).</span>
+                                    <strong class="text-slate-900">🛡️ Chế độ Bảo mật cao (Mặc định bật — Firebase Auth Only, không lưu mật khẩu dạng chữ lên Cloud):</strong>
+                                    <span class="block text-slate-600">Chặn tải dữ liệu trước khi đăng nhập, bỏ trường mật khẩu văn bản gốc khi đẩy lên RTDB và tự dọn bộ nhớ máy khi đăng xuất (tự kích hoạt ngay khi có Firebase Web API Key).</span>
                                 </span>
                             </label>
                             <div class="pt-1 border-t border-zinc-200/80 space-y-1">
@@ -2656,12 +2681,15 @@
   }
 }</pre>
                     <div class="pt-1 border-t border-slate-700 space-y-1.5">
-                        <div class="font-bold text-slate-200">☁️ Firebase Storage Rules (Đồng bộ ảnh Before/After tại <code>/macro_photos/</code>):</div>
+                        <div class="font-bold text-slate-200">☁️ Firebase Storage Rules (Phân quyền theo <code>{uid}</code> &amp; giới hạn ảnh &lt; 2MB tại <code>/macro_photos/</code>):</div>
                         <pre class="bg-black/60 p-3 rounded-xl text-[11px] text-sky-300 overflow-x-auto leading-relaxed">rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /macro_photos/{clientKey}/{fileName} {
-      allow read, write: if request.auth != null
+    match /macro_photos/{ownerUid}/{fileName} {
+      allow read: if request.auth != null
+        &amp;&amp; (request.auth.uid == ownerUid || request.auth.token.admin == true);
+      allow write: if request.auth != null
+        &amp;&amp; (request.auth.uid == ownerUid || request.auth.token.admin == true)
         &amp;&amp; request.resource.size &lt; 2 * 1024 * 1024
         &amp;&amp; request.resource.contentType.matches('image/.*');
     }
@@ -3141,7 +3169,7 @@ service firebase.storage {
         <footer class="pt-2 pb-1 text-center text-[11px] text-slate-400 font-medium no-print">
             <span>Macro &amp; Workout Pro</span>
             <span class="mx-1.5">·</span>
-            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.6.6</span>
+            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.9.0</span>
         </footer>
 
     </div>
@@ -3820,7 +3848,7 @@ service firebase.storage {
                     <!-- 4. Footer Chữ ký thương hiệu & Động lực -->
                     <div class="pt-1 flex items-center justify-between text-[10px] relative z-10" style="color: #94a3b8;">
                         <span class="font-bold" style="color: #fdba74;">🔥 Kỷ luật tạo nên Sức mạnh!</span>
-                        <span id="fcRpeSafetyTag" data-app-version="safety" class="font-semibold">Chuẩn cá nhân hóa v13.6.6</span>
+                        <span id="fcRpeSafetyTag" data-app-version="safety" class="font-semibold">Chuẩn cá nhân hóa v13.9.0</span>
                     </div>
                 </div>
             </div>
@@ -4560,21 +4588,12 @@ service firebase.storage {
     <div id="google_translate_element" class="hidden" aria-hidden="true"></div>
 
     <script src="./assets/vendor/chart.umd.min.js"></script>
-    <script src="./assets/vendor/html2canvas.min.js"></script>
-    <script src="./js/data/static-data.js"></script>
-    <script src="./js/core/storage-sync.js"></script>
-    <script src="./js/modules/pt-analytics.js"></script>
-    <script src="./js/modules/auth-accounts.js"></script>
-    <script src="./js/modules/workout-engine.js"></script>
-    <script src="./js/modules/nutrition-macros.js"></script>
-    <script src="./js/modules/charts-photos.js"></script>
-    <script src="./js/modules/gym-companion.js"></script>
-    <script src="./js/app.js"></script>
-    <script src="./js/modules/focus-workout.js"></script>
+    <script src="./assets/dist/app.min.js"></script>
     <script>
         (function setupPostLoginVersionUpdater() {
             let swRegPromise = null;
             let refreshing = false;
+            let userRequestedSwUpdate = false;
             let lastSwUpdateCheckTs = 0;
             const hadInitialController = ('serviceWorker' in navigator) && Boolean(navigator.serviceWorker.controller);
 
@@ -4583,15 +4602,22 @@ service firebase.storage {
                 return Boolean(focusEl && !focusEl.classList.contains('hidden'));
             }
 
+            function hasUnsavedProfileChangesNow() {
+                return Boolean(typeof _hasUnsavedProfileChanges !== 'undefined' && _hasUnsavedProfileChanges);
+            }
+
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     if (!hadInitialController || refreshing) return;
-                    if (isFocusWorkoutActiveNow()) {
+                    if (!userRequestedSwUpdate && (isFocusWorkoutActiveNow() || hasUnsavedProfileChangesNow())) {
                         const banner = document.getElementById('swUpdateToastBanner');
                         const btn = document.getElementById('btnApplySwUpdateNow');
                         if (banner && btn) {
                             banner.classList.remove('hidden');
-                            btn.onclick = () => window.location.reload();
+                            btn.onclick = () => {
+                                userRequestedSwUpdate = true;
+                                window.location.reload();
+                            };
                         }
                         return;
                     }
@@ -4607,6 +4633,7 @@ service firebase.storage {
                 if (banner && btn) {
                     banner.classList.remove('hidden');
                     btn.onclick = () => {
+                        userRequestedSwUpdate = true;
                         btn.innerText = '⏳ Đang cập nhật...';
                         waitingWorker.postMessage({ type: 'SKIP_WAITING' });
                     };

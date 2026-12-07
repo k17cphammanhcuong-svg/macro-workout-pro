@@ -11,7 +11,7 @@ const PRECACHE_ASSETS = [
     './index.html',
     './manifest.json',
     './assets/css/tailwind.min.css',
-    './assets/css/app.css',
+    './assets/dist/app.min.css',
     './assets/fonts/plus-jakarta-sans-400-vietnamese.woff2',
     './assets/fonts/plus-jakarta-sans-400-latin-ext.woff2',
     './assets/fonts/plus-jakarta-sans-400-latin.woff2',
@@ -19,16 +19,7 @@ const PRECACHE_ASSETS = [
     './assets/vendor/html2canvas.min.js',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png',
-    './js/data/static-data.js',
-    './js/core/storage-sync.js',
-    './js/modules/pt-analytics.js',
-    './js/modules/auth-accounts.js',
-    './js/modules/workout-engine.js',
-    './js/modules/nutrition-macros.js',
-    './js/modules/charts-photos.js',
-    './js/modules/gym-companion.js',
-    './js/app.js',
-    './js/modules/focus-workout.js'
+    './assets/dist/app.min.js'
 ];
 
 // TUYỆT ĐỐI KHÔNG CACHE các API đồng bộ dữ liệu, Auth, Token & Google Translate online
@@ -60,7 +51,6 @@ self.addEventListener('install', (event) => {
                         .catch(() => cache.add(assetUrl).catch(() => {}))
                 )
             ))
-            .then(() => self.skipWaiting())
     );
 });
 

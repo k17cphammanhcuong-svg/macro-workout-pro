@@ -45,7 +45,7 @@
             switchMainTab(tabName);
         }
 
-        function switchMainTab(activeTab) {
+        function switchMainTab(activeTab, subKey) {
             if ((activeTab === 'settings' || activeTab === 'analytics') && !isCurrentUserCoachOrAdmin()) {
                 showToastNotification('Chỉ Quản trị viên (Admin / PT) mới có quyền truy cập mục này!', '🔒');
                 return;
@@ -116,10 +116,9 @@
                 if (typeof renderPtAnalyticsBiDashboard === 'function') renderPtAnalyticsBiDashboard();
             }
             window.currentActiveMainTab = activeTab;
-            if (typeof applyMemberLeanUI === 'function') {
-                applyMemberLeanUI(!!(currentUser && currentUser.role === 'member'));
-            }
-            if (typeof applySubTab === 'function') {
+            if (subKey && typeof SUB_TAB_CONFIG !== 'undefined' && SUB_TAB_CONFIG[activeTab] && typeof switchSubTab === 'function') {
+                switchSubTab(activeTab, subKey, { silentScroll: true });
+            } else if (typeof applySubTab === 'function') {
                 applySubTab(activeTab);
                 if (typeof requestAnimationFrame === 'function') {
                     requestAnimationFrame(() => {
@@ -127,9 +126,8 @@
                     });
                 }
             }
-            if (window.currentAppLang === 'en' && typeof translateAppDomTree === 'function') {
-                const activeEl = document.getElementById('tabContent_' + activeTab);
-                if (activeEl) translateAppDomTree(activeEl, 'en');
+            if (typeof applyMemberLeanUI === 'function') {
+                applyMemberLeanUI(!!(currentUser && currentUser.role === 'member'));
             }
             if (typeof updateFloatingDockManager === 'function') updateFloatingDockManager();
             if (typeof updateActiveStudentContextBar === 'function') updateActiveStudentContextBar();
@@ -677,10 +675,10 @@
                 return `
                     <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white border border-slate-200">
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-mono text-[11px] font-bold text-slate-500">${item.date || ''}</span>
+                            <span class="font-mono text-[11px] font-bold text-slate-500">${escapeHtml(item.date || '')}</span>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${vasVal >= 7 ? 'bg-zinc-900 text-white' : (vasVal >= 4 ? 'bg-orange-600 text-white' : 'bg-zinc-100 text-zinc-900')}">VAS ${vasVal}/10</span>
-                            <span class="font-bold text-slate-800">${item.area || 'Tổng quát'}</span>
-                            ${item.note ? `<span class="text-slate-500">— ${item.note}</span>` : ''}
+                            <span class="font-bold text-slate-800">${escapeHtml(item.area || 'Tổng quát')}</span>
+                            ${item.note ? `<span class="text-slate-500">— ${escapeHtml(item.note)}</span>` : ''}
                         </div>
                         <button type="button" onclick="deletePainHistoryEntry(${origIdx})" class="text-[11px] text-slate-400 hover:text-zinc-900 font-bold no-print">✕</button>
                     </div>

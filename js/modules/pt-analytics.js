@@ -111,14 +111,15 @@
         }
 
         container.innerHTML = slots.map(s => {
-            const safeClientJs = String(s.clientName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safeClientJs = escapeJsAttrArg(s.clientName || '');
+            const safeSlotIdJs = escapeJsAttrArg(s.id || '');
             return `
             <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs hover:border-zinc-300 transition space-y-2 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between gap-1">
                         <span class="px-2.5 py-1 rounded-lg bg-zinc-100 text-black font-black text-xs">⏰ ${escapeHtmlVi(s.time)}</span>
                         <div class="flex items-center gap-1">
-                            <button type="button" onclick="deletePtAgendaSlot('${s.id}')" class="text-slate-400 hover:text-rose-600 text-sm min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition" title="Xóa ca này">🗑️</button>
+                            <button type="button" onclick="deletePtAgendaSlot('${safeSlotIdJs}')" class="text-slate-400 hover:text-rose-600 text-sm min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition" title="Xóa ca này">🗑️</button>
                         </div>
                     </div>
                     <div class="mt-1.5 flex items-center gap-1.5">
@@ -334,10 +335,6 @@
         renderPtRosterTableUI();
     }
 
-    function escapeHtmlVi(str) {
-        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
     function setPtRosterFilterChip(filterVal) {
         const sel = document.getElementById('rosterFilterSelect');
         if (sel) sel.value = filterVal || 'all';
@@ -415,7 +412,7 @@
         const mobileContainer = document.getElementById('ptRosterMobileCards');
         enriched.forEach(item => {
             const { name, p, pkg, total, used, remaining, daysElapsed, injuries, isInjured, isFatLoss, isLowSessions, isInactive, isUnpaid } = item;
-            const safeNameJs = String(name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safeNameJs = escapeJsAttrArg(name || '');
 
             // Adherence
             const adh = p.weeklyAdherenceFlags || { macro: true, workout: true, water: true, sleep: true };
@@ -823,19 +820,20 @@
 
         card.classList.remove('hidden');
         listEl.innerHTML = topAlerts.map((item) => {
-            const safeJs = String(item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safeJs = escapeJsAttrArg(item.name || '');
+            const safeTypeJs = escapeJsAttrArg(item.type || '');
             return `
                 <div class="p-2.5 rounded-xl border ${item.tone} flex flex-col justify-between gap-2 shadow-2xs">
                     <div class="flex items-start justify-between gap-1.5">
                         <button type="button" onclick="quickJumpToClientAgenda('${safeJs}')" class="text-left font-extrabold text-xs text-slate-900 hover:text-orange-600 truncate">
                             👤 ${escapeHtmlVi(item.name)}
                         </button>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${item.tagClass}">${item.tag}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap ${item.tagClass}">${escapeHtml(item.tag)}</span>
                     </div>
-                    <div class="text-[11px] text-slate-500">${item.desc}</div>
+                    <div class="text-[11px] text-slate-500">${escapeHtml(item.desc)}</div>
                     <div class="flex items-center gap-1.5 pt-1 border-t border-slate-100">
-                        <button type="button" onclick="copyPtNudgeMessageToZalo('${safeJs}', '${item.type}', ${item.extra})" class="flex-1 min-h-[38px] px-2 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-[11px] font-extrabold transition active:scale-95">
-                            ${item.btnLabel}
+                        <button type="button" onclick="copyPtNudgeMessageToZalo('${safeJs}', '${safeTypeJs}', ${item.extra})" class="flex-1 min-h-[38px] px-2 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-[11px] font-extrabold transition active:scale-95">
+                            ${escapeHtml(item.btnLabel)}
                         </button>
                         <button type="button" onclick="copyQuickWeeklyPtSummaryForClient('${safeJs}')" class="min-h-[38px] px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-bold transition" title="Copy Tóm tắt tuần gửi kèm">
                             📊 Tuần
@@ -1134,7 +1132,7 @@
                             <div class="font-extrabold text-slate-800">${escapeHtmlVi(c.name)} <span class="text-[10px] px-1.5 py-0.5 rounded ${c.remSess === 0 ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'} font-black">Còn ${c.remSess}/${c.totalSess} buổi</span></div>
                             <div class="text-[10px] text-slate-500">Tốc độ tập: ${c.burnRate} buổi/tuần</div>
                         </div>
-                        <button type="button" onclick="toggleClientAppLock('${c.name.replace(/'/g, "\\'")}')" class="min-h-[38px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${c.isLocked ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-slate-200 text-slate-700 hover:bg-orange-600 hover:text-white'}">
+                        <button type="button" onclick="toggleClientAppLock('${escapeJsAttrArg(c.name)}')" class="min-h-[38px] px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition ${c.isLocked ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-slate-200 text-slate-700 hover:bg-orange-600 hover:text-white'}">
                             ${c.isLocked ? '🔒 Đang Tạm Dừng' : '🔓 Tạm Dừng TK'}
                         </button>
                     </div>
@@ -1220,7 +1218,7 @@
                             ${cellsHtml}
                             <td class="p-2.5 text-center font-black tabular-nums ${pctTone}">${pct}%</td>
                             <td class="p-2.5 text-center whitespace-nowrap">
-                                <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'adherence')" class="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[11px] font-extrabold transition">💬 Nhắc</button>
+                                <button type="button" onclick="openBiZaloCareForStudent('${escapeJsAttrArg(c.name)}', 'adherence')" class="min-h-[36px] px-3 py-1.5 bg-slate-100 hover:bg-orange-600 hover:text-white text-slate-700 rounded-lg text-[11px] font-extrabold transition">💬 Nhắc</button>
                             </td>
                         </tr>
                     `;
@@ -1289,7 +1287,7 @@
                                 </div>
                                 <div class="text-[11px] text-black font-semibold mt-0.5">${escapeHtmlVi(reasons.join(' • '))}</div>
                             </div>
-                            <button type="button" onclick="openBiZaloCareForStudent('${c.name.replace(/'/g, "\\'")}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
+                            <button type="button" onclick="openBiZaloCareForStudent('${escapeJsAttrArg(c.name)}', 'recovery')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-[11px] whitespace-nowrap shadow-2xs">
                                 💬 Mở Zalo Khuyên Giảm Tải
                             </button>
                         </div>

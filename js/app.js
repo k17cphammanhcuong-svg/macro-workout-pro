@@ -265,7 +265,7 @@
                 const curSelVal = filterStudentSelect.value;
                 const uniqueStudents = Array.from(new Set(studentAuditLogs.map(l => l.studentName).filter(Boolean)));
                 filterStudentSelect.innerHTML = `<option value="all">🔍 Tất cả học viên (${studentAuditLogs.length})</option>` +
-                    uniqueStudents.map(s => `<option value="${s}" ${s === curSelVal ? 'selected' : ''}>👤 ${s}</option>`).join('');
+                    uniqueStudents.map(s => `<option value="${escapeHtml(s)}" ${s === curSelVal ? 'selected' : ''}>👤 ${escapeHtml(s)}</option>`).join('');
             }
 
             let filtered = studentAuditLogs;
@@ -300,7 +300,7 @@
 
                 const detailsList = Array.isArray(item.details?.changes) && item.details.changes.length > 0
                     ? `<div class="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600 space-y-0.5">
-                        ${item.details.changes.map(c => `<div>• <strong>${c}</strong></div>`).join('')}
+                        ${item.details.changes.map(c => `<div>• <strong>${escapeHtml(c)}</strong></div>`).join('')}
                        </div>`
                     : '';
 
@@ -309,15 +309,15 @@
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="flex items-center gap-2">
                                 ${badge}
-                                <span class="font-extrabold text-slate-800 text-xs">👤 ${item.studentName}</span>
+                                <span class="font-extrabold text-slate-800 text-xs">👤 ${escapeHtml(item.studentName)}</span>
                             </div>
-                            <span class="text-[11px] text-slate-400 font-mono">🕒 ${item.timeDisplay}</span>
+                            <span class="text-[11px] text-slate-400 font-mono">🕒 ${escapeHtml(item.timeDisplay)}</span>
                         </div>
                         <div class="text-xs text-slate-700 font-medium leading-relaxed">
-                            ${item.summary}
+                            ${escapeHtml(item.summary)}
                         </div>
                         <div class="flex items-center gap-2 text-[11px] text-slate-500">
-                            <span>Người thực hiện: <strong class="text-slate-700">${item.actorName}</strong> (${item.actorRole})</span>
+                            <span>Người thực hiện: <strong class="text-slate-700">${escapeHtml(item.actorName)}</strong> (${escapeHtml(item.actorRole)})</span>
                         </div>
                         ${detailsList}
                     </div>
@@ -438,8 +438,7 @@
         }
 
         // Giữ stub tương thích ngược cho mọi nơi gọi cũ (không còn dịch DOM thủ công)
-        function translateAppDomTree() {}
-        function initLanguageObserver() {}
+        // v12.7.0+: Dịch thuật dùng Google Translate Online + thuộc tính notranslate (đã gỡ bỏ bộ dịch DOM thủ công)
 
         // `lastDetectedCloudData` is declared once in js/core/storage-sync.js
         const SUB_TAB_CONFIG = {
@@ -732,39 +731,23 @@
             if (target) switchSubTab(tab, target.key, { silentScroll: true });
         }
 
-        ['scrollIntoView', 'focus'].forEach(fnName => {
-            const original = HTMLElement.prototype[fnName];
-            if (typeof original !== 'function') return;
-            HTMLElement.prototype[fnName] = function (...args) {
-                try { revealSubTabForElement(this); } catch (e) {}
-                return original.apply(this, args);
-            };
-        });
+        // Tự động mở đúng tab con rồi cuộn tới phần tử đích (thay thế hoàn toàn monkey-patch trên HTMLElement.prototype)
+        function scrollToElementRevealingSubTab(elOrId, scrollOpts = { behavior: 'smooth' }) {
+            const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+            if (!el) return;
+            try { revealSubTabForElement(el); } catch (e) {}
+            try {
+                if (typeof el.scrollIntoView === 'function') {
+                    el.scrollIntoView(scrollOpts);
+                }
+            } catch (e) {}
+        }
 
-        // Bổ sung tham số tab con cho switchMainTab(tab, subKey) & đồng bộ bố cục sau khi đổi chế độ Học viên Tinh gọn
-        if (typeof switchMainTab === 'function') {
-            const _origSwitchMainTab = switchMainTab;
-            switchMainTab = function (activeTab, subKey) {
-                const r = _origSwitchMainTab.apply(this, arguments);
-                if (subKey && SUB_TAB_CONFIG[activeTab]) switchSubTab(activeTab, subKey, { silentScroll: true });
-                else applySubTab(activeTab);
-                if (typeof applyMemberLeanUI === 'function' && currentUser && currentUser.role === 'member') {
-                    applyMemberLeanUI(true);
-                }
-                return r;
-            };
-        }
-        if (typeof applyMemberSimpleModeUI === 'function') {
-            const _origApplySimple = applyMemberSimpleModeUI;
-            applyMemberSimpleModeUI = function () {
-                const r = _origApplySimple.apply(this, arguments);
-                const isMemberView = !!(currentUser && currentUser.role === 'member');
-                if (!isMemberView) {
-                    try { refreshAllSubTabs(); } catch (e) {}
-                }
-                return r;
-            };
-        }
+        document.addEventListener('focusin', (e) => {
+            if (e && e.target) {
+                try { revealSubTabForElement(e.target); } catch (_err) {}
+            }
+        });
 
         renderSubTabBars();
         refreshAllSubTabs();
@@ -2951,7 +2934,7 @@
             if (keys.length === 0) {
                 selectEl.innerHTML = `<option value="">Chưa có bài tập nào</option>`;
             } else {
-                selectEl.innerHTML = keys.map(k => `<option value="${k}">${escapeHtmlVi(exMap[k])}</option>`).join('');
+                selectEl.innerHTML = keys.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(exMap[k])}</option>`).join('');
                 selectEl.value = activeKey;
             }
         }

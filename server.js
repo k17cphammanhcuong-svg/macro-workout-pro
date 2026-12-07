@@ -7,6 +7,21 @@ const HOST = '0.0.0.0';
 
 app.disable('x-powered-by');
 
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+  next();
+});
+
+app.use('/assets/dist', express.static(path.join(__dirname, 'assets', 'dist'), {
+  etag: true,
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
+
 app.use('/assets/css', express.static(path.join(__dirname, 'assets', 'css'), {
   etag: true,
   setHeaders: (res) => {

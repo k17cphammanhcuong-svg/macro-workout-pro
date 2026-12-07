@@ -16,6 +16,33 @@
             }
         }
 
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function escapeHtmlVi(str) {
+            return escapeHtml(str);
+        }
+
+        function escapeJsAttrArg(str) {
+            const jsSafe = String(str ?? '')
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/"/g, '\\"')
+                .replace(/\r/g, '\\r')
+                .replace(/\n/g, '\\n')
+                .replace(/\u2028/g, '\\u2028')
+                .replace(/\u2029/g, '\\u2029')
+                .replace(/</g, '\\u003c')
+                .replace(/>/g, '\\u003e');
+            return escapeHtml(jsSafe);
+        }
+
         async function fetchWithSafeTimeout(url, fetchOptions = {}, timeoutMs = 12000) {
             if (typeof AbortController === 'undefined') {
                 return await fetch(url, fetchOptions);
@@ -221,7 +248,8 @@
             return `${url}${sep}auth=${encodeURIComponent(token)}`;
         }
 
-        let firebaseAuthStrictMode = (typeof localStorage !== 'undefined' && localStorage.getItem('macro_fb_strict_auth_v12') === 'true');
+        // Mặc định BẬT chế độ Bảo mật cao (Strict No-Plaintext) ngay khi có Firebase Web API Key
+        let firebaseAuthStrictMode = (typeof localStorage === 'undefined' || localStorage.getItem('macro_fb_strict_auth_v12') !== 'false');
         let firebaseStorageBucket = (typeof localStorage !== 'undefined' && localStorage.getItem('macro_fb_storage_bucket_v12')) || '';
 
         function isStrictFirebaseAuthActive() {
@@ -293,9 +321,12 @@
                     badge.innerText = hasToken
                         ? `🔐 Firebase Auth Active${strictLabel}`
                         : `🔑 Đã lưu API Key${strictLabel} (Chờ đăng nhập)`;
+                } else if (cloudEndpointUrl) {
+                    badge.className = 'text-[10px] bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full font-extrabold';
+                    badge.innerText = '⚠️ Chưa bật Firebase Auth (Khuyến nghị nhập API Key)';
                 } else {
                     badge.className = 'text-[10px] bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full font-bold';
-                    badge.innerText = '⚡ Fallback Local Mode (Chưa nhập API Key)';
+                    badge.innerText = '⚡ Chế độ Cục bộ (Offline)';
                 }
             }
         }
@@ -1709,6 +1740,10 @@
             }
             cloudEndpointUrl = val;
             firebaseWebApiKey = loginApiKey;
+            if (firebaseWebApiKey && localStorage.getItem('macro_fb_strict_auth_v12') !== 'false') {
+                firebaseAuthStrictMode = true;
+                localStorage.setItem('macro_fb_strict_auth_v12', 'true');
+            }
             localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
             localStorage.setItem('macro_fb_api_key_v11', firebaseWebApiKey);
             const cloudEl = document.getElementById('cloudEndpointInput');
@@ -1718,8 +1753,9 @@
             updateCloudStatusBadges();
             updateFirebaseAuthModeUI();
             const pulled = await pullAllDataFromCloud(true, { fromLoginScreen: true });
+            if (typeof updateLoginGateSetupModeUI === 'function') updateLoginGateSetupModeUI();
             if (!pulled && firebaseWebApiKey) {
-                showToastNotification('Đã lưu cấu hình Cloud & Firebase API Key. Hãy nhập ID và Mật khẩu để đăng nhập và tải dữ liệu bảo mật!', '🔑');
+                showToastNotification('Đã lưu cấu hình Cloud & Firebase API Key (Chế độ Bảo mật cao). Hãy nhập ID/Email và Mật khẩu để đăng nhập!', '🔑');
             }
         }
 
@@ -2884,9 +2920,6 @@
             }
 
             modal.classList.remove('hidden');
-            if (window.currentAppLang === 'en' && typeof translateAppDomTree === 'function') {
-                translateAppDomTree(modal, 'en');
-            }
         }
 
         function closeCloudReconciliationModal() {

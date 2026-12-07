@@ -705,8 +705,8 @@ function loadSelectedProfile() {
                 <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap shrink-0">⚡ Đổi nhanh HV:</span>
                 ${accessible.map(name => {
                     const isActive = name === activeName;
-                    const safeArg = name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    return `<button type="button" onclick="quickSwitchRecentClient('${safeArg}')" class="px-2.5 py-1 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition ${isActive ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs' : 'bg-white hover:bg-orange-50 text-slate-700 hover:text-orange-700 border-slate-300'}">${isActive ? '● ' : ''}${escapeHtmlVi(name)}</button>`;
+                    const safeArg = escapeJsAttrArg(name);
+                    return `<button type="button" onclick="quickSwitchRecentClient('${safeArg}')" class="px-2.5 py-1 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 transition ${isActive ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs' : 'bg-white hover:bg-orange-50 text-slate-700 hover:text-orange-700 border-slate-300'}">${isActive ? '● ' : ''}${escapeHtml(name)}</button>`;
                 }).join('')}
             `;
         }
@@ -989,10 +989,10 @@ function loadSelectedProfile() {
                     const row = document.createElement('div');
                     row.className = 'flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200';
                     row.innerHTML = `
-                        <span class="text-slate-600">📅 ${item.date}</span>
+                        <span class="text-slate-600">📅 ${escapeHtml(item.date)}</span>
                         <div class="flex items-center gap-2">
                             ${diffTag}
-                            <strong class="text-zinc-900 font-extrabold">${item.weight} kg</strong>
+                            <strong class="text-zinc-900 font-extrabold">${escapeHtml(item.weight)} kg</strong>
                             <button type="button" onclick="removeSingleWeightLog(${origIdx})" class="text-slate-400 hover:text-rose-600 font-bold text-xs min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-slate-100 transition no-print" title="Xóa mốc này">✕</button>
                         </div>
                     `;
@@ -1271,7 +1271,7 @@ function loadSelectedProfile() {
                 const origIdx = bodyMeasurementLogs.length - 1 - revIdx;
                 return `
                     <div class="flex justify-between items-center bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-                        <span class="text-slate-500 font-medium">📅 ${item.date}</span>
+                        <span class="text-slate-500 font-medium">📅 ${escapeHtml(item.date)}</span>
                         <div class="flex items-center gap-2 text-[11px]">
                             <span>Eo: <strong class="text-zinc-900">${fmtMeas(item.waist)}</strong></span>
                             <span>Mông: <strong class="text-zinc-900">${fmtMeas(item.hip)}</strong></span>

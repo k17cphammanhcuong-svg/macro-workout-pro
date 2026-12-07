@@ -370,10 +370,10 @@
 
             keys.forEach(pName => {
                 const p = profiles[pName];
-                const savedTime = p.savedAt ? ` • Lưu lúc: ${p.savedAt}` : '';
+                const savedTime = p.savedAt ? ` • Lưu lúc: ${escapeHtml(p.savedAt)}` : '';
                 const injCount = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.length : 0;
                 const ownerBadge = (isSuperAdmin && p.ownerPt && p.ownerPt !== 'cuong8000')
-                    ? `<span class="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] px-1.5 py-0.5 rounded font-bold">🏋️ PT: ${escapeHtmlVi(p.ownerPt)}</span>`
+                    ? `<span class="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] px-1.5 py-0.5 rounded font-bold">🏋️ PT: ${escapeHtml(p.ownerPt)}</span>`
                     : '';
 
                 const row = document.createElement('div');
@@ -381,19 +381,19 @@
                 row.innerHTML = `
                     <div>
                         <div class="font-bold text-slate-800 text-xs flex flex-wrap items-center gap-1.5">
-                            <span>👤 ${escapeHtmlVi(pName)}</span>
+                            <span>👤 ${escapeHtml(pName)}</span>
                             ${ownerBadge}
                             ${injCount > 0 ? `<span class="bg-zinc-100 text-black text-[10px] px-1.5 py-0.5 rounded font-bold">🩺 ${injCount} bệnh lý</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-500 mt-0.5">
-                            Hiện tại: <strong>${p.weight || 72}kg</strong> ➔ Mục tiêu: <strong>${p.targetWeight || 68}kg</strong>${savedTime}
+                            Hiện tại: <strong>${escapeHtml(p.weight || 72)}kg</strong> ➔ Mục tiêu: <strong>${escapeHtml(p.targetWeight || 68)}kg</strong>${savedTime}
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button onclick="loadProfileFromManager(${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition">
+                        <button onclick="loadProfileFromManager('${escapeJsAttrArg(pName)}')" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition">
                             📂 Nạp dữ liệu
                         </button>
-                        <button onclick="openConfirmModal('delete_single_profile', ${JSON.stringify(pName).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold rounded-lg transition">
+                        <button onclick="openConfirmModal('delete_single_profile', '${escapeJsAttrArg(pName)}')" class="px-2.5 py-1.5 bg-zinc-50 hover:bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold rounded-lg transition">
                             🗑️ Xóa
                         </button>
                     </div>
@@ -1092,7 +1092,7 @@
                         nextReps: rec.lastReps,
                         badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-semibold">
                             <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
-                            <span>Giảm 15% tạ: <strong class="text-black ">${deloadW}kg × ${rec.lastReps}</strong> <span class="text-slate-500 ">(Chuẩn buổi trước: ${rec.lastWeight}kg)</span></span>
+                            <span>Giảm 15% tạ: <strong class="text-black ">${escapeHtml(deloadW)}kg × ${escapeHtml(rec.lastReps)}</strong> <span class="text-slate-500 ">(Chuẩn buổi trước: ${escapeHtml(rec.lastWeight)}kg)</span></span>
                         </span>`
                     };
                 }
@@ -1107,9 +1107,9 @@
                     nextWeight: nextW,
                     nextReps: rec.lastReps,
                     badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-200 px-2 py-0.5 rounded-md font-semibold">
-                        <span>⏮️ Buổi trước: <strong class="text-black ">${rec.lastWeight}kg × ${rec.lastReps}</strong></span>
+                        <span>⏮️ Buổi trước: <strong class="text-black ">${escapeHtml(rec.lastWeight)}kg × ${escapeHtml(rec.lastReps)}</strong></span>
                         <span class="text-zinc-500">•</span>
-                        <span class="text-black font-bold">🎯 Gợi ý tăng tải: <strong>${nextW}kg × ${rec.lastReps}</strong> hoặc <strong>${rec.lastWeight}kg × ${nextR}</strong></span>
+                        <span class="text-black font-bold">🎯 Gợi ý tăng tải: <strong>${escapeHtml(nextW)}kg × ${escapeHtml(rec.lastReps)}</strong> hoặc <strong>${escapeHtml(rec.lastWeight)}kg × ${nextR}</strong></span>
                     </span>`
                 };
             }
@@ -1127,7 +1127,7 @@
                         nextReps: baseR,
                         badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-semibold">
                             <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
-                            <span>Mức tạ gợi ý (-15%): <strong>~${deloadEstW}kg × ${ex.reps}</strong> <span class="text-slate-500">(Gốc: ~${estW}kg)</span></span>
+                            <span>Mức tạ gợi ý (-15%): <strong>~${escapeHtml(deloadEstW)}kg × ${escapeHtml(ex.reps)}</strong> <span class="text-slate-500">(Gốc: ~${escapeHtml(estW)}kg)</span></span>
                         </span>`
                     };
                 }
@@ -1138,7 +1138,7 @@
                     nextWeight: estW,
                     nextReps: baseR,
                     badgeHtml: `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md">
-                        <span>🎯 Mức tạ khởi điểm gợi ý (theo 1RM): <strong>~${estW}kg × ${ex.reps}</strong></span>
+                        <span>🎯 Mức tạ khởi điểm gợi ý (theo 1RM): <strong>~${escapeHtml(estW)}kg × ${escapeHtml(ex.reps)}</strong></span>
                     </span>`
                 };
             }
@@ -1300,7 +1300,7 @@
                 const isSafe = warnings.length === 0;
                 const equipBadge = typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(cand, false) : '';
                 const isOtherMachine = curEquip && cand.equipment && cand.equipment !== curEquip;
-                const safeId = String(cand.id).replace(/'/g, "\\'");
+                const safeId = escapeJsAttrArg(cand.id);
                 return `
                     <button type="button" onclick="applyBusyMachineSwap('${safeId}')" class="w-full text-left p-3 rounded-2xl border transition flex items-start justify-between gap-2.5 ${isSafe ? 'bg-slate-50 hover:bg-orange-50 border-slate-200 hover:border-orange-300' : 'bg-amber-50/60 hover:bg-amber-50 border-amber-200'}">
                         <div class="space-y-1 min-w-0">
@@ -1309,8 +1309,8 @@
                                 ${isOtherMachine ? '<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">✓ Khác máy đang bận</span>' : ''}
                                 ${!isSafe ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-extrabold">⚠️ Lưu ý chấn thương</span>' : ''}
                             </div>
-                            <div class="font-extrabold text-slate-900 text-xs leading-snug">${cand.name}</div>
-                            <div class="text-[11px] text-slate-500">🎯 ${cand.muscle} • Gợi ý ${cand.defaultSets}×${cand.defaultReps}</div>
+                            <div class="font-extrabold text-slate-900 text-xs leading-snug">${escapeHtml(cand.name)}</div>
+                            <div class="text-[11px] text-slate-500">🎯 ${escapeHtml(cand.muscle)} • Gợi ý ${escapeHtml(cand.defaultSets)}×${escapeHtml(cand.defaultReps)}</div>
                         </div>
                         <span class="px-2.5 py-1.5 rounded-xl bg-orange-600 text-white text-[11px] font-extrabold flex-shrink-0 self-center">Chọn</span>
                     </button>
@@ -1576,10 +1576,10 @@
                     prBar.classList.remove('hidden');
                     prGrid.innerHTML = prKeys.map(k => {
                         const r = exercisePrRecords[k];
-                        const shortName = (r.name || k).split('(')[0].trim();
-                        const safeKey = String(k).replace(/'/g, "\\'");
+                        const shortName = escapeHtml((r.name || k).split('(')[0].trim());
+                        const safeKey = escapeJsAttrArg(k);
                         return `<span class="bg-white border border-zinc-300 text-slate-800 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5">
-                            <span><strong>${shortName}:</strong> Đỉnh <span class="text-zinc-900 font-extrabold">${r.bestWeight}kg</span> (Gần nhất: ${r.lastWeight}kg×${r.lastReps})</span>
+                            <span><strong>${shortName}:</strong> Đỉnh <span class="text-zinc-900 font-extrabold">${escapeHtml(r.bestWeight)}kg</span> (Gần nhất: ${escapeHtml(r.lastWeight)}kg×${escapeHtml(r.lastReps)})</span>
                             <button type="button" onclick="openExerciseProgressionModal('${safeKey}')" class="px-1.5 py-0.5 bg-zinc-50 hover:bg-orange-600 text-black hover:text-white border border-zinc-200 rounded text-[10px] font-extrabold transition" title="📈 Xem biểu đồ tiến bộ của bài ${shortName}">📈 Xem biểu đồ tiến bộ</button>
                         </span>`;
                     }).join('');
@@ -1602,8 +1602,8 @@
                     if (mKeys.length > 0) {
                         exButtonsHtml = `<div class="flex flex-wrap gap-1 mt-1.5">` + mKeys.slice(0, 6).map(mk => {
                             const m = s.exerciseMetrics[mk];
-                            const shortEx = (m.name || mk).split('(')[0].trim();
-                            const safeMk = String(mk).replace(/'/g, "\\'");
+                            const shortEx = escapeHtml((m.name || mk).split('(')[0].trim());
+                            const safeMk = escapeJsAttrArg(mk);
                             return `<button type="button" onclick="openExerciseProgressionModal('${safeMk}')" class="px-2 py-0.5 bg-white hover:bg-zinc-50 text-black border border-zinc-200 rounded-md text-[10px] font-bold transition flex items-center gap-1" title="📈 Xem biểu đồ tiến bộ: ${shortEx}">📈 ${shortEx}</button>`;
                         }).join('') + `</div>`;
                     }
@@ -1612,18 +1612,18 @@
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="bg-zinc-900 text-white text-[10px] font-bold px-2 py-0.5 rounded">${s.dayLabel}</span>
-                            <strong class="text-slate-800 text-xs">${s.title}</strong>
-                            <span class="text-[11px] text-slate-400">🕒 ${s.date}</span>
-                            ${s.durationMin > 0 ? `<span class="bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">⏱️ ${s.durationMin}p</span>` : ''}
-                            ${s.newPrs > 0 ? `<span class="bg-zinc-100 text-black border border-zinc-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${s.newPrs} PR mới</span>` : ''}
+                            <span class="bg-zinc-900 text-white text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(s.dayLabel)}</span>
+                            <strong class="text-slate-800 text-xs">${escapeHtml(s.title)}</strong>
+                            <span class="text-[11px] text-slate-400">🕒 ${escapeHtml(s.date)}</span>
+                            ${s.durationMin > 0 ? `<span class="bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">⏱️ ${escapeHtml(s.durationMin)}p</span>` : ''}
+                            ${s.newPrs > 0 ? `<span class="bg-zinc-100 text-black border border-zinc-300 text-[10px] font-extrabold px-2 py-0.5 rounded-full">🏆 +${escapeHtml(s.newPrs)} PR mới</span>` : ''}
                         </div>
-                        <div class="text-[11px] text-slate-600 mt-1">${s.summary || 'Đã hoàn thành buổi tập'}</div>
+                        <div class="text-[11px] text-slate-600 mt-1">${escapeHtml(s.summary || 'Đã hoàn thành buổi tập')}</div>
                         ${exButtonsHtml}
                     </div>
                     <div class="flex items-center gap-2 self-end sm:self-center">
                         <button type="button" onclick="openExerciseProgressionModal()" class="px-2 py-1 bg-zinc-50 hover:bg-orange-600 text-black hover:text-white border border-zinc-200 rounded-lg text-[10px] font-extrabold transition whitespace-nowrap">📈 Xem biểu đồ tiến bộ</button>
-                        <span class="text-[11px] bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-bold">✓ ${s.setsDone} hiệp</span>
+                        <span class="text-[11px] bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-bold">✓ ${escapeHtml(s.setsDone)} hiệp</span>
                         <span class="text-xs bg-zinc-50 text-black border border-zinc-200 px-2.5 py-1 rounded-lg font-extrabold">${(s.tonnageKg || 0).toLocaleString('vi-VN')} kg</span>
                     </div>
                 </div>
@@ -1737,7 +1737,7 @@
                     }
                 }
 
-                const titleSafe = (rec && rec.titles.length ? rec.titles.join(' + ') : '').replace(/'/g, '').replace(/"/g, '');
+                const titleSafe = escapeHtml(rec && rec.titles.length ? rec.titles.join(' + ') : '');
                 const tonVal = rec ? rec.tonnage : 0;
                 const countVal = rec ? rec.count : 0;
                 const tooltip = isFuture
@@ -2592,22 +2592,27 @@
                     let warningHtml = '';
                     if (isFlagged) {
                         warningHtml = warnings.map(w => w.severity === 'contraindicated'
-                            ? `<div class="mt-1 text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
-                            : `<div class="mt-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg">${w.message}</div>`
+                            ? `<div class="mt-1 text-[11px] font-semibold text-rose-800 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-lg">${escapeHtml(w.message)}</div>`
+                            : `<div class="mt-1 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-lg">${escapeHtml(w.message)}</div>`
                         ).join('');
                     }
 
                     const setupNoteVal = getExerciseSetupNote(origEx);
                     const setupNoteHtml = setupNoteVal
-                        ? `<div class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-orange-50/70 border border-orange-200 px-2 py-0.5 rounded-md">📌 ${setupNoteVal.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`
+                        ? `<div class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-orange-50/70 border border-orange-200 px-2 py-0.5 rounded-md">📌 ${escapeHtml(setupNoteVal)}</div>`
                         : '';
 
                     const swapBtnHtml = (swapId && canEditWorkout)
-                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${swapId}')" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg shadow-2xs no-print">🔄 Đổi bài êm khớp</button>`
+                        ? `<button type="button" onclick="swapFlaggedExerciseInSchedule(${idx}, '${escapeJsAttrArg(swapId)}')" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg shadow-2xs no-print">🔄 Đổi bài êm khớp</button>`
                         : '';
 
-                    const safeExKey = String(ex.id || ex.name).replace(/'/g, "\\'");
-                    const safeExName = String(ex.name || '').replace(/'/g, "\\'");
+                    const safeExKey = escapeJsAttrArg(ex.id || ex.name || '');
+                    const safeExName = escapeJsAttrArg(ex.name || '');
+                    const safeExNameHtml = escapeHtml(ex.name || '');
+                    const safeExMuscleHtml = escapeHtml(ex.muscle || '');
+                    const safeExRepsHtml = escapeHtml(ex.reps || '');
+                    const safeExNoteHtml = escapeHtml(ex.note || '');
+                    const safeExSetsHtml = escapeHtml(ex.sets ?? '');
                     const overloadHint = getExerciseOverloadHint(ex);
                     const techTag = ex.techniqueTag || '';
                     const deloadBadgeHtml = isDeloadWeek
@@ -2617,10 +2622,10 @@
                         ? `<span class="px-2 py-0.5 bg-orange-600 text-white text-[10px] font-extrabold rounded-md">⚡ Express 30p</span>`
                         : '';
                     const techBadgeHtml = techTag
-                        ? `<span class="px-2 py-0.5 bg-slate-800 text-white text-[10px] font-bold rounded-md">${escapeHtmlVi(techTag)}</span>`
+                        ? `<span class="px-2 py-0.5 bg-slate-800 text-white text-[10px] font-bold rounded-md">${escapeHtml(techTag)}</span>`
                         : '';
                     const tempoRirMeta = (ex.tempo || ex.rir)
-                        ? `<span class="text-[10px] text-slate-400 font-semibold tabular-nums">${escapeHtmlVi(ex.tempo || '3-0-1-0')} · ${escapeHtmlVi(ex.rir || '1-2 RIR')}</span>`
+                        ? `<span class="text-[10px] text-slate-400 font-semibold tabular-nums">${escapeHtml(ex.tempo || '3-0-1-0')} · ${escapeHtml(ex.rir || '1-2 RIR')}</span>`
                         : '';
 
                     const primaryActionButtonsHtml = `
@@ -2643,13 +2648,17 @@
                                     const dispWeight = (isDeloadWeek && !sLog.done && sLog.weight) ? getDeloadReducedWeight(sLog.weight) : (sLog.weight || '');
                                     const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, overloadHint) : (overloadHint.nextWeight || '');
                                     const autoProgReps = overloadHint.lastReps || (String(ex.reps || '10').split('-')[0]) || '10';
+                                    const safeDispW = escapeHtml(dispWeight);
+                                    const safeAutoW = escapeHtml(autoProgW);
+                                    const safeLogReps = escapeHtml(sLog.reps || '');
+                                    const safeAutoReps = escapeHtml(autoProgReps);
                                     return `
                                     <div class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] transition ${sLog.done ? 'bg-zinc-100 border-zinc-300 text-black font-bold shadow-sm' : (isDeloadWeek ? 'bg-zinc-50 border-zinc-300 text-black' : 'bg-slate-50 border-slate-300 text-slate-700')}">
                                         <input type="checkbox" ${sLog.done ? 'checked' : ''} onchange="toggleWorkoutSetDone(${idx}, ${sIdx}, this.checked)" class="w-3.5 h-3.5 accent-zinc-900 cursor-pointer" title="Tích hoàn thành Hiệp ${sIdx + 1}">
                                         <span class="text-[10px] font-extrabold text-black">S${sIdx + 1}:</span>
-                                        <input type="text" value="${dispWeight}" placeholder="${autoProgW ? autoProgW : 'kg'}" data-suggested-weight="${autoProgW || ''}" title="${autoProgW ? 'Gợi ý tăng tạ tự động tuần này: ' + autoProgW + 'kg' : 'Nhập số kg'}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'weight', this.value)" class="auto-prog-placeholder w-12 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none">
+                                        <input type="text" value="${safeDispW}" placeholder="${safeAutoW ? safeAutoW : 'kg'}" data-suggested-weight="${safeAutoW || ''}" title="${safeAutoW ? 'Gợi ý tăng tạ tự động tuần này: ' + safeAutoW + 'kg' : 'Nhập số kg'}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'weight', this.value)" class="auto-prog-placeholder w-12 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-bold text-slate-800 outline-none">
                                         <span class="text-[9px] text-slate-400">×</span>
-                                        <input type="text" value="${sLog.reps || ''}" placeholder="${autoProgReps}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'reps', this.value)" class="auto-prog-placeholder w-10 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-semibold text-slate-700 outline-none">
+                                        <input type="text" value="${safeLogReps}" placeholder="${safeAutoReps}" oninput="updateActualSetLogValue(${idx}, ${sIdx}, 'reps', this.value)" class="auto-prog-placeholder w-10 bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[10px] font-semibold text-slate-700 outline-none">
                                     </div>
                                 `}).join('')}
                                 <div class="inline-flex items-center gap-1">
@@ -2673,7 +2682,7 @@
                             <div class="font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
                                 ${isFlagged ? (hasContraindicated ? '<span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded uppercase font-extrabold">⛔ Chống chỉ định</span>' : '<span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded font-extrabold">⚠️ Lưu ý</span>') : ''}
                                 ${typeof buildEquipmentBadgeHtml === 'function' ? buildEquipmentBadgeHtml(ex, true) : ''}
-                                <span>${ex.name}</span>
+                                <span>${safeExNameHtml}</span>
                                 ${primaryActionButtonsHtml}
                             </div>
                             ${tempoRirMeta ? `<div class="mt-0.5">${tempoRirMeta}</div>` : ''}
@@ -2681,22 +2690,22 @@
                             ${warningHtml}
                             ${setChecklistHtml}
                         </td>
-                        <td class="py-2.5 px-2 align-top text-slate-700 font-medium">${ex.muscle}</td>
+                        <td class="py-2.5 px-2 align-top text-slate-700 font-medium">${safeExMuscleHtml}</td>
                         <td class="py-2.5 px-2 align-top text-center">
                             ${isScaledSetsMode
                                 ? `<div class="flex flex-col items-center">
                                     <span class="px-2.5 py-0.5 ${isExpressWorkoutMode ? 'bg-orange-50 text-orange-700 border-orange-300' : 'bg-zinc-100 text-black border-zinc-300'} border rounded font-extrabold text-xs">${numSets}</span>
                                     ${numSets !== rawSets ? `<span class="text-[10px] text-slate-400 line-through">Gốc: ${rawSets}</span>` : ''}
                                    </div>`
-                                : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${ex.sets}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-zinc-900">`
+                                : `<input type="number" ${!canEditWorkout ? 'readonly' : ''} value="${safeExSetsHtml}" min="1" max="15" onchange="updateWorkoutItem(${idx}, 'sets', this.value); renderCurrentDayWorkout();" class="w-12 bg-white border border-slate-300 rounded p-1 text-center font-bold text-zinc-900">`
                             }
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${ex.reps}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
+                            <input type="text" ${!canEditWorkout ? 'readonly' : ''} value="${safeExRepsHtml}" oninput="updateWorkoutItem(${idx}, 'reps', this.value)" class="w-16 bg-white border border-slate-300 rounded p-1 text-center font-semibold">
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
-                            <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-40 bg-white border ${isFlagged ? (hasContraindicated ? 'border-rose-400 text-rose-800 font-bold' : 'border-amber-400 text-amber-800 font-bold') : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
-                            ${isDeloadWeek ? `<div class="text-[10px] text-black font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${overloadHint.nextWeight}kg` : ''})</div>` : ''}
+                            <input type="text" value="${safeExNoteHtml}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-40 bg-white border ${isFlagged ? (hasContraindicated ? 'border-rose-400 text-rose-800 font-bold' : 'border-amber-400 text-amber-800 font-bold') : 'border-slate-300 text-slate-700'} rounded p-1 text-center">
+                            ${isDeloadWeek ? `<div class="text-[10px] text-black font-extrabold mt-0.5">🌿 Deload RPE 6 (-15% tạ${overloadHint.nextWeight ? `: ~${escapeHtml(overloadHint.nextWeight)}kg` : ''})</div>` : ''}
                             <div>${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}</div>
                         </td>
                         <td class="py-2.5 px-2 align-top text-center">
@@ -2728,9 +2737,9 @@
                                     ${deloadBadgeHtml}
                                     ${expressBadgeHtml}
                                     ${techBadgeHtml}
-                                    <span class="text-[11px] font-semibold text-slate-500">${ex.muscle}</span>
+                                    <span class="text-[11px] font-semibold text-slate-500">${safeExMuscleHtml}</span>
                                 </div>
-                                <h4 class="text-xs font-extrabold text-slate-900 mt-1 leading-snug">${ex.name}</h4>
+                                <h4 class="text-xs font-extrabold text-slate-900 mt-1 leading-snug">${safeExNameHtml}</h4>
                                 ${tempoRirMeta ? `<div class="mt-0.5">${tempoRirMeta}</div>` : ''}
                                 ${setupNoteHtml}
                             </div>
@@ -2742,12 +2751,12 @@
                         <div class="grid grid-cols-3 gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-200 text-center text-xs">
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Sets × Reps</span>
-                                <strong class="tabular-nums ${isExpressWorkoutMode ? 'text-orange-600' : 'text-zinc-900'}">${numSets} × ${ex.reps}</strong>
+                                <strong class="tabular-nums ${isExpressWorkoutMode ? 'text-orange-600' : 'text-zinc-900'}">${numSets} × ${safeExRepsHtml}</strong>
                                 ${isScaledSetsMode && numSets !== rawSets ? `<span class="text-[9px] text-slate-400 block line-through">Gốc: ${rawSets}</span>` : ''}
                             </div>
                             <div>
                                 <span class="text-[10px] text-slate-400 block">Mức tạ / Note</span>
-                                <input type="text" value="${ex.note}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[11px] font-semibold text-slate-700 outline-none">
+                                <input type="text" value="${safeExNoteHtml}" oninput="updateWorkoutItem(${idx}, 'note', this.value)" class="w-full bg-white border border-slate-300 rounded px-1 py-0.5 text-center text-[11px] font-semibold text-slate-700 outline-none">
                                 ${buildRpeExplainChipHtml(ex.note, isDeloadWeek)}
                             </div>
                             <div class="flex flex-col justify-center">
@@ -3187,9 +3196,51 @@
             document.getElementById('fitnessShareCardModal')?.classList.add('hidden');
         }
 
+        let _html2canvasLoadPromise = null;
+        function ensureHtml2CanvasLoaded() {
+            if (typeof html2canvas !== 'undefined') return Promise.resolve(html2canvas);
+            if (_html2canvasLoadPromise) return _html2canvasLoadPromise;
+            _html2canvasLoadPromise = new Promise((resolve, reject) => {
+                const existing = document.querySelector('script[data-vendor="html2canvas"]');
+                if (existing) {
+                    existing.addEventListener('load', () => resolve(window.html2canvas), { once: true });
+                    existing.addEventListener('error', () => {
+                        _html2canvasLoadPromise = null;
+                        reject(new Error('Failed to load html2canvas'));
+                    }, { once: true });
+                    return;
+                }
+                const script = document.createElement('script');
+                script.src = './assets/vendor/html2canvas.min.js';
+                script.async = true;
+                script.setAttribute('data-vendor', 'html2canvas');
+                script.onload = () => {
+                    if (typeof html2canvas !== 'undefined') resolve(html2canvas);
+                    else {
+                        _html2canvasLoadPromise = null;
+                        reject(new Error('html2canvas unavailable after load'));
+                    }
+                };
+                script.onerror = () => {
+                    _html2canvasLoadPromise = null;
+                    reject(new Error('Failed to load html2canvas'));
+                };
+                (document.head || document.body).appendChild(script);
+            });
+            return _html2canvasLoadPromise;
+        }
+
         async function generateFitnessCardCanvas() {
             const cardEl = document.getElementById('fitnessGraphicCardCanvasArea');
             if (!cardEl) return null;
+            if (typeof html2canvas === 'undefined') {
+                try {
+                    await ensureHtml2CanvasLoaded();
+                } catch (_err) {
+                    showToastNotification('Đang ngoại tuyến, công cụ xuất ảnh tạm chưa tải được nhưng dữ liệu vẫn được lưu an toàn', '📡');
+                    return null;
+                }
+            }
             if (typeof html2canvas === 'undefined') {
                 showToastNotification('Đang ngoại tuyến, biểu đồ/xuất ảnh tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
                 return null;
