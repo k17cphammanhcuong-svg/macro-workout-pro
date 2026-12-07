@@ -1331,6 +1331,93 @@ async function verifyP2ArchitectureAndBuild() {
   verifySharedGlobalScope('sources');
 }
 
+async function verifyMealCheckoffCloudSyncFix() {
+  const freshVm = verifySharedGlobalScope('bundle');
+  const res = await vm.runInContext(`(async () => {
+    currentUser = { username: 'coach_owner', role: 'admin', actualRole: 'admin' };
+    cloudEndpointUrl = 'https://mock-rtdb.firebasedatabase.app/';
+    firebaseWebApiKey = '';
+    hasCompletedInitialCloudFetch = true;
+
+    const todayIso = getTodayLocalISODate();
+    let remoteProfile = {
+      clientName: 'HV BuaAn',
+      ownerPt: 'coach_owner',
+      weight: 70,
+      mealsCount: 4,
+      todayCheckedMeals: [],
+      todayCheckedMealsDate: todayIso,
+      nutritionUpdatedAt: Date.now() - 5000,
+      updatedAt: new Date(Date.now() - 5000).toISOString()
+    };
+
+    // Mock Firebase GET/PATCH
+    fetch = async (url, opts) => {
+      const method = (opts && opts.method) || 'GET';
+      if (method === 'GET') {
+        return { ok: true, status: 200, text: async () => JSON.stringify(remoteProfile) };
+      }
+      const patch = JSON.parse(opts.body || '{}');
+      remoteProfile = { ...remoteProfile, ...patch };
+      return { ok: true, status: 200, text: async () => JSON.stringify(patch) };
+    };
+
+    document.getElementById('clientName').value = 'HV BuaAn';
+    document.getElementById('profileList').value = 'HV BuaAn';
+    document.getElementById('mealsCount').value = '4';
+    saveProfilesSafe({ 'HV BuaAn': JSON.parse(JSON.stringify(remoteProfile)) });
+    setTodayCheckedMeals([]);
+
+    // Sequentially check Meal 1 -> Cloud sync -> Meal 2 -> Cloud sync -> Meal 3 -> Cloud sync -> Meal 4 -> Cloud sync
+    const progression = [];
+    for (let idx = 0; idx < 4; idx++) {
+      toggleMealChecked(idx);
+      await pushAllDataToCloud(false, {
+        onlyCurrentProfile: true,
+        clientName: 'HV BuaAn',
+        changedSections: ['nutrition', 'workout']
+      });
+      progression.push({
+        idx,
+        local: getTodayCheckedMeals(),
+        remote: remoteProfile.todayCheckedMeals,
+        remoteSection: remoteProfile.sections?.nutrition?.todayCheckedMeals
+      });
+    }
+
+    // Verify collectCurrentScreenState returns stamped nutritionUpdatedAt + synchronized sections
+    const screenState = collectCurrentScreenState();
+    const screenHasStampedSection = Number(screenState.nutritionUpdatedAt) > 0
+      && Array.isArray(screenState.sections?.nutrition?.todayCheckedMeals)
+      && screenState.sections.nutrition.todayCheckedMeals.length === 4;
+
+    // Verify Firebase object-array normalization & yesterday date isolation
+    const normObjMeals = normalizeCheckedMealsList({ '0': 0, '1': '2', '2': 2, '3': 'bad' });
+    applyStateToScreen({
+      clientName: 'HV BuaAn',
+      todayCheckedMeals: [0, 1],
+      todayCheckedMealsDate: '2020-01-01'
+    });
+    const afterYesterdayProfile = getTodayCheckedMeals();
+
+    return { progression, screenHasStampedSection, normObjMeals, afterYesterdayProfile };
+  })()`, freshVm);
+
+  const expectedSteps = [[0], [0, 1], [0, 1, 2], [0, 1, 2, 3]];
+  res.progression.forEach((step, i) => {
+    const exp = JSON.stringify(expectedSteps[i]);
+    if (JSON.stringify(step.local) !== exp || JSON.stringify(step.remote) !== exp || JSON.stringify(step.remoteSection) !== exp) {
+      throw new Error(`Meal check-off Cloud sync failed at step ${i + 1}: ${JSON.stringify(step)}`);
+    }
+  });
+  if (!res.screenHasStampedSection) {
+    throw new Error(`collectCurrentScreenState() did not return stamped sections: ${JSON.stringify(res)}`);
+  }
+  if (JSON.stringify(res.normObjMeals) !== '[0,2]' || res.afterYesterdayProfile.length !== 0) {
+    throw new Error(`normalizeCheckedMealsList or yesterday date guard failed: ${JSON.stringify(res)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1348,7 +1435,8 @@ async function verifyP2ArchitectureAndBuild() {
   await verifyP0SecurityHardening();
   await verifyP1StabilityAndPerfFixes(vmCtx);
   await verifyP2ArchitectureAndBuild();
-  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf & P2 architecture/build verification passed.');
+  await verifyMealCheckoffCloudSyncFix();
+  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build & meal check-off Cloud sync verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

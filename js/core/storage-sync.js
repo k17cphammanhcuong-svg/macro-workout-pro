@@ -89,6 +89,21 @@
             return normalized;
         }
 
+        function normalizeCheckedMealsList(raw) {
+            let arr = [];
+            if (Array.isArray(raw)) {
+                arr = raw;
+            } else if (raw && typeof raw === 'object') {
+                arr = Object.values(raw);
+            }
+            const seen = new Set();
+            arr.forEach(v => {
+                const n = Number(v);
+                if (Number.isInteger(n) && n >= 0 && n < 20) seen.add(n);
+            });
+            return Array.from(seen).sort((a, b) => a - b);
+        }
+
         function normalizeProfileSchema(rawProfile, fallbackName = '') {
             const p = (rawProfile && typeof rawProfile === 'object') ? { ...rawProfile } : {};
             const nowTs = Date.now();
@@ -103,6 +118,9 @@
             p.injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? p.injuryAssessments : {};
             p.painHistoryLogs = Array.isArray(p.painHistoryLogs) ? p.painHistoryLogs : [];
             p.disciplineStreakLog = Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : [];
+            if (p.todayCheckedMeals !== undefined) {
+                p.todayCheckedMeals = normalizeCheckedMealsList(p.todayCheckedMeals);
+            }
 
             p.workoutPlan = normalizeWorkoutPlanSchema(p.workoutPlan);
 
@@ -900,7 +918,7 @@
                 'socialMealTargetSlot', 'waterCupsConsumed', 'plateauCalorieAdjustment',
                 'isFemaleLutealPhaseActive', 'isFamilyMealPrepMode', 'familyMemberCount',
                 'isFriendlyMealMode', 'mealStylePreset', 'selectedSupplements',
-                'todayCheckedMeals', 'selectedInjuries', 'injuryAssessments', 'painHistoryLogs', 'clinicalNotes'
+                'todayCheckedMeals', 'todayCheckedMealsDate', 'selectedInjuries', 'injuryAssessments', 'painHistoryLogs', 'clinicalNotes'
             ],
             workout: [
                 'isDeloadWeek', 'isExpressWorkoutMode', 'exerciseSetupNotes', 'athleteTier', 'mesocycleWeek', 'rmBench', 'rmSquat', 'rmDeadlift', 'workoutPlan',
@@ -962,11 +980,11 @@
             Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                 const tsField = SECTION_TS_FIELD[sec];
                 const keys = PROFILE_SECTION_KEYS[sec];
-                const prevTs = Number(prev[tsField]) || 0;
+                const prevTs = Math.max(Number(prev[tsField]) || 0, Number(prev?.sections?.[sec]?.[tsField]) || 0);
                 const nextTs = Number(next[tsField]) || 0;
 
                 if (Array.isArray(forcedSections) && forcedSections.includes(sec)) {
-                    next[tsField] = nowTs;
+                    next[tsField] = Math.max(nowTs, prevTs + 1);
                     anySectionChanged = true;
                     return;
                 }
@@ -976,7 +994,7 @@
                 }
                 const hasDiff = keys.some(k => !areSectionFieldValuesEqual(prev[k], next[k]));
                 if (hasDiff) {
-                    next[tsField] = nowTs;
+                    next[tsField] = Math.max(nowTs, prevTs + 1);
                     anySectionChanged = true;
                 } else {
                     next[tsField] = Math.max(prevTs, nextTs) || nowTs;
@@ -988,7 +1006,27 @@
             } else if (prev.updatedAt && !next.updatedAt) {
                 next.updatedAt = prev.updatedAt;
             }
+
+            // Luôn đồng bộ lại next.sections từ dữ liệu tầng ngoài mới nhất để không bao giờ giữ bản sections cũ
+            next.sections = {
+                nutrition: extractProfileSectionPayload(next, 'nutrition'),
+                workout: extractProfileSectionPayload(next, 'workout'),
+                weightLogs: extractProfileSectionPayload(next, 'weightLogs'),
+                package: extractProfileSectionPayload(next, 'package')
+            };
             return next;
+        }
+
+        function resolveFreshSectionSource(prof, sec, tsField, baseTs) {
+            const nested = (prof && prof.sections && prof.sections[sec] && typeof prof.sections[sec] === 'object')
+                ? prof.sections[sec]
+                : null;
+            const topTs = Number(prof?.[tsField]) || 0;
+            const nestedTs = nested ? (Number(nested[tsField]) || 0) : 0;
+            if (nested && nestedTs > topTs) {
+                return { obj: nested, fallback: prof, ts: nestedTs };
+            }
+            return { obj: prof, fallback: nested || prof, ts: Math.max(topTs, nestedTs) || baseTs || 0 };
         }
 
         function mergeProfileBySectionTimestamps(localProf, cloudProf) {
@@ -997,30 +1035,27 @@
 
             const localBaseTs = localProf.updatedAt ? (new Date(localProf.updatedAt).getTime() || 0) : 0;
             const cloudBaseTs = cloudProf.updatedAt ? (new Date(cloudProf.updatedAt).getTime() || 0) : 0;
-            const merged = (cloudBaseTs >= localBaseTs)
+            const merged = (cloudBaseTs > localBaseTs)
                 ? { ...localProf, ...cloudProf }
                 : { ...cloudProf, ...localProf };
 
-            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo timestamp riêng
+            // So sánh độc lập từng nhánh (nutrition, workout, weightLogs, package) theo bản mới nhất giữa tầng ngoài & sections[sec]
             Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                 const tsField = SECTION_TS_FIELD[sec];
                 const keys = PROFILE_SECTION_KEYS[sec];
 
-                // Hỗ trợ cả cấu trúc phẳng lẫn cấu trúc nhánh con { sections: { nutrition: {...} } }
-                const localSecObj = (localProf.sections && localProf.sections[sec]) ? localProf.sections[sec] : localProf;
-                const cloudSecObj = (cloudProf.sections && cloudProf.sections[sec]) ? cloudProf.sections[sec] : cloudProf;
+                const localSrc = resolveFreshSectionSource(localProf, sec, tsField, localBaseTs);
+                const cloudSrc = resolveFreshSectionSource(cloudProf, sec, tsField, cloudBaseTs);
 
-                const lTs = Number(localSecObj[tsField] ?? localProf[tsField]) || localBaseTs || 0;
-                const cTs = Number(cloudSecObj[tsField] ?? cloudProf[tsField]) || cloudBaseTs || 0;
-
-                const winner = (cTs >= lTs) ? cloudSecObj : localSecObj;
-                const winnerFallback = (cTs >= lTs) ? cloudProf : localProf;
-                const winningTs = Math.max(cTs, lTs) || Date.now();
+                const cloudWins = cloudSrc.ts > localSrc.ts;
+                const winner = cloudWins ? cloudSrc.obj : localSrc.obj;
+                const winnerFallback = cloudWins ? cloudSrc.fallback : localSrc.fallback;
+                const winningTs = Math.max(cloudSrc.ts, localSrc.ts) || Date.now();
 
                 keys.forEach(k => {
-                    if (winner[k] !== undefined) {
+                    if (winner && winner[k] !== undefined) {
                         merged[k] = winner[k];
-                    } else if (winnerFallback[k] !== undefined) {
+                    } else if (winnerFallback && winnerFallback[k] !== undefined) {
                         merged[k] = winnerFallback[k];
                     }
                 });
@@ -1827,6 +1862,7 @@
                         ? formatCloudUserUidBranchUrl(cloudEndpointUrl, targetUid)
                         : formatCloudProfileBranchUrl(cloudEndpointUrl, clientName);
 
+                    const syncStartMealRev = (typeof window !== 'undefined' && Number(window._mealCheckRevision)) || 0;
                     let mergedFromRemote = false;
                     try {
                         const checkRes = await fetchWithSafeTimeout(primaryGetUrl, {}, 10000);
@@ -1840,10 +1876,21 @@
                         }
                     } catch (e) {}
 
+                    const mealToggledInFlight = isActiveOnScreen && ((typeof window !== 'undefined' && Number(window._mealCheckRevision)) || 0) !== syncStartMealRev;
+                    if (mealToggledInFlight && typeof getTodayCheckedMeals === 'function') {
+                        const liveMeals = getTodayCheckedMeals();
+                        const todayIso = typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+                        localProfile = stampChangedProfileSections(localProfile, {
+                            ...localProfile,
+                            todayCheckedMeals: liveMeals,
+                            todayCheckedMealsDate: todayIso
+                        }, ['nutrition']);
+                    }
+
                     profiles[clientName] = normalizeProfileSchema(localProfile, clientName);
                     saveProfilesSafe(profiles);
 
-                    if (mergedFromRemote && isActiveOnScreen && typeof applyStateToScreen === 'function') {
+                    if (mergedFromRemote && !mealToggledInFlight && isActiveOnScreen && typeof applyStateToScreen === 'function') {
                         applyStateToScreen(profiles[clientName]);
                         if (typeof calculateAll === 'function') calculateAll();
                         if (typeof renderDaySelector === 'function') renderDaySelector();

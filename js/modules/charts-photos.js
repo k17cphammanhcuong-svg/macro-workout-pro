@@ -347,6 +347,7 @@
                 dailyBioReadiness: typeof dailyBioReadiness !== 'undefined' ? { ...dailyBioReadiness } : { doms: 'good', sleep: 'good', energy: 'good', autoRegApplied: false },
                 socialMealTargetSlot: document.getElementById('socialMealTargetSlot')?.value || 'dinner',
                 todayCheckedMeals: typeof getTodayCheckedMeals === 'function' ? getTodayCheckedMeals() : [],
+                todayCheckedMealsDate: typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10),
                 disciplineStreakLog: typeof getStudentStreakLog === 'function' ? getStudentStreakLog() : [],
                 weeklyAdherenceFlags: {
                     macro: document.getElementById('chkAdhereMacro')?.checked ?? true,
@@ -376,7 +377,7 @@
                     : 'cuong8000';
             }
             if (typeof stampChangedProfileSections === 'function') {
-                stampChangedProfileSections(prevProf, stateObj);
+                return stampChangedProfileSections(prevProf, stateObj);
             }
             return stateObj;
         }
@@ -507,8 +508,17 @@
             if (p.socialMealTargetSlot && document.getElementById('socialMealTargetSlot')) {
                 document.getElementById('socialMealTargetSlot').value = p.socialMealTargetSlot;
             }
-            if (Array.isArray(p.todayCheckedMeals) && typeof setTodayCheckedMeals === 'function') {
-                setTodayCheckedMeals(p.todayCheckedMeals);
+            if (typeof setTodayCheckedMeals === 'function') {
+                const todayIso = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+                const profMealDate = String(p.todayCheckedMealsDate || '').trim();
+                if (profMealDate && profMealDate !== todayIso) {
+                    setTodayCheckedMeals([]);
+                } else if (p.todayCheckedMeals !== undefined && p.todayCheckedMeals !== null) {
+                    const normMeals = (typeof normalizeCheckedMealsList === 'function')
+                        ? normalizeCheckedMealsList(p.todayCheckedMeals)
+                        : (Array.isArray(p.todayCheckedMeals) ? p.todayCheckedMeals : []);
+                    setTodayCheckedMeals(normMeals);
+                }
             }
             if (Array.isArray(p.disciplineStreakLog) && typeof setStudentStreakLog === 'function') {
                 setStudentStreakLog(p.disciplineStreakLog);

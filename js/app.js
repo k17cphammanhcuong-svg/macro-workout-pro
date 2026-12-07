@@ -821,14 +821,18 @@
     // 2. TÍCH CHỌN HOÀN THÀNH TỪNG BỮA ĂN (MEAL CHECK-OFF)
     // =========================================================================
     function getTodayMealStorageKey() {
-        const name = document.getElementById('clientName')?.value.trim() || 'default';
+        const name = (document.getElementById('clientName')?.value || (typeof currentActiveProfileName === 'string' ? currentActiveProfileName : '') || '').trim() || 'default';
         const today = typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
         return `macro_checked_meals_${today}_${name}`;
     }
 
     function getTodayCheckedMeals() {
         try {
-            return JSON.parse(localStorage.getItem(getTodayMealStorageKey()) || '[]');
+            const parsed = JSON.parse(localStorage.getItem(getTodayMealStorageKey()) || '[]');
+            if (typeof normalizeCheckedMealsList === 'function') {
+                return normalizeCheckedMealsList(parsed);
+            }
+            return Array.isArray(parsed) ? parsed.map(Number).filter(n => Number.isInteger(n) && n >= 0) : [];
         } catch (e) {
             return [];
         }
@@ -836,7 +840,10 @@
 
     function setTodayCheckedMeals(arr) {
         try {
-            localStorage.setItem(getTodayMealStorageKey(), JSON.stringify(arr || []));
+            const clean = typeof normalizeCheckedMealsList === 'function'
+                ? normalizeCheckedMealsList(arr)
+                : (Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n >= 0) : []);
+            localStorage.setItem(getTodayMealStorageKey(), JSON.stringify(clean));
         } catch (e) {}
     }
 
@@ -851,6 +858,7 @@
         if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(prevProf, cName)) return;
 
         const checked = getTodayCheckedMeals();
+        const todayDate = typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
         const mealsTotal = Math.max(1, parseInt(document.getElementById('mealsCount')?.value) || 4);
         const waterCupsNow = typeof waterCupsConsumed !== 'undefined' ? (parseInt(waterCupsConsumed) || 0) : 0;
         const targetLiters = parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
@@ -865,11 +873,12 @@
             ? stampChangedProfileSections(prevProf, {
                 ...prevProf,
                 todayCheckedMeals: checked,
+                todayCheckedMealsDate: todayDate,
                 waterCupsConsumed: waterCupsNow,
                 disciplineStreakLog: typeof getStudentStreakLog === 'function' ? getStudentStreakLog() : (prevProf.disciplineStreakLog || []),
                 weeklyAdherenceFlags: nextFlags
             }, ['nutrition', 'workout'])
-            : { ...prevProf, todayCheckedMeals: checked, waterCupsConsumed: waterCupsNow, weeklyAdherenceFlags: nextFlags, updatedAt: new Date().toISOString() };
+            : { ...prevProf, todayCheckedMeals: checked, todayCheckedMealsDate: todayDate, waterCupsConsumed: waterCupsNow, weeklyAdherenceFlags: nextFlags, updatedAt: new Date().toISOString() };
 
         profiles[cName] = (typeof normalizeProfileSchema === 'function') ? normalizeProfileSchema(updated, cName) : updated;
         saveProfilesSafe(profiles);
@@ -888,11 +897,14 @@
     }
 
     function toggleMealChecked(mealIdx) {
+        const idx = Number(mealIdx);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        window._mealCheckRevision = (Number(window._mealCheckRevision) || 0) + 1;
         let checked = getTodayCheckedMeals();
-        if (checked.includes(mealIdx)) {
-            checked = checked.filter(i => i !== mealIdx);
+        if (checked.includes(idx)) {
+            checked = checked.filter(i => i !== idx);
         } else {
-            checked.push(mealIdx);
+            checked.push(idx);
             try {
                 if (navigator.vibrate) navigator.vibrate([60, 30, 60]);
             } catch (e) {}
