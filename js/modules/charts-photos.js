@@ -55,7 +55,8 @@
                 const p = profiles[name] || {};
                 const opt = document.createElement('option');
                 opt.value = name;
-                const ownerTag = (isSuperAdmin && p.ownerPt && p.ownerPt !== 'cuong8000') ? ` [PT: ${p.ownerPt}]` : '';
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                const ownerTag = (isSuperAdmin && p.ownerPt && String(p.ownerPt).toLowerCase() !== defaultRoot) ? ` [PT: ${p.ownerPt}]` : '';
                 opt.innerText = `${name}${ownerTag}`;
                 select.appendChild(opt);
             });
@@ -372,9 +373,10 @@
             if (prevProf && prevProf.ownerPt) {
                 stateObj.ownerPt = prevProf.ownerPt;
             } else {
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
                 stateObj.ownerPt = (typeof currentUser !== 'undefined' && currentUser && currentUser.actualRole === 'pt')
                     ? currentUser.username
-                    : 'cuong8000';
+                    : defaultRoot;
             }
             if (typeof stampChangedProfileSections === 'function') {
                 return stampChangedProfileSections(prevProf, stateObj);
@@ -766,7 +768,8 @@ function loadSelectedProfile() {
             const link = document.createElement('a');
             const dateTag = new Date().toISOString().slice(0, 10);
             link.href = blobUrl;
-            link.download = `Backup_HeThong_MacroPro_${appVerDisplay || 'latest'}_${dateTag}.json`;
+            const backupPrefix = (typeof getBrandBackupFilePrefix === 'function') ? getBrandBackupFilePrefix() : 'Backup_HeThong_MacroPro';
+            link.download = `${backupPrefix}_${appVerDisplay || 'latest'}_${dateTag}.json`;
             link.click();
             setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 4000);
             showToastNotification('Đã tải file sao lưu (.json) thành công!', '📥');

@@ -3,7 +3,9 @@
 // (IndexedDB, normalizeProfileSchema, Section-Level Merge, Offline Queue, Firebase Auth Auto-Refresh, Reconciliation)
 // =========================================================================
 
-        const DEFAULT_FIXED_FIREBASE_URL = 'https://macro-workout-pro-default-rtdb.asia-southeast1.firebasedatabase.app/';
+        const DEFAULT_FIXED_FIREBASE_URL = (typeof getDefaultCloudEndpointUrl === 'function' && getDefaultCloudEndpointUrl())
+            ? getDefaultCloudEndpointUrl()
+            : 'https://macro-workout-pro-default-rtdb.asia-southeast1.firebasedatabase.app/';
         let cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
 
         function safeJsonParse(raw, fallback) {
@@ -109,7 +111,8 @@
             const nowTs = Date.now();
 
             if (!p.clientName && fallbackName) p.clientName = fallbackName;
-            p.ownerPt = String(p.ownerPt || 'cuong8000').trim() || 'cuong8000';
+            const defaultRootAdmin = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+            p.ownerPt = String(p.ownerPt || defaultRootAdmin).trim() || defaultRootAdmin;
             p.weightLogs = Array.isArray(p.weightLogs) ? p.weightLogs : [];
             p.bodyMeasurementLogs = Array.isArray(p.bodyMeasurementLogs) ? p.bodyMeasurementLogs : [];
             p.workoutHistory = Array.isArray(p.workoutHistory) ? p.workoutHistory : [];
@@ -639,11 +642,12 @@
                 return list.filter(a => String(a.username || '').trim().toLowerCase() === me);
             }
             if (role === 'pt') {
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
                 return list.filter(a => {
                     const uname = String(a.username || '').trim().toLowerCase();
                     if (uname === me) return true;
                     if (a.role === 'admin' || a.role === 'pt') return false;
-                    return String(a.ownerPt || 'cuong8000').trim().toLowerCase() === me;
+                    return String(a.ownerPt || defaultRoot).trim().toLowerCase() === me;
                 });
             }
             return list;
@@ -654,6 +658,7 @@
             if (!currentUser) return profilesMap;
             const role = currentUser.actualRole || currentUser.role;
             if (role === 'admin') return profilesMap;
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
             const scoped = {};
             Object.keys(profilesMap).forEach(k => {
                 const prof = profilesMap[k];
@@ -663,7 +668,7 @@
                 } else if (role === 'member') {
                     if (currentUser.assignedProfile && currentUser.assignedProfile === k) scoped[k] = prof;
                 } else if (role === 'pt') {
-                    const owner = String(prof.ownerPt || 'cuong8000').trim().toLowerCase();
+                    const owner = String(prof.ownerPt || defaultRoot).trim().toLowerCase();
                     if (owner === String(currentUser.username || '').trim().toLowerCase()) scoped[k] = prof;
                 }
             });
@@ -724,7 +729,8 @@
             if (!hasCompletedInitialCloudFetch) return false;
             try {
                 await ensureValidFirebaseIdToken();
-                const safeOwner = sanitizeFirebaseKey(String(ownerKey).trim().toLowerCase()) || 'cuong8000';
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                const safeOwner = sanitizeFirebaseKey(String(ownerKey).trim().toLowerCase()) || defaultRoot;
                 const agendaUrl = appendFirebaseAuthParam(`${cleanRoot}/macro_pro_v11/ptAgendaByOwner/${encodeURIComponent(safeOwner)}.json`);
                 const res = await fetchWithSafeTimeout(agendaUrl, {
                     method: 'PATCH',

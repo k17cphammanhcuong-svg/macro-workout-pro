@@ -34,14 +34,16 @@
     }
 
     function getPtAgendaOwnerKey() {
+        const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
         const rawUser = (typeof currentUser !== 'undefined' && currentUser && currentUser.username)
             ? String(currentUser.username).trim().toLowerCase()
-            : 'cuong8000';
-        return rawUser.replace(/[^a-z0-9._-]/g, '_') || 'cuong8000';
+            : defaultRoot;
+        return rawUser.replace(/[^a-z0-9._-]/g, '_') || defaultRoot;
     }
 
     function getPtAgendaStorageKey(ownerKey = null) {
-        const safeOwner = String(ownerKey || getPtAgendaOwnerKey()).trim().toLowerCase() || 'cuong8000';
+        const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+        const safeOwner = String(ownerKey || getPtAgendaOwnerKey()).trim().toLowerCase() || defaultRoot;
         return `macro_pt_agenda_slots_v11_${safeOwner}`;
     }
 
@@ -65,8 +67,9 @@
     function getPtAgendaSlotsSafe() {
         const ownerKey = getPtAgendaOwnerKey();
         const scopedKey = getPtAgendaStorageKey(ownerKey);
+        const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
         let raw = localStorage.getItem(scopedKey);
-        if (!raw && ownerKey === 'cuong8000') {
+        if (!raw && ownerKey === defaultRoot) {
             const legacyRaw = localStorage.getItem('macro_pt_agenda_slots_v11');
             if (legacyRaw) {
                 raw = legacyRaw;
@@ -475,7 +478,8 @@
             const genderText = p.gender === 'female' ? 'Nữ' : 'Nam';
             const ageText = p.age ? `${p.age}t` : '';
             const weightText = p.weight ? `${p.weight}kg` : '';
-            const ownerBadge = (typeof isCurrentUserSuperAdmin === 'function' && isCurrentUserSuperAdmin() && p.ownerPt && p.ownerPt !== 'cuong8000') ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-extrabold">🏋️ PT: ${escapeHtmlVi(p.ownerPt)}</span>` : '';
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+            const ownerBadge = (typeof isCurrentUserSuperAdmin === 'function' && isCurrentUserSuperAdmin() && p.ownerPt && String(p.ownerPt).toLowerCase() !== defaultRoot) ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-extrabold">🏋️ PT: ${escapeHtmlVi(p.ownerPt)}</span>` : '';
             const statusTags = [
                 ownerBadge,
                 p.athleteTier === 'enhanced' ? `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[9px] font-extrabold">🟣 Pro / High-Volume</span>` : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold">🟢 Natural</span>`,
@@ -870,11 +874,12 @@
                 const profiles = getProfiles();
                 const existingP = profiles[activeName];
                 if (!existingP || typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(existingP, activeName)) {
+                    const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
                     const nextState = {
                         ...(existingP || {}),
                         ...collectCurrentScreenState(),
                         clientName: activeName,
-                        ownerPt: existingP?.ownerPt || (typeof isCurrentUserPtOnly === 'function' && isCurrentUserPtOnly() ? currentUser?.username : 'cuong8000'),
+                        ownerPt: existingP?.ownerPt || (typeof isCurrentUserPtOnly === 'function' && isCurrentUserPtOnly() ? currentUser?.username : defaultRoot),
                         uid: existingP?.uid || ''
                     };
                     const changedSecs = (typeof detectChangedSectionsBetween === 'function')

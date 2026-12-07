@@ -9,6 +9,7 @@ const DIST_DIR = path.join(ROOT, 'assets', 'dist');
 
 // Authoritative load order for the modular source files (shared global scope)
 const JS_MODULE_FILES = [
+  'js/config/brand-config.js',
   'js/data/static-data.js',
   'js/core/storage-sync.js',
   'js/modules/pt-analytics.js',

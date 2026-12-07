@@ -1418,6 +1418,125 @@ async function verifyMealCheckoffCloudSyncFix() {
   }
 }
 
+async function verifyPhase1WhiteLabelAndStreamlining() {
+  // 1. Ensure no executable hardcoded 'cuong8000' remains outside js/config/brand-config.js
+  const moduleFilesToScan = [
+    'js/core/storage-sync.js',
+    'js/modules/auth-accounts.js',
+    'js/modules/pt-analytics.js',
+    'js/modules/charts-photos.js',
+    'js/modules/gym-companion.js',
+    'js/modules/workout-engine.js',
+    'js/modules/nutrition-macros.js',
+    'js/modules/focus-workout.js',
+    'js/app.js'
+  ];
+  for (const rel of moduleFilesToScan) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    const codeLines = code.split(/\r?\n/).filter((line) => !/^\s*\/\//.test(line));
+    if (codeLines.some((line) => line.includes("'cuong8000'") || line.includes('"cuong8000"'))) {
+      throw new Error(`Hardcoded 'cuong8000' literal found outside brand-config.js in ${rel}`);
+    }
+  }
+
+  // 2. Verify centralized brand config, consolidated SUB_TAB_CONFIG (13 content + 3 settings = 16), legacy aliases & Quick Onboard
+  const freshVm = verifySharedGlobalScope('bundle');
+  const res = await vm.runInContext(`(async () => {
+    const brandSnap = {
+      appName: getBrandAppName(),
+      rootAdmin: getDefaultRootAdminUsername(),
+      signature: getBrandCoachSignature(),
+      cloudUrl: getDefaultCloudEndpointUrl(),
+      translateDefault: isBrandFeatureEnabled('enableGoogleTranslate'),
+      voiceDefault: isBrandFeatureEnabled('enableVoiceInput'),
+      familyDefault: isBrandFeatureEnabled('enableFamilyMealPrep'),
+      loginCloudDefault: isBrandFeatureEnabled('showCloudConfigOnLogin')
+    };
+
+    applyBrandConfigToDom();
+    const hiddenByDefault = {
+      langBtn: document.getElementById('btnLangToggle').classList.contains('hidden'),
+      menuLangBtn: document.getElementById('btnMenuLangToggle').classList.contains('hidden'),
+      voiceBtn: document.getElementById('btnVoiceLogNextSet').classList.contains('hidden'),
+      familyBar: document.getElementById('familyMealPrepControlBar').classList.contains('hidden')
+    };
+
+    const subTabCounts = {};
+    let contentSubTabsTotal = 0;
+    Object.keys(SUB_TAB_CONFIG).forEach((t) => {
+      const len = SUB_TAB_CONFIG[t].items.length;
+      subTabCounts[t] = len;
+      if (t !== 'settings') contentSubTabsTotal += len;
+    });
+
+    const aliasChecks = {
+      n1: resolveSubTabKey('nutrition', 'n1'),
+      w3: resolveSubTabKey('workout', 'w3'),
+      c3: resolveSubTabKey('cost', 'c3'),
+      a7: resolveSubTabKey('analytics', 'a7'),
+      a5: resolveSubTabKey('analytics', 'a5'),
+      s2: resolveSubTabKey('settings', 's2')
+    };
+
+    // Quick Onboard Client workflow test
+    currentUser = { username: 'admin_pt', role: 'admin', actualRole: 'admin' };
+    cloudEndpointUrl = '';
+    firebaseApiKey = '';
+    openQuickOnboardClientModal();
+    document.getElementById('qoClientName').value = 'Anh Tuấn Test';
+    onQuickOnboardNameInput();
+    const autoSlugUser = document.getElementById('qoUsername').value;
+    document.getElementById('qoPassword').value = 'TestPass99';
+    document.getElementById('qoGoal').value = '-300';
+    document.getElementById('qoWorkoutTpl').value = 'ul';
+    document.getElementById('qoPackageSessions').value = '18';
+    await submitQuickOnboardClient({ preventDefault() {} });
+
+    const profs = getProfiles();
+    const createdProf = profs['Anh Tuấn Test'];
+    const createdAcc = userAccounts.find((a) => a.username === autoSlugUser);
+    const zaloWelcome = document.getElementById('quickOnboardZaloMessage').value || '';
+
+    return {
+      brandSnap,
+      hiddenByDefault,
+      subTabCounts,
+      contentSubTabsTotal,
+      aliasChecks,
+      autoSlugUser,
+      hasCreatedProfile: !!createdProf,
+      createdPkgTotal: createdProf?.ptPackage?.totalSessions,
+      hasCreatedAcc: !!createdAcc && createdAcc.role === 'member' && createdAcc.assignedProfile === 'Anh Tuấn Test',
+      zaloHasClient: zaloWelcome.includes('Anh Tuấn Test'),
+      zaloHasUser: zaloWelcome.includes(autoSlugUser),
+      zaloNoApiKeyLeak: !zaloWelcome.includes('AIza')
+    };
+  })()`, freshVm);
+
+  if (!res.brandSnap.appName || !res.brandSnap.rootAdmin || res.brandSnap.translateDefault || res.brandSnap.voiceDefault || res.brandSnap.familyDefault) {
+    throw new Error(`Phase 1 brand-config defaults invalid: ${JSON.stringify(res.brandSnap)}`);
+  }
+  if (!res.hiddenByDefault.langBtn || !res.hiddenByDefault.menuLangBtn || !res.hiddenByDefault.voiceBtn || !res.hiddenByDefault.familyBar) {
+    throw new Error(`Phase 1 applyBrandConfigToDom failed to hide secondary controls: ${JSON.stringify(res.hiddenByDefault)}`);
+  }
+  if (res.contentSubTabsTotal !== 13 || res.subTabCounts.settings !== 3) {
+    throw new Error(`Phase 1 SUB_TAB_CONFIG expected 13 content + 3 settings sub-tabs, got: ${JSON.stringify(res.subTabCounts)}`);
+  }
+  if (
+    res.aliasChecks.n1 !== 'n_setup' ||
+    res.aliasChecks.w3 !== 'w_tools' ||
+    res.aliasChecks.c3 !== 'c1' ||
+    res.aliasChecks.a7 !== 'a1' ||
+    res.aliasChecks.a5 !== 'a4' ||
+    res.aliasChecks.s2 !== 's3'
+  ) {
+    throw new Error(`Phase 1 SUB_TAB_LEGACY_ALIASES mismatch: ${JSON.stringify(res.aliasChecks)}`);
+  }
+  if (!res.hasCreatedProfile || res.createdPkgTotal !== 18 || !res.hasCreatedAcc || !res.zaloHasClient || !res.zaloHasUser || !res.zaloNoApiKeyLeak) {
+    throw new Error(`Phase 1 Quick Onboard Client workflow failed: ${JSON.stringify(res)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1436,7 +1555,8 @@ async function verifyMealCheckoffCloudSyncFix() {
   await verifyP1StabilityAndPerfFixes(vmCtx);
   await verifyP2ArchitectureAndBuild();
   await verifyMealCheckoffCloudSyncFix();
-  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build & meal check-off Cloud sync verification passed.');
+  await verifyPhase1WhiteLabelAndStreamlining();
+  console.log('Global-scope (bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build, meal check-off Cloud sync & Phase 1 white-label/streamlining verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

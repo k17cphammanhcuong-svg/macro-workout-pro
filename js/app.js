@@ -6,6 +6,7 @@
         // KHỞI CHẠY ỨNG DỤNG KHI TẢI TRANG
         // =========================================================================
         window.onload = async function() {
+            if (typeof applyBrandConfigToDom === 'function') applyBrandConfigToDom();
             if (typeof syncAppVersionBadges === 'function') syncAppVersionBadges();
             if (typeof markNoTranslateGymTerms === 'function') markNoTranslateGymTerms(document);
             initDarkModeStartup();
@@ -444,18 +445,14 @@
         const SUB_TAB_CONFIG = {
             nutrition: {
                 items: [
-                    { key: 'n4', num: '', icon: '', label: 'Thực đơn & Macro', labelEn: 'Meal Plan & Macro', ids: ['cardMacroTargetSummary', 'cardMealByMealPlan'] },
-                    { key: 'n3', num: '', icon: '', label: 'Tùy chỉnh Thực phẩm', labelEn: 'Food Builder', ids: ['cardFoodBuilder'] },
-                    { key: 'n2', num: '', icon: '', label: 'Tỷ lệ Macro', labelEn: 'Macro Ratios', ids: ['cardMacroSliders', 'cardMacroTargetSummary'] },
-                    { key: 'n1', num: '', icon: '', label: 'Chỉ số TDEE', labelEn: 'Body & TDEE', ids: ['cardBodyMetrics'] }
+                    { key: 'n4', num: '', icon: '', label: 'Thực đơn hôm nay', labelEn: 'Today Meal Plan', ids: ['cardMacroTargetSummary', 'cardMealByMealPlan'] },
+                    { key: 'n_setup', num: '', icon: '', label: 'Thiết lập TDEE & Thực phẩm', labelEn: 'TDEE & Food Setup', ids: ['cardBodyMetrics', 'cardMacroSliders', 'cardMacroTargetSummary', 'cardFoodBuilder'] }
                 ],
                 grids: [['nutritionLeftTechCol', 'nutritionRightMainCol']]
             },
             injury: {
                 items: [
-                    { key: 'i1', num: '', icon: '', label: 'Sàng lọc VAS', labelEn: 'VAS Screening', ids: ['injuryCheckboxContainer', 'injuryNotesRpeBlock'] },
-                    { key: 'i4', num: '', icon: '', label: 'Prehab Phục hồi', labelEn: 'Prehab Drills', ids: ['injuryPrehabProtocolBlock'] },
-                    { key: 'i3', num: '', icon: '', label: 'Bài cần lưu ý', labelEn: 'Flagged Exercises', ids: ['injuryAffectedBlock'] },
+                    { key: 'i1', num: '', icon: '', label: 'Sàng lọc & Phục hồi', labelEn: 'Screening & Prehab', ids: ['injuryCheckboxContainer', 'injuryNotesRpeBlock', 'injuryAffectedBlock', 'injuryPrehabProtocolBlock'] },
                     { key: 'i5', num: '', icon: '', label: 'Nhật ký đau', labelEn: 'Pain Trend Log', ids: ['painTrendLogBlock'] }
                 ],
                 grids: []
@@ -463,50 +460,64 @@
             workout: {
                 items: [
                     { key: 'w1', num: '', icon: '', label: 'Lịch tập', labelEn: 'Schedule', ids: ['activeInjuryBannerWorkout', 'cardWorkoutSchedule'] },
-                    { key: 'w2', num: '', icon: '', label: 'Tính 1RM', labelEn: '1RM Calc', ids: ['card1RMCalculator'], autoOpen: ['card1RMCalculator'] },
-                    { key: 'w3', num: '', icon: '', label: 'Volume Tuần', labelEn: 'Volume Radar', ids: ['weeklyVolumeMiniDashboard'], autoOpen: ['weeklyVolumeMiniDashboard'] },
                     { key: 'w4', num: '', icon: '', label: 'Lịch sử & PR', labelEn: 'History & PR', ids: ['cardWorkoutSessionHistory'], autoOpen: ['cardWorkoutSessionHistory'] },
-                    { key: 'w5', num: '', icon: '', label: () => `Thư viện (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, labelEn: () => `Library (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, ids: ['cardExerciseLibrary'], autoOpen: ['cardExerciseLibrary'] }
+                    { key: 'w_tools', num: '', icon: '', label: () => `Thư viện & Công cụ (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, labelEn: () => `Library & Tools (${(typeof EXERCISE_LIBRARY !== 'undefined' && EXERCISE_LIBRARY.length) || 90})`, ids: ['card1RMCalculator', 'weeklyVolumeMiniDashboard', 'cardExerciseLibrary'], autoOpen: ['cardExerciseLibrary'] }
                 ],
                 grids: []
             },
             cost: {
                 items: [
                     { key: 'c2', num: '', icon: '', label: 'Cân nặng & Sức mạnh', labelEn: 'Weight & Strength', ids: ['cardWeightTracker', 'cardWorkoutHeatmap12W', 'cardStrengthProgressChart'] },
-                    { key: 'c1', num: '', icon: '', label: 'Ảnh Check-in', labelEn: 'Check-in', ids: ['cardCheckinBeforeAfter'] },
-                    { key: 'c3', num: '', icon: '', label: 'Số đo 3 vòng', labelEn: 'Measurements', ids: ['cardBodyMeasurements'] },
-                    { key: 'c4', num: '', icon: '', label: 'Chi phí 7 ngày', labelEn: '7-Day Cost', ids: ['cardShoppingCost'] },
-                    { key: 'c5', num: '', icon: '', label: 'Đơn giá', labelEn: 'Unit Prices', ids: ['cardPriceEditor'], autoOpen: ['cardPriceEditor'] }
+                    { key: 'c1', num: '', icon: '', label: 'Ảnh & Số đo', labelEn: 'Photos & Measurements', ids: ['cardCheckinBeforeAfter', 'cardBodyMeasurements'] },
+                    { key: 'c4', num: '', icon: '', label: 'Đi chợ & Chi phí', labelEn: 'Shopping & Cost', ids: ['cardShoppingCost', 'cardPriceEditor'], autoOpen: ['cardShoppingCost'] }
                 ],
                 grids: [['costLeftCol', 'costRightCol']]
             },
             settings: {
                 items: [
-                    { key: 's1', num: '', icon: '', label: 'Đồng bộ Cloud', labelEn: 'Cloud Sync', ids: ['cardCloudSync', 'cardAdminEmergencyBackup'] },
-                    { key: 's3', num: '', icon: '', label: 'Tài khoản', labelEn: 'Accounts', ids: ['cardAccountsManager'] },
-                    { key: 's2', num: '', icon: '', label: 'Phân quyền', labelEn: 'Permissions', ids: ['cardPermissionsMatrix'] },
+                    { key: 's3', num: '', icon: '', label: 'Tài khoản & Quyền', labelEn: 'Accounts & RBAC', ids: ['cardAccountsManager', 'cardPermissionsMatrix'] },
+                    { key: 's1', num: '', icon: '', label: 'Cloud & Sao lưu', labelEn: 'Cloud & Backup', ids: ['cardCloudSync', 'cardAdminEmergencyBackup'] },
                     { key: 's4', num: '', icon: '', label: 'Nhật ký', labelEn: 'Audit Logs', ids: ['cardAuditLogs'] }
                 ],
                 grids: [['cardPermissionsMatrix', 'cardAccountsManager']]
             },
             analytics: {
                 items: [
-                    { key: 'a1', num: '', icon: '', label: 'Điều hành & Ca dạy', labelEn: 'Command & Agenda', ids: ['cardPtCommandCenter'] },
-                    { key: 'a2', num: '', icon: '', label: 'Vòng đời Gói', labelEn: 'Package Lifecycle', ids: ['biPanel1PackageLifecycle'] },
-                    { key: 'a3', num: '', icon: '', label: 'Tài chính', labelEn: 'Finance & Burn', ids: ['biPanel2RevenueBurnRate'] },
-                    { key: 'a4', num: '', icon: '', label: 'Kỷ luật 7 ngày', labelEn: 'Adherence Matrix', ids: ['biPanel3AdherenceMatrix'] },
-                    { key: 'a5', num: '', icon: '', label: 'Bảng vàng PR', labelEn: 'PR Leaderboard', ids: ['biPanel4PrLeaderboard'] },
-                    { key: 'a6', num: '', icon: '', label: 'Radar Sức khỏe', labelEn: 'Health Watch', ids: ['biPanel5HealthWatch'] },
-                    { key: 'a7', num: '', icon: '', label: 'Hoạt động', labelEn: 'Live Feed', ids: ['biPanel6RealtimeFeed'] }
+                    { key: 'a1', num: '', icon: '', label: 'Điều hành & Hoạt động', labelEn: 'Command & Live Feed', ids: ['cardPtCommandCenter', 'biPanel6RealtimeFeed'] },
+                    { key: 'a4', num: '', icon: '', label: 'Kỷ luật & Sức khỏe', labelEn: 'Adherence & Health', ids: ['biPanel3AdherenceMatrix', 'biPanel5HealthWatch', 'biPanel4PrLeaderboard'] },
+                    { key: 'a2', num: '', icon: '', label: 'Gói tập & Doanh thu', labelEn: 'Packages & Revenue', ids: ['biPanel1PackageLifecycle', 'biPanel2RevenueBurnRate'] }
                 ],
                 grids: []
             }
         };
 
+        const SUB_TAB_LEGACY_ALIASES = {
+            nutrition: { n1: 'n_setup', n2: 'n_setup', n3: 'n_setup', n4: 'n4' },
+            injury: { i1: 'i1', i3: 'i1', i4: 'i1', i5: 'i5' },
+            workout: { w1: 'w1', w2: 'w_tools', w3: 'w_tools', w4: 'w4', w5: 'w_tools' },
+            cost: { c1: 'c1', c2: 'c2', c3: 'c1', c4: 'c4', c5: 'c4' },
+            settings: { s1: 's1', s2: 's3', s3: 's3', s4: 's4' },
+            analytics: { a1: 'a1', a2: 'a2', a3: 'a2', a4: 'a4', a5: 'a4', a6: 'a4', a7: 'a1' }
+        };
+
+        function resolveSubTabKey(tab, rawKey) {
+            const aliases = SUB_TAB_LEGACY_ALIASES[tab];
+            if (aliases && rawKey && aliases[rawKey]) return aliases[rawKey];
+            return rawKey;
+        }
+
         let activeSubTabs = (() => {
-            const defaults = { nutrition: 'n4', injury: 'i1', workout: 'w1', cost: 'c2', settings: 's1', analytics: 'a1' };
-            try { return { ...defaults, ...(JSON.parse(localStorage.getItem('macro_subtabs_v125') || '{}')) }; }
-            catch (e) { return defaults; }
+            const defaults = { nutrition: 'n4', injury: 'i1', workout: 'w1', cost: 'c2', settings: 's3', analytics: 'a1' };
+            try {
+                const saved = JSON.parse(localStorage.getItem('macro_subtabs_v125') || '{}');
+                const merged = { ...defaults };
+                Object.keys(defaults).forEach(t => {
+                    if (saved && saved[t]) merged[t] = resolveSubTabKey(t, saved[t]);
+                });
+                return merged;
+            } catch (e) {
+                return defaults;
+            }
         })();
 
         function renderSubTabBars() {
@@ -617,7 +628,7 @@
                 return true;
             };
             const available = cfg.items.filter(it => it.ids.some(id => isBlockAvailable(document.getElementById(id))));
-            let activeKey = activeSubTabs[tab];
+            let activeKey = resolveSubTabKey(tab, activeSubTabs[tab]);
             if (!available.some(it => it.key === activeKey)) activeKey = (available[0] || cfg.items[0]).key;
             activeSubTabs[tab] = activeKey;
 
@@ -631,6 +642,11 @@
                 const el = document.getElementById(id);
                 if (el) el.classList.toggle('subtab-hidden', !activeIds.has(id));
             });
+
+            const barEl = document.getElementById('subTabBar_' + tab);
+            if (barEl) {
+                barEl.classList.toggle('hidden', available.length <= 1);
+            }
 
             cfg.items.forEach(it => {
                 const isActive = it.key === activeKey;
@@ -670,18 +686,19 @@
 
         function switchSubTab(tab, key, opts = {}) {
             if (!SUB_TAB_CONFIG[tab]) return;
-            activeSubTabs[tab] = key;
+            const resolvedKey = resolveSubTabKey(tab, key);
+            activeSubTabs[tab] = resolvedKey;
             try { localStorage.setItem('macro_subtabs_v125', JSON.stringify(activeSubTabs)); } catch (e) {}
             applySubTab(tab);
 
-            // Biểu đồ Chart.js vẽ khi đang bị ẩn sẽ có kích thước 0 → vẽ lại khi mở tab con 4.2
-            if (key === 'a1' && typeof renderPtCommandCenterUI === 'function') {
+            // Biểu đồ Chart.js vẽ khi đang bị ẩn sẽ có kích thước 0 → vẽ lại khi mở tab con tương ứng
+            if (resolvedKey === 'a1' && typeof renderPtCommandCenterUI === 'function') {
                 renderPtCommandCenterUI();
             }
-            if (tab === 'analytics' && key !== 'a1' && typeof renderPtAnalyticsBiDashboard === 'function') {
+            if (tab === 'analytics' && typeof renderPtAnalyticsBiDashboard === 'function') {
                 renderPtAnalyticsBiDashboard();
             }
-            if (key === 'c2') {
+            if (resolvedKey === 'c2') {
                 if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
                 setTimeout(() => {
                     try { if (typeof renderWeightChart === 'function') renderWeightChart(); } catch (e) {}
@@ -689,25 +706,25 @@
                     window.dispatchEvent(new Event('resize'));
                 }, 30);
             }
-            if (key === 'c3') {
+            if (resolvedKey === 'c1') {
                 setTimeout(() => {
                     try { if (typeof renderBodyMeasurementsTrendChart === 'function') renderBodyMeasurementsTrendChart(); } catch (e) {}
                     window.dispatchEvent(new Event('resize'));
                 }, 30);
             }
-            if (key === 's4' && typeof renderAuditLogsUI === 'function') {
+            if (resolvedKey === 's4' && typeof renderAuditLogsUI === 'function') {
                 renderAuditLogsUI();
             }
-            if (key === 'w3' && typeof renderWeeklyVolumeDashboard === 'function') {
+            if (resolvedKey === 'w_tools' && typeof renderWeeklyVolumeDashboard === 'function') {
                 try { renderWeeklyVolumeDashboard(); } catch (e) {}
             }
-            if (key === 'w1' && typeof renderDaySelector === 'function') {
+            if (resolvedKey === 'w1' && typeof renderDaySelector === 'function') {
                 try { renderDaySelector(); } catch (e) {}
             }
 
             if (!opts.silentScroll) {
                 const bar = document.getElementById('subTabBar_' + tab);
-                const btn = document.getElementById('subTabBtn_' + key);
+                const btn = document.getElementById('subTabBtn_' + resolvedKey);
                 try { btn && btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
                 if (bar && bar.getBoundingClientRect().top < 0) {
                     window.scrollTo({ top: window.scrollY + bar.getBoundingClientRect().top - 80, behavior: 'smooth' });

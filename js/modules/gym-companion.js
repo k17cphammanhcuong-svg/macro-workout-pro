@@ -242,9 +242,10 @@
 
             const state = collectCurrentScreenState();
             state.clientName = name;
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
             state.ownerPt = (prevProfile && prevProfile.ownerPt)
                 ? prevProfile.ownerPt
-                : (isCurrentUserPtOnly() ? currentUser.username : 'cuong8000');
+                : (isCurrentUserPtOnly() ? currentUser.username : defaultRoot);
             if (prevProfile && prevProfile.uid && !state.uid) state.uid = prevProfile.uid;
             // 1. Đảm bảo deep-clone weeklyWorkoutPlan vào profiles[clientName].workoutPlan và đóng dấu thời gian cho mọi nhánh thay đổi
             state.workoutPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
@@ -372,7 +373,8 @@
                 const p = profiles[pName];
                 const savedTime = p.savedAt ? ` • Lưu lúc: ${escapeHtml(p.savedAt)}` : '';
                 const injCount = Array.isArray(p.selectedInjuries) ? p.selectedInjuries.length : 0;
-                const ownerBadge = (isSuperAdmin && p.ownerPt && p.ownerPt !== 'cuong8000')
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                const ownerBadge = (isSuperAdmin && p.ownerPt && String(p.ownerPt).toLowerCase() !== defaultRoot)
                     ? `<span class="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] px-1.5 py-0.5 rounded font-bold">🏋️ PT: ${escapeHtml(p.ownerPt)}</span>`
                     : '';
 
@@ -518,7 +520,7 @@
             if (action === 'clear_account_password' && target !== null && target !== undefined) {
                 const acc = userAccounts[target];
                 if (!acc) return;
-                if (acc.username === 'cuong8000') {
+                if (typeof isRootAdminUsername === 'function' ? isRootAdminUsername(acc.username) : false) {
                     showToastNotification('⛔ Không thể xóa mật khẩu Admin gốc — hãy dùng 🔑 Sửa MK!', '🔒');
                     return;
                 }
@@ -542,7 +544,7 @@
             if (action === 'delete_user_account' && target !== null && target !== undefined) {
                 const acc = userAccounts[target];
                 if (!acc) return;
-                if (acc.username === 'cuong8000') {
+                if (typeof isRootAdminUsername === 'function' ? isRootAdminUsername(acc.username) : false) {
                     showToastNotification('⛔ Không thể xóa tài khoản Admin gốc!', '🔒');
                     return;
                 }
@@ -2192,7 +2194,7 @@
                 ...(d.prList.length > 0 ? [`🔥 Kỷ lục PR mới: ${d.prList.join(' | ')}`] : []),
                 `---`,
                 ...d.exerciseLines.map((l, i) => `${i + 1}. ${l.name}: ${l.done}/${l.total} hiệp (${l.bestText})`),
-                `💪 Gửi từ Macro & Workout Pro`
+                `💪 Gửi từ ${typeof getBrandCoachSignature === 'function' ? getBrandCoachSignature() : 'Macro & Workout Pro'}`
             ];
             const txt = lines.join('\n');
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3489,7 +3491,7 @@
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #18181b; padding-bottom:8px; margin-bottom:10px;">
                         <div>
                             <div style="font-size:16px; font-weight:900; color:#0f172a; letter-spacing:-0.02em;">PHIẾU KẾ HOẠCH DINH DƯỠNG &amp; ĐI CHỢ 7 NGÀY (TRANG 1/2)</div>
-                            <div style="font-size:10.5px; color:#475569; font-weight:600;">Hệ thống Macro &amp; Workout Pro • Thiết kế cá nhân hóa cho Học viên</div>
+                            <div style="font-size:10.5px; color:#475569; font-weight:600;">Hệ thống ${esc(typeof getBrandCoachSignature === 'function' ? getBrandCoachSignature() : 'Macro & Workout Pro')} • Thiết kế cá nhân hóa cho Học viên</div>
                         </div>
                         <div style="text-align:right; font-size:10px; color:#334155;">
                             <div><strong>Học viên:</strong> <span style="color:#18181b; font-weight:800; font-size:12px;">${esc(studentName.toUpperCase())}</span></div>

@@ -68,12 +68,18 @@
         function isCurrentUserAdmin() {
             return isCurrentUserCoachOrAdmin();
         }
+        function isRootAdminUsername(username) {
+            const u = String(username || '').trim().toLowerCase();
+            const root = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+            return !!u && u === root;
+        }
         function canCurrentUserAccessProfile(profileObj, profileName = '') {
             if (!currentUser) return false;
             if (currentUser.actualRole === 'admin') return true;
             if (currentUser.actualRole === 'pt') {
                 if (!profileObj || typeof profileObj !== 'object') return false;
-                const owner = String(profileObj.ownerPt || 'cuong8000').trim().toLowerCase();
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                const owner = String(profileObj.ownerPt || defaultRoot).trim().toLowerCase();
                 return owner === String(currentUser.username || '').trim().toLowerCase();
             }
             if (currentUser.actualRole === 'member' || currentUser.role === 'member') {
@@ -127,7 +133,7 @@
             userAccounts = userAccounts.filter(a => a && typeof a === 'object' && a.username);
 
             // Giữ nguyên vai trò admin cho tài khoản gốc nếu đã tồn tại trong dữ liệu cục bộ/Cloud (tuyệt đối không nhúng mật khẩu cứng)
-            const adminIdx = userAccounts.findIndex(a => String(a.username || '').trim().toLowerCase() === 'cuong8000');
+            const adminIdx = userAccounts.findIndex(a => isRootAdminUsername(a.username));
             if (adminIdx !== -1) {
                 userAccounts[adminIdx].role = 'admin';
             }
@@ -301,7 +307,7 @@
             // Không bao giờ tin cậy actualRole nâng quyền tự ý ghi trong localStorage nếu không khớp tài khoản đã xác thực
             const authoritativeRole = matchedAcc
                 ? (matchedAcc.role || 'member')
-                : (unameNorm === 'cuong8000' && hasFbAuthSession ? 'admin' : 'member');
+                : (isRootAdminUsername(unameNorm) && hasFbAuthSession ? 'admin' : 'member');
             currentUser = {
                 ...(matchedAcc || {}),
                 ...parsed,
@@ -645,7 +651,7 @@
             const currentName = (currentUser && currentUser.displayName) || (currentUser && currentUser.username) || document.getElementById('clientName')?.value || '';
             const nameInput = document.getElementById('intakeClientName');
             if (nameInput) {
-                nameInput.value = (currentName === 'cuong8000') ? '' : currentName;
+                nameInput.value = isRootAdminUsername(currentName) ? '' : currentName;
             }
 
             if (document.getElementById('gender')) document.getElementById('intakeGender').value = document.getElementById('gender').value || 'male';
@@ -863,7 +869,7 @@
                 ? existingByUser
                 : null;
             if (!found && fbAuthResult && fbAuthResult.idToken) {
-                const inferredRole = (uLower === 'cuong8000') ? 'admin' : 'member';
+                const inferredRole = isRootAdminUsername(uLower) ? 'admin' : 'member';
                 const inferredEmail = (typeof isValidEmailAddress === 'function' && isValidEmailAddress(uLower) && !uLower.endsWith('@macropro.app')) ? uLower : '';
                 found = {
                     username: inferredEmail ? uLower.split('@')[0] : u,
@@ -1036,6 +1042,7 @@
             document.getElementById('cardAuditLogs')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('cardPermissionsMatrix')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('cardAdminEmergencyBackup')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
+            document.getElementById('btnMenuCloudCompare')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('btnDataManagerDeleteAll')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
             document.getElementById('btnDataManagerFactoryReset')?.classList.toggle('hidden', !isEffectiveSuperAdminView);
 
@@ -1997,7 +2004,8 @@
             if (acc.assignedProfile) {
                 const allProfs = getProfiles();
                 const prof = allProfs[acc.assignedProfile];
-                if (prof && String(prof.ownerPt || 'cuong8000').trim().toLowerCase() === myPt) return true;
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                if (prof && String(prof.ownerPt || defaultRoot).trim().toLowerCase() === myPt) return true;
             }
             return false;
         }
@@ -2148,7 +2156,7 @@
             assertPermission('manage_accounts');
             const acc = userAccounts[idx];
             if (!acc) return;
-            if (acc.username === 'cuong8000') {
+            if (isRootAdminUsername(acc.username)) {
                 showToastNotification('🔒 Không thể xóa trắng mật khẩu của Admin gốc! Hãy dùng nút "🔑 Sửa MK" để đổi mật khẩu mới.', '🔒');
                 return;
             }
@@ -2347,7 +2355,8 @@
                 if (isPtScope && !isAccountOwnedByCurrentPt(acc)) return;
                 renderedCount++;
 
-                const isRootAdmin = acc.username === 'cuong8000';
+                const isRootAdmin = isRootAdminUsername(acc.username);
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
                 const tr = document.createElement('tr');
                 const uidText = acc.uid
                     ? `<span class="ml-1.5 text-[10px] font-mono text-slate-400" title="Firebase Auth UID: ${escapeHtmlVi(acc.uid)}">UID:${escapeHtmlVi(String(acc.uid).slice(0, 6))}…</span>`
@@ -2391,7 +2400,7 @@
                 if (acc.role === 'admin') {
                     assignedProfileCellHtml = `<span class="text-xs text-black font-semibold">👑 Toàn quyền (${Object.keys(allProfiles).length} HV)</span>`;
                 } else if (acc.role === 'pt') {
-                    const ptClientCount = Object.keys(allProfiles).filter(k => String(allProfiles[k]?.ownerPt || 'cuong8000').toLowerCase() === acc.username.toLowerCase()).length;
+                    const ptClientCount = Object.keys(allProfiles).filter(k => String(allProfiles[k]?.ownerPt || defaultRoot).toLowerCase() === acc.username.toLowerCase()).length;
                     assignedProfileCellHtml = `<span class="text-[11px] text-orange-700 font-bold bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-lg">🏋️ Chỉ thấy HV mình tạo (${ptClientCount} HV)</span>`;
                 } else {
                     const profileOptions = Object.keys(visibleProfiles).map(pName => {
@@ -2399,7 +2408,7 @@
                         const safeName = escapeHtmlVi(pName);
                         return `<option value="${safeName}" ${sel}>${safeName}</option>`;
                     }).join('');
-                    const ownerPtNote = (isSuperAdmin && acc.ownerPt && acc.ownerPt !== 'cuong8000')
+                    const ownerPtNote = (isSuperAdmin && acc.ownerPt && String(acc.ownerPt).toLowerCase() !== defaultRoot)
                         ? `<div class="text-[10px] text-sky-700 font-semibold mt-0.5">PT phụ trách: ${escapeHtmlVi(acc.ownerPt)}</div>`
                         : '';
                     assignedProfileCellHtml = `
@@ -2546,8 +2555,9 @@
                 }
             }
 
+            const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
             const ownerPtUsername = (r === 'member')
-                ? (isCurrentUserPtOnly() ? currentUser.username : 'cuong8000')
+                ? (isCurrentUserPtOnly() ? currentUser.username : defaultRoot)
                 : '';
             const targetProfileName = (r === 'member') ? (prof || d || u) : '';
 
@@ -2598,7 +2608,7 @@
                     profiles[targetProfileName] = freshProf;
                 }
                 if (profiles[targetProfileName]) {
-                    profiles[targetProfileName].ownerPt = ownerPtUsername || profiles[targetProfileName].ownerPt || 'cuong8000';
+                    profiles[targetProfileName].ownerPt = ownerPtUsername || profiles[targetProfileName].ownerPt || defaultRoot;
                     if (createdUid) profiles[targetProfileName].uid = createdUid;
                     Object.keys(PROFILE_SECTION_KEYS).forEach(sec => {
                         const tsField = SECTION_TS_FIELD[sec];
@@ -2619,7 +2629,7 @@
                             email: emailRaw || createdEmail || '',
                             displayName: d || u,
                             role: r,
-                            ownerPt: ownerPtUsername || 'cuong8000',
+                            ownerPt: ownerPtUsername || defaultRoot,
                             assignedProfile: targetProfileName,
                             clientName: pObj.clientName || targetProfileName,
                             nutritionUpdatedAt: Number(pObj.nutritionUpdatedAt) || nowTs,
@@ -2674,11 +2684,281 @@
         function deleteUserAccount(idx) {
             assertPermission('deleteUserAccount');
             const acc = userAccounts[idx];
-            if (!acc || acc.username === 'cuong8000') return;
+            if (!acc || isRootAdminUsername(acc.username)) return;
             if (!canCurrentUserManageAccount(acc)) {
                 showToastNotification('⛔ Bạn chỉ được xóa tài khoản học viên thuộc quyền quản lý của mình!', '🔒');
                 return;
             }
             openConfirmModal('delete_user_account', idx);
         }
+
+        // =========================================================================
+        // LUỒNG THÊM HỌC VIÊN NHANH 3 BƯỚC CHO PT (QUICK ONBOARDING - PHASE 1)
+        // =========================================================================
+        let _quickOnboardUsernameManuallyEdited = false;
+
+        function slugifyVietnameseUsername(rawName) {
+            return String(rawName || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/gi, 'd')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 20);
+        }
+
+        function generateQuickOnboardPassword() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+            let out = '';
+            for (let i = 0; i < 8; i++) {
+                out += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return out;
+        }
+
+        function openQuickOnboardClientModal() {
+            if (!isCurrentUserCoachOrAdmin()) {
+                return showToastNotification('🔒 Chỉ PT / Admin mới có quyền thêm học viên mới!', '🔒');
+            }
+            const modal = document.getElementById('modalQuickOnboardClient');
+            if (!modal) return;
+            _quickOnboardUsernameManuallyEdited = false;
+
+            const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+            setVal('qoClientName', '');
+            setVal('qoGender', 'male');
+            setVal('qoAge', '28');
+            setVal('qoHeight', '170');
+            setVal('qoWeight', '70');
+            setVal('qoGoal', '-300');
+            setVal('qoWorkoutTpl', 'ul');
+            setVal('qoPackageSessions', '24');
+            setVal('qoUsername', '');
+            setVal('qoPassword', generateQuickOnboardPassword());
+
+            const chkAcc = document.getElementById('qoCreateAccountToggle');
+            if (chkAcc) chkAcc.checked = true;
+            toggleQuickOnboardAccountFields();
+
+            const errBox = document.getElementById('qoErrorMsg');
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            document.getElementById('quickOnboardFormSection')?.classList.remove('hidden');
+            document.getElementById('quickOnboardResultSection')?.classList.add('hidden');
+            modal.classList.remove('hidden');
+            setTimeout(() => { try { document.getElementById('qoClientName')?.focus(); } catch (_e) {} }, 60);
+        }
+
+        function closeQuickOnboardClientModal() {
+            document.getElementById('modalQuickOnboardClient')?.classList.add('hidden');
+        }
+
+        function toggleQuickOnboardAccountFields() {
+            const enabled = !!document.getElementById('qoCreateAccountToggle')?.checked;
+            document.getElementById('qoAccountFieldsWrap')?.classList.toggle('hidden', !enabled);
+        }
+
+        function onQuickOnboardNameInput() {
+            if (_quickOnboardUsernameManuallyEdited) return;
+            const nameVal = document.getElementById('qoClientName')?.value || '';
+            const slug = slugifyVietnameseUsername(nameVal);
+            const uEl = document.getElementById('qoUsername');
+            if (uEl) uEl.value = slug ? `hv_${slug}` : '';
+        }
+
+        function onQuickOnboardUsernameInput() {
+            _quickOnboardUsernameManuallyEdited = true;
+        }
+
+        function buildQuickOnboardInviteUrl() {
+            const baseUrl = (typeof window !== 'undefined' && window.location && window.location.href)
+                ? window.location.href.split('?')[0]
+                : '';
+            if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl) {
+                return `${baseUrl}?cloud=${encodeURIComponent(cloudEndpointUrl)}`;
+            }
+            return baseUrl;
+        }
+
+        async function submitQuickOnboardClient(event) {
+            if (event && typeof event.preventDefault === 'function') event.preventDefault();
+            if (!isCurrentUserCoachOrAdmin()) return;
+
+            const showErr = (msg) => {
+                const errBox = document.getElementById('qoErrorMsg');
+                if (errBox) {
+                    errBox.textContent = msg;
+                    errBox.classList.remove('hidden');
+                }
+            };
+
+            const clientName = (document.getElementById('qoClientName')?.value || '').trim();
+            if (!clientName) return showErr('Vui lòng nhập tên học viên!');
+
+            const existingProfiles = (typeof getProfiles === 'function') ? getProfiles() : {};
+            if (existingProfiles[clientName] && !canCurrentUserAccessProfile(existingProfiles[clientName], clientName)) {
+                return showErr(`Hồ sơ "${clientName}" thuộc PT khác — vui lòng thêm ký hiệu phân biệt (VD: ${clientName} - Sáng).`);
+            }
+
+            const gender = document.getElementById('qoGender')?.value === 'female' ? 'female' : 'male';
+            const age = Math.max(12, Math.min(90, parseInt(document.getElementById('qoAge')?.value, 10) || 28));
+            const height = Math.max(120, Math.min(220, parseFloat(document.getElementById('qoHeight')?.value) || 170));
+            const weight = Math.max(30, Math.min(200, parseFloat(document.getElementById('qoWeight')?.value) || 70));
+            const goalVal = String(document.getElementById('qoGoal')?.value || '-300');
+            const workoutTpl = String(document.getElementById('qoWorkoutTpl')?.value || 'ul');
+            const totalSessions = Math.max(1, parseInt(document.getElementById('qoPackageSessions')?.value, 10) || 24);
+            const createAccount = !!document.getElementById('qoCreateAccountToggle')?.checked;
+            const username = (document.getElementById('qoUsername')?.value || '').trim().replace(/\s+/g, '');
+            const password = (document.getElementById('qoPassword')?.value || '').trim();
+
+            if (createAccount) {
+                if (!username) return showErr('Vui lòng nhập Tên đăng nhập cho học viên (hoặc bỏ tích tạo tài khoản).');
+                if (password.length < 6) return showErr('Mật khẩu học viên cần tối thiểu 6 ký tự.');
+                if (userAccounts.some(a => String(a.username || '').trim().toLowerCase() === username.toLowerCase())) {
+                    return showErr(`Tên đăng nhập "${username}" đã tồn tại. Vui lòng đổi sang tên khác (VD: ${username}1).`);
+                }
+            }
+
+            const errBox = document.getElementById('qoErrorMsg');
+            if (errBox) errBox.classList.add('hidden');
+
+            // 1. Nạp thông số vào form hiện tại và áp preset Macro + Lịch tập chuẩn
+            const setField = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+            if (typeof clearActiveProfileSelection === 'function') clearActiveProfileSelection({ clearStorage: false });
+            setField('clientName', clientName);
+            setField('gender', gender);
+            setField('age', String(age));
+            setField('height', String(height));
+            setField('weight', String(weight));
+            const goalNum = parseFloat(goalVal) || 0;
+            const targetW = goalNum < 0 ? Math.max(40, +(weight - 4).toFixed(1)) : (goalNum > 0 ? +(weight + 3).toFixed(1) : weight);
+            setField('targetWeight', String(targetW));
+            setField('goal', goalVal);
+            setField('activity', workoutTpl === 'fullbody' ? '1.375' : (workoutTpl === 'ppl' ? '1.725' : '1.55'));
+            setField('ptPkgUsedSessions', '0');
+            setField('ptPkgTotalSessions', String(totalSessions));
+            const todayIso = new Date().toISOString().slice(0, 10);
+            setField('ptPkgStartDate', todayIso);
+            if (typeof onPtPackageFieldInput === 'function') onPtPackageFieldInput();
+
+            if (typeof applyWorkoutTemplate === 'function') applyWorkoutTemplate(workoutTpl);
+            if (typeof calculateAll === 'function') calculateAll();
+            if (typeof saveProfile === 'function') {
+                await saveProfile();
+            }
+
+            // 2. Tạo tài khoản đăng nhập cho học viên nếu PT chọn
+            let accountCreatedOk = false;
+            if (createAccount) {
+                let createdUid = '';
+                let createdIdToken = '';
+                let createdEmail = '';
+                if (typeof isFirebaseAuthEnabled === 'function' && isFirebaseAuthEnabled()) {
+                    try {
+                        const fbRes = await firebaseAuthRestCall('signUp', username, password, false);
+                        createdUid = fbRes.localId || '';
+                        createdIdToken = fbRes.idToken || '';
+                        createdEmail = fbRes.email || usernameToFirebaseEmail(username);
+                    } catch (err) {
+                        const code = err?.message || '';
+                        if (!code.includes('EMAIL_EXISTS')) {
+                            showToastNotification(`⚠️ Đã lưu hồ sơ nhưng chưa tạo được Firebase Auth: ${code}`, '⚠️');
+                        }
+                    }
+                }
+
+                const defaultRoot = (typeof getDefaultRootAdminUsername === 'function') ? getDefaultRootAdminUsername() : 'admin';
+                const ownerPtUsername = isCurrentUserPtOnly() ? currentUser.username : defaultRoot;
+                const strictAuthNow = (typeof isStrictFirebaseAuthActive === 'function' && isStrictFirebaseAuthActive());
+                const accObj = {
+                    username,
+                    passwordUpdatedAt: Date.now(),
+                    passwordCleared: false,
+                    displayName: clientName,
+                    role: 'member',
+                    assignedProfile: clientName,
+                    ownerPt: ownerPtUsername
+                };
+                if (strictAuthNow) {
+                    accObj.authManagedByFirebase = true;
+                    accObj.authProtected = true;
+                } else {
+                    accObj.password = password;
+                }
+                if (createdUid) {
+                    accObj.uid = createdUid;
+                    accObj.firebaseEmail = createdEmail;
+                    accObj.authProtected = true;
+                }
+                userAccounts.push(accObj);
+                saveUserAccountsSafe();
+
+                const allProfilesAfter = getProfiles();
+                if (allProfilesAfter[clientName]) {
+                    allProfilesAfter[clientName].ownerPt = ownerPtUsername;
+                    if (createdUid) allProfilesAfter[clientName].uid = createdUid;
+                    saveProfilesSafe(allProfilesAfter);
+                }
+
+                if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
+                if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl) {
+                    try {
+                        await pushAllDataToCloud(false, { onlyAccounts: true });
+                        await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName });
+                    } catch (_e) {}
+                }
+                accountCreatedOk = true;
+            }
+
+            // 3. Tạo tin nhắn bàn giao gửi Zalo 1 chạm
+            const brandName = (typeof getBrandAppName === 'function') ? getBrandAppName() : 'Macro & Workout Pro';
+            const coachSig = (typeof getBrandCoachSignature === 'function') ? getBrandCoachSignature() : brandName;
+            const inviteUrl = buildQuickOnboardInviteUrl();
+            const goalLabelMap = {
+                '-500': 'Siết cơ / Giảm mỡ nhanh',
+                '-300': 'Giảm mỡ tiêu chuẩn',
+                '0': 'Giữ cân / Tái cấu trúc cơ thể',
+                '300': 'Tăng cơ nạc',
+                '500': 'Tăng cân / Xả cơ'
+            };
+            const tplLabelMap = {
+                'fullbody': 'Full Body 3 buổi/tuần',
+                'ul': 'Upper / Lower 4 buổi/tuần',
+                'ppl': 'Push / Pull / Legs 5-6 buổi/tuần'
+            };
+            const welcomeLines = [
+                `👋 Chào ${clientName}! Mình đã thiết lập xong lộ trình tập & thực đơn trên ${brandName}:`,
+                `🎯 Mục tiêu: ${goalLabelMap[goalVal] || 'Cá nhân hóa'} • Lịch tập: ${tplLabelMap[workoutTpl] || workoutTpl} • Gói: ${totalSessions} buổi`,
+                `🔗 Mở app tại đây: ${inviteUrl}`,
+                ...(accountCreatedOk ? [
+                    `👤 Tài khoản: ${username}`,
+                    `🔑 Mật khẩu: ${password}`
+                ] : []),
+                `📲 Mẹo nhỏ: Mở link bằng Safari (iPhone) hoặc Chrome (Android) ➔ chọn "Thêm vào Màn hình chính" để dùng như app thật & xem offline ở phòng gym nhé!`,
+                `— ${coachSig}`
+            ];
+
+            const msgEl = document.getElementById('quickOnboardZaloMessage');
+            if (msgEl) msgEl.value = welcomeLines.join('\n');
+            const summaryEl = document.getElementById('quickOnboardResultSummary');
+            if (summaryEl) {
+                summaryEl.textContent = accountCreatedOk
+                    ? `Đã tạo hồ sơ "${clientName}" + tài khoản "${username}" (${totalSessions} buổi).`
+                    : `Đã tạo hồ sơ "${clientName}" (${totalSessions} buổi).`;
+            }
+
+            document.getElementById('quickOnboardFormSection')?.classList.add('hidden');
+            document.getElementById('quickOnboardResultSection')?.classList.remove('hidden');
+            if (typeof renderPtCommandCenterUI === 'function') renderPtCommandCenterUI();
+            showToastNotification(`✅ Đã khởi tạo nhanh học viên "${clientName}"!`, '🚀');
+        }
+
+        function copyQuickOnboardWelcomeMessage() {
+            const txt = document.getElementById('quickOnboardZaloMessage')?.value || '';
+            if (!txt) return;
+            if (typeof copyTextSafe === 'function') {
+                copyTextSafe(txt, '📋 Đã sao chép tin nhắn chào mừng! Dán ngay vào Zalo gửi học viên.');
+            }
+        }
+
 

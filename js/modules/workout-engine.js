@@ -474,7 +474,8 @@
         function syncAppVersionBadges() {
             const { raw, display } = getAppVersionInfo();
             if (!raw) return;
-            document.title = `Macro & Workout Pro ${display} - Offline-First PWA`;
+            const brandAppName = (typeof getBrandAppName === 'function') ? getBrandAppName() : 'Macro & Workout Pro';
+            document.title = `${brandAppName} ${display} - Offline-First PWA`;
             document.querySelectorAll('[data-app-version]').forEach(el => {
                 const mode = el.getAttribute('data-app-version');
                 if (mode === 'cloud') el.innerText = `PRO ${display} CLOUD`;
@@ -2087,7 +2088,7 @@
             const calLines = [
                 'BEGIN:VCALENDAR',
                 'VERSION:2.0',
-                'PRODID:-//Macro & Workout Pro//Workout Schedule v13.9.0//VI',
+                `PRODID:-//${(typeof getBrandAppName === 'function' ? getBrandAppName() : 'Macro & Workout Pro').replace(/[\\;\r\n]/g, '')}//Workout Schedule v13.9.0//VI`,
                 'CALSCALE:GREGORIAN',
                 'METHOD:PUBLISH',
                 foldIcsLine(`X-WR-CALNAME:${escapeIcsText(`Lịch tập tuần — ${clientName}`)}`)

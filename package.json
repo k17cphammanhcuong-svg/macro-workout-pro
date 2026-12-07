@@ -10,7 +10,8 @@
     "build:assets": "node scripts/build-assets.js",
     "build": "npm run build:css && npm run build:assets && node --check server.js && node --check sw.js && node scripts/verify-global-scope.js",
     "lint": "node --check server.js && node --check sw.js && node scripts/verify-global-scope.js",
-    "test:e2e": "node scripts/e2e-smoke.js"
+    "test:e2e": "node scripts/e2e-smoke.js",
+    "brand:configure": "node scripts/configure-brand.js"
   },
   "dependencies": {
     "express": "^4.21.2"

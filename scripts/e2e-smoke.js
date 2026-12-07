@@ -166,6 +166,46 @@ async function runE2E() {
       throw new Error(`Focus Mode set toggle/close failed: ${JSON.stringify(focusCheck)}`);
     }
 
+    // 5.5 Phase 1: Verify streamlined sub-tabs, hidden secondary clutter, and Quick Onboard 3-step modal
+    const phase1Check = await page.evaluate(async () => {
+      const langHidden = document.getElementById('btnLangToggle')?.classList.contains('hidden');
+      const voiceHidden = document.getElementById('btnVoiceLogNextSet')?.classList.contains('hidden');
+      const familyHidden = document.getElementById('familyMealPrepControlBar')?.classList.contains('hidden');
+      const analyticsSubTabs = document.querySelectorAll('#subTabBar_analytics [role="tab"]').length;
+      const nutritionSubTabs = document.querySelectorAll('#subTabBar_nutrition [role="tab"]').length;
+
+      openQuickOnboardClientModal();
+      document.getElementById('qoClientName').value = 'HV Nhanh E2E';
+      onQuickOnboardNameInput();
+      const genUser = document.getElementById('qoUsername').value;
+      document.getElementById('qoPassword').value = 'QuickPass88';
+      await submitQuickOnboardClient({ preventDefault() {} });
+      const msgText = document.getElementById('quickOnboardZaloMessage')?.value || '';
+      const resultVisible = !document.getElementById('quickOnboardResultSection')?.classList.contains('hidden');
+      closeQuickOnboardClientModal();
+      return {
+        langHidden,
+        voiceHidden,
+        familyHidden,
+        analyticsSubTabs,
+        nutritionSubTabs,
+        genUser,
+        resultVisible,
+        msgHasClient: msgText.includes('HV Nhanh E2E') && msgText.includes(genUser)
+      };
+    });
+    if (
+      !phase1Check.langHidden ||
+      !phase1Check.voiceHidden ||
+      !phase1Check.familyHidden ||
+      phase1Check.analyticsSubTabs !== 3 ||
+      phase1Check.nutritionSubTabs !== 2 ||
+      !phase1Check.resultVisible ||
+      !phase1Check.msgHasClient
+    ) {
+      throw new Error(`Phase 1 E2E check failed: ${JSON.stringify(phase1Check)}`);
+    }
+
     // 6. Reload page & verify Admin session + saved profile persist cleanly
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#mainAppContainer:not(.hidden)', { timeout: 8000 });
@@ -174,11 +214,12 @@ async function runE2E() {
       return {
         username: currentUser?.username || '',
         role: currentUser?.actualRole || '',
-        hasProfile: Boolean(profs && profs[expectedName])
+        hasProfile: Boolean(profs && profs[expectedName]),
+        hasQuickOnboardProfile: Boolean(profs && profs['HV Nhanh E2E'])
       };
     }, xssClientName);
 
-    if (persisted.username !== 'e2e_admin' || persisted.role !== 'admin' || !persisted.hasProfile) {
+    if (persisted.username !== 'e2e_admin' || persisted.role !== 'admin' || !persisted.hasProfile || !persisted.hasQuickOnboardProfile) {
       throw new Error(`Persistence check after reload failed: ${JSON.stringify(persisted)}`);
     }
 
@@ -186,7 +227,7 @@ async function runE2E() {
       throw new Error(`Uncaught browser page errors during E2E:\n${pageErrors.join('\n')}`);
     }
 
-    console.log('E2E smoke suite passed (security headers, first-run admin setup, XSS real-DOM check, workout Focus Mode & reload persistence).');
+    console.log('E2E smoke suite passed (security headers, first-run admin setup, XSS real-DOM check, workout Focus Mode, Phase 1 streamlined UI + Quick Onboard & reload persistence).');
   } finally {
     if (browser) await browser.close().catch(() => {});
     serverProc.kill('SIGTERM');
