@@ -3009,11 +3009,11 @@
                 }
 
                 if (typeof renderAccountsTableUI === 'function') renderAccountsTableUI();
-                if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl) {
-                    try {
-                        await pushAllDataToCloud(false, { onlyAccounts: true });
-                        await pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName });
-                    } catch (_e) {}
+                if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
+                    Promise.resolve()
+                        .then(() => pushAllDataToCloud(false, { onlyAccounts: true }))
+                        .then(() => pushAllDataToCloud(false, { onlyCurrentProfile: true, clientName }))
+                        .catch(() => {});
                 }
                 accountCreatedOk = true;
             }
@@ -3032,7 +3032,8 @@
             const tplLabelMap = {
                 'fullbody': 'Full Body 3 buổi/tuần',
                 'ul': 'Upper / Lower 4 buổi/tuần',
-                'ppl': 'Push / Pull / Legs 5-6 buổi/tuần'
+                'ppl': 'Push / Pull / Legs 5-6 buổi/tuần',
+                'cbum_pb_fst7_4d': 'CBum Powerbuilding x FST-7 (4 Buổi/Tuần)'
             };
             const welcomeLines = [
                 `👋 Chào ${clientName}! Mình đã thiết lập xong lộ trình tập & thực đơn trên ${brandName}:`,

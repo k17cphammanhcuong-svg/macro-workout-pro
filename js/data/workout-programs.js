@@ -872,6 +872,47 @@
                     ]},
                     sun: { title: 'Nghỉ ngơi hoàn toàn (Rest Day)', items: [] }
                 }
+            },
+
+            cbum_pb_fst7_4d: {
+                title: 'CBum Powerbuilding x FST-7 (4 Buổi/Tuần)',
+                desc: 'Giữ sức mạnh tạ nặng (Compound), bảo vệ lưng dưới với máy/ghế tựa, kết hợp FST-7 & Superset tối ưu đốt mỡ và tạo nét (50-55 phút/buổi).',
+                warmup: '🔥 4 Buổi/Tuần (Upper / Lower — 50–55 phút/buổi): Tạ khởi điểm để trống để bạn tự nhập mức thực tế; giữ kiểm soát nhịp hạ và bảo vệ lưng dưới.',
+                skipAuto1RM: true,
+                schedule: {
+                    mon: { title: 'Buổi 1: Thân trên A (Ngực & Lưng dày)', items: [
+                        { id: 'bench_press', name: 'Flat Barbell Bench Press', muscle: 'Ngực, Vai trước, Tay sau', sets: 3, reps: '5-6', note: 'Tạ nặng giữ sức mạnh (~85% 1RM).', rest: 90, tempo: '3-1-1-0', rir: '1-2 RIR' },
+                        { id: 'chest_supported_row', name: 'Chest-Supported Dumbbell Row (Nằm sấp ghế dốc)', muscle: 'Lưng giữa, Xô', sets: 3, reps: '8-10', note: 'Tựa ngực bảo vệ lưng dưới. Drop-set ở hiệp 3.', rest: 75, tempo: '2-1-1-1', rir: '0-1 RIR', techniqueTag: '🔥 Drop Set hiệp cuối' },
+                        { id: 'incline_db_press', name: 'Smith Machine Incline Press (Ghế dốc 30°)', muscle: 'Ngực trên, Vai trước', sets: 3, reps: '8-10', note: 'Cài chốt an toàn, đẩy sát ngưỡng thất bại.', rest: 75, tempo: '3-1-1-0', rir: '0-1 RIR' },
+                        { id: 'pec_deck_fly', name: 'Cable Crossover (Ép ngực cáp)', muscle: 'Ngực giữa, Cô lập ngực', sets: 7, reps: '10-12', note: 'Chuỗi FST-7: Ép sát 1s ở đỉnh, nghỉ ngắn 35s bơm máu.', rest: 35, tempo: '2-1-1-1', rir: '0-1 RIR' },
+                        { id: 'cable_lateral_raise', name: 'Cable Lateral Raise (1 tay)', muscle: 'Vai giữa', sets: 3, reps: '12-15', note: 'Kiểm soát nhịp hạ chậm.', rest: 45, tempo: '2-1-1-1', rir: '1 RIR' }
+                    ]},
+                    tue: { title: 'Buổi 2: Thân dưới A (Ưu tiên Đùi trước)', items: [
+                        { id: 'leg_extension', name: 'Leg Extension (Máy đá đùi trước)', muscle: 'Đùi trước (Quads)', sets: 2, reps: '15', note: 'Khởi động bôi trơn khớp gối trước khi vào tạ nặng.', rest: 60, tempo: '2-1-1-1', rir: '2-3 RIR' },
+                        { id: 'barbell_squat', name: 'Barbell Back Squat', muscle: 'Đùi trước, Mông', sets: 3, reps: '5-6', note: 'Dùng lifting straps giữ thanh đòn nếu cần, gồng chặt core.', rest: 120, tempo: '3-1-1-0', rir: '1-2 RIR' },
+                        { id: 'leg_press', name: 'Unilateral Leg Press (Đạp đùi 1 chân)', muscle: 'Đùi trước, Mông', sets: 3, reps: '8-10/chân', note: 'Ép sát lưng dưới vào đệm ghế.', rest: 60, tempo: '3-0-1-0', rir: '1 RIR' },
+                        { id: 'seated_leg_curl', name: 'Lying/Seated Leg Curl (Máy móc đùi sau)', muscle: 'Đùi sau (Hamstrings)', sets: 3, reps: '10-12', note: 'Siết chặt đỉnh động tác.', rest: 60, tempo: '2-1-1-1', rir: '1 RIR' },
+                        { id: 'calf_raise', name: 'Leg Press Calf Raise (Nhún bắp chuối trên máy Leg Press)', muscle: 'Bắp chân (Calves)', sets: 3, reps: '12-15', note: 'Dừng 1s ở điểm giãn tối đa.', rest: 45, tempo: '2-2-1-1', rir: '1 RIR' }
+                    ]},
+                    wed: { title: 'Nghỉ ngơi phục hồi (Rest / Cardio nhẹ Zone 2)', items: [] },
+                    thu: { title: 'Buổi 3: Thân trên B (Vai, Lưng rộng & Tay)', items: [
+                        { id: 'overhead_press', name: 'Smith Machine Seated Shoulder Press', muscle: 'Vai trước, Vai giữa', sets: 3, reps: '6-8', note: 'Hạ thanh đòn ngang cằm, không khóa khớp khuỷu tay.', rest: 90, tempo: '3-1-1-0', rir: '1 RIR' },
+                        { id: 'pull_up', name: 'Close-Grip Underhand Lat Pulldown (Kéo xô cầm ngửa)', muscle: 'Lưng xô (Lats)', sets: 3, reps: '8-10', note: 'Drop-set ở hiệp 3.', rest: 75, tempo: '2-1-1-1', rir: '0-1 RIR', techniqueTag: '🔥 Drop Set hiệp cuối' },
+                        { id: 'straight_arm_pulldown', name: 'Straight-Arm Cable Pulldown (Kéo cáp thẳng tay)', muscle: 'Cô lập cơ xô (Lats)', sets: 3, reps: '12-15', note: 'Giữ tay thẳng, cô lập cơ xô.', rest: 60, tempo: '3-1-1-1', rir: '1 RIR' },
+                        { id: 'lateral_raise', name: 'Dumbbell Lateral Raise', muscle: 'Vai giữa', sets: 4, reps: '12-15', note: 'Dẫn động bằng khuỷu tay.', rest: 45, tempo: '2-1-1-1', rir: '1 RIR' },
+                        { id: 'barbell_curl', name: 'Superset: Low Pulley Cable Curl (Cuốn cáp tay trước)', muscle: 'Tay trước (Biceps)', sets: 3, reps: '10-12', note: 'Tập liên tiếp không nghỉ sang bài kéo cáp tay sau.', rest: 0, tempo: '2-0-1-1', rir: '1 RIR', techniqueTag: '🔗 Superset A1-A2', linkedWithNext: true },
+                        { id: 'tricep_pushdown', name: 'Superset: Cable Rope Pushdown (Kéo cáp tay sau)', muscle: 'Tay sau (Triceps)', sets: 3, reps: '10-12', note: 'Hoàn thành cặp Superset với bài cuốn cáp tay trước.', rest: 60, tempo: '2-0-1-1', rir: '1 RIR', techniqueTag: '🔗 Superset A1-A2' }
+                    ]},
+                    fri: { title: 'Buổi 4: Thân dưới B (Ưu tiên Đùi sau & Lưng dưới)', items: [
+                        { id: 'deadlift', name: 'Barbell Deadlift', muscle: 'Đùi sau, Mông, Lưng dưới', sets: 3, reps: '4-5', note: 'Dùng lifting straps, giữ lại 1-2 reps dự trữ, không tập tới thất bại.', rest: 120, tempo: '2-1-1-0', rir: '1-2 RIR' },
+                        { id: 'seated_leg_curl', name: 'Leg Curl (Máy móc đùi sau)', muscle: 'Đùi sau (Hamstrings)', sets: 3, reps: '10-12', note: 'Drop-set ở hiệp 3.', rest: 60, tempo: '2-1-1-1', rir: '0-1 RIR', techniqueTag: '🔥 Drop Set hiệp cuối' },
+                        { id: 'leg_press', name: 'Leg Press (Đặt chân cao & rộng)', muscle: 'Đùi sau, Mông', sets: 3, reps: '10-12', note: 'Tập trung vào đùi sau và mông.', rest: 75, tempo: '3-0-1-0', rir: '1 RIR' },
+                        { id: 'calf_raise', name: 'Smith Machine Calf Raise (Kê mũi chân lên bục)', muscle: 'Bắp chân (Calves)', sets: 3, reps: '12-15', note: 'Kiểm soát nhịp lên xuống.', rest: 45, tempo: '2-2-1-1', rir: '1 RIR' },
+                        { id: 'cable_crunch', name: 'Cable Rope Crunch (Gập bụng dây thừng)', muscle: 'Cơ bụng (Abs)', sets: 3, reps: '12-15', note: 'Thở ra hết hơi khi cuộn bụng.', rest: 45, tempo: '2-1-1-1', rir: '1 RIR' }
+                    ]},
+                    sat: { title: 'Nghỉ ngơi / Cardio nhẹ Zone 2', items: [] },
+                    sun: { title: 'Nghỉ ngơi hoàn toàn (Rest Day)', items: [] }
+                }
             }
         };
 

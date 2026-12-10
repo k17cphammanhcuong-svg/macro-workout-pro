@@ -1187,6 +1187,88 @@ async function verifyCbumPbFst7AndRestAudit(vmCtx) {
   }
 }
 
+async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
+  const html = readFile('index.html');
+  const sw = readFile('sw.js');
+  const wpJs = readFile('js/data/workout-programs.js');
+
+  // 1. Verify brand-config.js is loaded & precached, and key UI containers exist in index.html
+  if (!html.includes('./js/config/brand-config.js') || !sw.includes('./js/config/brand-config.js')) {
+    throw new Error('js/config/brand-config.js must be loaded in index.html and precached in sw.js');
+  }
+  const requiredIds = [
+    'loginFirstRunSetupBox',
+    'setupAdminUsername',
+    'setupAdminPassword',
+    'setupAdminPasswordConfirm',
+    'cardBrandWhiteLabel',
+    'brandStudioAppName',
+    'todayPtQuickActionsBar',
+    'modalQuickOnboardClient',
+    'qoClientName',
+    'quickOnboardZaloMessage'
+  ];
+  for (const id of requiredIds) {
+    if (!html.includes(`id="${id}"`)) {
+      throw new Error(`index.html missing required UI element id="${id}"`);
+    }
+  }
+  if (!wpJs.includes('cbum_pb_fst7_4d:')) {
+    throw new Error('js/data/workout-programs.js is missing cbum_pb_fst7_4d template');
+  }
+
+  // 2. Verify EVERY inline event handler function call in index.html exists in global scope
+  const builtins = new Set([
+    'if', 'for', 'while', 'switch', 'return', 'const', 'let', 'var',
+    'document', 'window', 'console', 'event', 'this', 'Number', 'String',
+    'Boolean', 'parseInt', 'parseFloat', 'Math', 'Date', 'JSON', 'Object',
+    'Array', 'setTimeout', 'clearTimeout', 'confirm', 'alert', 'prompt',
+    'history', 'location', 'navigator', 'localStorage', 'sessionStorage'
+  ]);
+  const missingHandlers = new Set();
+  for (const m of html.matchAll(/\bon(?:click|change|input|submit|keydown|keyup)="([^"]+)"/g)) {
+    const code = m[1];
+    for (const call of code.matchAll(/(?<![.\w])([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(/g)) {
+      const fn = call[1];
+      if (builtins.has(fn)) continue;
+      const fnType = vm.runInContext(`typeof ${fn}`, vmCtx);
+      if (fnType !== 'function') {
+        missingHandlers.add(fn);
+      }
+    }
+  }
+  if (missingHandlers.size > 0) {
+    throw new Error(`index.html references undefined inline handler function(s): ${[...missingHandlers].join(', ')}`);
+  }
+
+  // 3. Verify First-Run Admin Setup flow works when userAccounts is empty
+  const setupRes = vm.runInContext(`(async () => {
+    const prevAcc = [...userAccounts];
+    const prevKey = firebaseWebApiKey;
+    firebaseWebApiKey = '';
+    userAccounts = [];
+    const needsBefore = needsFirstRunAdminSetup();
+    updateLoginGateSetupModeUI();
+    const boxHiddenBefore = document.getElementById('loginFirstRunSetupBox').classList.contains('hidden');
+
+    document.getElementById('setupAdminUsername').value = 'qa_admin';
+    document.getElementById('setupAdminDisplayName').value = 'QA Coach';
+    document.getElementById('setupAdminPassword').value = 'StrongPass!2026';
+    document.getElementById('setupAdminPasswordConfirm').value = 'StrongPass!2026';
+    const created = await handleFirstRunAdminSetup({ preventDefault() {} });
+    const needsAfter = needsFirstRunAdminSetup();
+    const hasQaAdmin = userAccounts.some(a => a.username === 'qa_admin' && a.role === 'admin');
+
+    userAccounts = prevAcc;
+    firebaseWebApiKey = prevKey;
+    return { needsBefore, boxHiddenBefore, created, needsAfter, hasQaAdmin };
+  })()`, vmCtx);
+  const resolvedSetup = await setupRes;
+  if (!resolvedSetup.needsBefore || resolvedSetup.boxHiddenBefore || !resolvedSetup.created || resolvedSetup.needsAfter || !resolvedSetup.hasQaAdmin) {
+    throw new Error(`First-run Admin Setup flow failed: ${JSON.stringify(resolvedSetup)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1202,7 +1284,8 @@ async function verifyCbumPbFst7AndRestAudit(vmCtx) {
   await verifyScheduleRedesignAndRealData(vmCtx);
   await verifyV1390Features(vmCtx);
   await verifyCbumPbFst7AndRestAudit(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0 & CBum Powerbuilding x FST-7 verification passed.');
+  await verifyHtmlHandlersAndUiIntegrity(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7 & HTML/UI integrity verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

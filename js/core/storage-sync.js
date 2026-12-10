@@ -96,7 +96,11 @@
                 () => typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && Object.keys(EXCEL_WORKOUT_PROGRAMS || {}).length > 0
             ).then((ok) => {
                 if (ok && typeof window !== 'undefined' && window.EXCEL_WORKOUT_PROGRAMS) {
-                    EXCEL_WORKOUT_PROGRAMS = window.EXCEL_WORKOUT_PROGRAMS;
+                    if (typeof EXCEL_WORKOUT_PROGRAMS === 'object' && EXCEL_WORKOUT_PROGRAMS) {
+                        Object.assign(EXCEL_WORKOUT_PROGRAMS, window.EXCEL_WORKOUT_PROGRAMS);
+                    } else {
+                        try { EXCEL_WORKOUT_PROGRAMS = window.EXCEL_WORKOUT_PROGRAMS; } catch (_e) {}
+                    }
                 }
                 return ok;
             });

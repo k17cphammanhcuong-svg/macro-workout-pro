@@ -19,6 +19,7 @@ const PRECACHE_ASSETS = [
     './assets/vendor/html2canvas.min.js',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png',
+    './js/config/brand-config.js',
     './js/data/static-data.js',
     './js/core/storage-sync.js',
     './js/modules/pt-analytics.js',
