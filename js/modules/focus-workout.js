@@ -379,9 +379,10 @@
                 const exWorkings = logs.length - exWarmups;
                 const isSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
                 const isSupersetA2 = !!(currentFocusExIndex > 0 && plan.items[currentFocusExIndex - 1]?.linkedWithNext);
+                const rawFocusRest = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
                 const effFocusRest = (typeof getEffectiveRestSeconds === 'function')
-                    ? getEffectiveRestSeconds(ex.rest || 60, isSupersetA1)
-                    : (isSupersetA1 ? 0 : (ex.rest || 60));
+                    ? getEffectiveRestSeconds(rawFocusRest, isSupersetA1)
+                    : (isSupersetA1 ? 0 : rawFocusRest);
                 const supersetPartnerBadge = isSupersetA1
                     ? `<span class="px-2 py-0.5 bg-violet-600 text-white text-[10px] font-extrabold rounded-md">🔗 SUPERSET A1 ➔ Xong tự nhảy A2 (0s nghỉ)</span>`
                     : (isSupersetA2
@@ -465,9 +466,15 @@
             if (!restTimerInterval) {
                 const focusDisp = document.getElementById('focusInlineTimerDisplay');
                 const focusStatus = document.getElementById('focusInlineTimerStatusText');
-                const dispRest = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex.rest || 60, false) : (ex.rest || 60);
+                const isSupersetA1Timer = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
+                const rawRestTimer = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                const dispRest = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(rawRestTimer, isSupersetA1Timer) : (isSupersetA1Timer ? 0 : rawRestTimer);
                 if (focusDisp) focusDisp.innerText = formatTimerMMSS(dispRest);
-                if (focusStatus) focusStatus.innerText = `Mặc định nghỉ ${dispRest}s sau mỗi hiệp${isExpressOn ? ' (Express 30p)' : ''}`;
+                if (focusStatus) {
+                    focusStatus.innerText = dispRest === 0
+                        ? (isSupersetA1Timer ? 'Superset A1 — 0s nghỉ, chuyển thẳng sang bài A2' : 'Không nghỉ giữa hiệp (0s)')
+                        : `Mặc định nghỉ ${dispRest}s sau mỗi hiệp${isExpressOn ? ' (Express 30p)' : ''}`;
+                }
             }
 
             // Tính toán Epley e1RM cho từng hiệp & Kiểm tra kỷ lục 1RM mới
@@ -476,10 +483,10 @@
 
             if (setsContainer) {
                 setsContainer.innerHTML = logs.map((sLog, sIdx) => {
-                    const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, hint) : (hint.nextWeight || 52.5);
+                    const autoProgW = (typeof getAutoProgressionPlaceholderWeight === 'function') ? getAutoProgressionPlaceholderWeight(ex, hint) : (hint.nextWeight || '');
                     const wVal = sLog.weight !== '' ? sLog.weight : '';
                     const rVal = sLog.reps !== '' ? sLog.reps : (hint.lastReps || 10);
-                    const calcW = wVal !== '' ? wVal : (autoProgW || hint.lastWeight || 20);
+                    const calcW = wVal !== '' ? wVal : (autoProgW || hint.lastWeight || 0);
                     const isDone = !!sLog.done;
                     const setType = FOCUS_SET_TYPE_META[sLog.setType] ? sLog.setType : 'S';
                     const typeMeta = FOCUS_SET_TYPE_META[setType];
@@ -590,7 +597,7 @@
             if (!logs[setIdx]) return;
 
             const hint = getExerciseOverloadHint(ex);
-            const fallback = field === 'weight' ? (hint.lastWeight || 20) : (parseInt(hint.lastReps) || 10);
+            const fallback = field === 'weight' ? (hint.lastWeight || 0) : (parseInt(hint.lastReps) || 10);
             const cur = parseFloat(logs[setIdx][field]);
             const baseVal = isNaN(cur) ? fallback : cur;
             const nextVal = Math.max(0, +(baseVal + delta).toFixed(1));
@@ -613,7 +620,7 @@
             const isWarmup = logs[setIdx].setType === 'W';
             const hint = getExerciseOverloadHint(ex);
             const big3Target = resolveBig3RmTargetForExercise(ex);
-            const wVal = logs[setIdx].weight !== '' ? logs[setIdx].weight : (hint.lastWeight || 20);
+            const wVal = logs[setIdx].weight !== '' ? logs[setIdx].weight : (hint.lastWeight || 0);
             const rVal = logs[setIdx].reps !== '' ? logs[setIdx].reps : (hint.lastReps || 10);
             const setE1RM = isWarmup ? 0 : calculateEpley1RM(wVal, rVal);
             const isSetNewRecord = !isWarmup && big3Target && setE1RM > big3Target.current1RM;
@@ -639,7 +646,7 @@
             if (!logs[setIdx]) return;
 
             const hint = getExerciseOverloadHint(ex);
-            if (logs[setIdx].weight === '') logs[setIdx].weight = String(hint.lastWeight || 20);
+            if (logs[setIdx].weight === '') logs[setIdx].weight = hint.lastWeight > 0 ? String(hint.lastWeight) : '0';
             if (logs[setIdx].reps === '') logs[setIdx].reps = String(hint.lastReps || 10);
 
             logs[setIdx].done = !logs[setIdx].done;
@@ -659,9 +666,12 @@
                     return;
                 }
 
-                const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex.rest || 60, false) : (ex.rest || 60);
+                const rawRestVal = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(rawRestVal, false) : rawRestVal;
                 renderGymFocusModeUI();
-                startRestTimer(effRestSec, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                if (effRestSec > 0) {
+                    startRestTimer(effRestSec, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                }
 
                 if (isSupersetA2) {
                     // Nếu A1 vẫn còn hiệp chưa xong, tự quay lại A1 sẵn sàng sau khi hết giờ nghỉ
@@ -683,8 +693,16 @@
         function toggleFocusInlineTimer() {
             const plan = weeklyWorkoutPlan[currentSelectedDay];
             const ex = plan?.items?.[currentFocusExIndex];
-            const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(ex?.rest || 60, false) : (ex?.rest || 60);
+            const isSupersetA1 = !!(ex?.linkedWithNext && currentFocusExIndex < (plan?.items?.length || 0) - 1);
+            const rawRestVal = (ex && ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+            const effRestSec = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(rawRestVal, isSupersetA1) : (isSupersetA1 ? 0 : rawRestVal);
             if (!restTimerInterval) {
+                if (effRestSec <= 0) {
+                    if (typeof showToastNotification === 'function') {
+                        showToastNotification('🔗 Bài này thiết lập 0s nghỉ (Superset A1) — chuyển thẳng sang bài A2!', '🔥');
+                    }
+                    return;
+                }
                 startRestTimer(effRestSec, ex ? ex.name : 'Nghỉ giữa hiệp');
             } else {
                 togglePauseRestTimer();

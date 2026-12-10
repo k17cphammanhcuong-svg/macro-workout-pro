@@ -1440,7 +1440,12 @@
         renderGymFocusModeUI();
         updateDayTotalVolumeBadgeOnly();
         saveWorkingDraftToLocal();
-        startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${sIdx + 1}/${logs.length})`);
+        const isVoiceSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
+        const rawVoiceRest = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+        const effVoiceRest = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(rawVoiceRest, isVoiceSupersetA1) : (isVoiceSupersetA1 ? 0 : rawVoiceRest);
+        if (effVoiceRest > 0) {
+            startRestTimer(effVoiceRest, `${ex.name} (Hiệp ${sIdx + 1}/${logs.length})`);
+        }
         if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
 
         showToastNotification(`🎙️ Đã nhập bằng giọng nói Hiệp ${sIdx + 1}: ${weightVal}kg × ${repsVal} cái!`, '✅');
@@ -2166,21 +2171,37 @@
         const logs = ensureExerciseSetLogs(ex);
         if (!logs[setIdx]) return false;
 
-        // Nếu ô weight đang trống thì tự động điền mức tạ gợi ý Auto-Progression
+        // Nếu ô weight đang trống thì dùng mức gợi ý thật (hoặc 0 nếu chưa có lịch sử, tuyệt đối không bịa 50kg)
         if (!logs[setIdx].weight || logs[setIdx].weight === '') {
             const hint = getExerciseOverloadHint(ex);
-            logs[setIdx].weight = String(getAutoProgressionPlaceholderWeight(ex, hint) || 50);
+            const suggested = getAutoProgressionPlaceholderWeight(ex, hint);
+            logs[setIdx].weight = suggested !== '' ? String(suggested) : '0';
         }
         if (!logs[setIdx].reps || logs[setIdx].reps === '') {
-            logs[setIdx].reps = String((ex.reps || '10').split('-')[0] || 10);
+            logs[setIdx].reps = String((ex.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || 10);
         }
         logs[setIdx].done = true;
 
+        const isSupersetA1 = !!(ex.linkedWithNext && currentFocusExIndex < plan.items.length - 1);
         triggerHapticFeedback('light');
+        if (isSupersetA1) {
+            const nextEx = plan.items[currentFocusExIndex + 1];
+            currentFocusExIndex = currentFocusExIndex + 1;
+            renderGymFocusModeUI();
+            updateDayTotalVolumeBadgeOnly();
+            saveWorkingDraftToLocal();
+            if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
+            showToastNotification(`🔗 Superset A1 xong ➔ Vào ngay A2: ${nextEx?.name?.split('(')[0].trim() || 'Bài kế tiếp'} (0s nghỉ)!`, '🔥');
+            return true;
+        }
         renderGymFocusModeUI();
         updateDayTotalVolumeBadgeOnly();
         saveWorkingDraftToLocal();
-        startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+        const rawSwipeRest = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+        const effSwipeRest = (typeof getEffectiveRestSeconds === 'function') ? getEffectiveRestSeconds(rawSwipeRest, false) : rawSwipeRest;
+        if (effSwipeRest > 0) {
+            startRestTimer(effSwipeRest, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+        }
         if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
         showToastNotification(`👉 Đã vuốt hoàn thành Hiệp ${setIdx + 1} (${logs[setIdx].weight}kg × ${logs[setIdx].reps})!`, '✅');
         return true;

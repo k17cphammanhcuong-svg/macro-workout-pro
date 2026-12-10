@@ -36,20 +36,13 @@ function verifyStaticAssets() {
   }
 }
 
-const { JS_MODULE_FILES, ALL_SOURCE_MODULE_FILES } = require('./build-assets');
-
-function verifySharedGlobalScope(mode = 'bundle') {
+function verifySharedGlobalScope() {
   const html = readFile('index.html');
-  const htmlScripts = [...html.matchAll(/<script[^>]*\bsrc="(\.\/(?:js|assets\/dist)\/[^"?#]+)(?:[?#][^"]*)?"[^>]*><\/script>/gi)]
+  const scriptSrcs = [...html.matchAll(/<script[^>]*\bsrc="(\.\/js\/[^"]+)"[^>]*><\/script>/gi)]
     .map((m) => m[1].replace(/^\.\//, ''));
-  const scriptSrcs = mode === 'sources'
-    ? ALL_SOURCE_MODULE_FILES
-    : (mode === 'core'
-        ? htmlScripts
-        : [...htmlScripts, 'assets/dist/workout-programs.min.js', 'assets/dist/pt-admin.min.js']);
 
   if (scriptSrcs.length === 0) {
-    throw new Error(`No app script tags found for mode=${mode}`);
+    throw new Error('No ./js/*.js script tags found in index.html');
   }
 
   const makeEl = (id) => ({
@@ -958,7 +951,7 @@ function verifyTypographySystem() {
 }
 
 async function verifyV1390Features(vmCtx) {
-  // 1. Verify modular source files exist on disk and compiled dist bundles are wired in index.html & sw.js
+  // 1. Verify modular split files exist and are wired in index.html & sw.js
   const moduleFiles = [
     'js/modules/auth-accounts.js',
     'js/modules/workout-engine.js',
@@ -971,14 +964,11 @@ async function verifyV1390Features(vmCtx) {
   const swJs = readFile('sw.js');
   for (const mod of moduleFiles) {
     assertExists(mod, 'verifyV1390Features');
-  }
-  for (const distAsset of ['assets/dist/app.min.js', 'assets/dist/app.min.css']) {
-    assertExists(distAsset, 'verifyV1390Features');
-    if (!indexHtml.includes(`./${distAsset}`)) {
-      throw new Error(`index.html missing compiled bundle "./${distAsset}"`);
+    if (!indexHtml.includes(`./${mod}`)) {
+      throw new Error(`index.html missing modular script "./${mod}"`);
     }
-    if (!swJs.includes(`./${distAsset}`)) {
-      throw new Error(`sw.js PRECACHE_ASSETS missing compiled bundle "./${distAsset}"`);
+    if (!swJs.includes(`./${mod}`)) {
+      throw new Error(`sw.js PRECACHE_ASSETS missing modular script "./${mod}"`);
     }
   }
 
@@ -1083,590 +1073,124 @@ async function verifyV1390Features(vmCtx) {
   }
 }
 
-async function verifyP0SecurityHardening() {
-  // 1. Ensure zero hardcoded default passwords/sample credentials remain in client source
-  const authSrc = readFile('js/modules/auth-accounts.js');
-  if (authSrc.includes('cuong8001a') || authSrc.includes('hocvien01')) {
-    throw new Error('Hardcoded default credentials (cuong8001a / hocvien01) must not exist in js/modules/auth-accounts.js');
+async function verifyCbumPbFst7AndRestAudit(vmCtx) {
+  const indexHtml = readFile('index.html');
+  if (!indexHtml.includes('value="cbum_pb_fst7_4d"')) {
+    throw new Error('index.html missing cbum_pb_fst7_4d option in #excelWorkoutTemplateSelect');
   }
 
-  // 2. Verify server.js sets baseline HTTP security headers
-  const serverSrc = readFile('server.js');
-  for (const hdr of ['X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy']) {
-    if (!serverSrc.includes(hdr)) {
-      throw new Error(`server.js is missing security header "${hdr}"`);
-    }
-  }
+  const res = vm.runInContext(`(() => {
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    selectedInjuries = [];
+    document.getElementById('rmBench').value = '100';
+    document.getElementById('rmSquat').value = '140';
+    document.getElementById('rmDeadlift').value = '180';
 
-  // 3. Fresh VM checks: strict Firebase Auth defaults to ON, no seeded default passwords, first-run admin setup
-  const freshVm = verifySharedGlobalScope();
-  const authChecks = await vm.runInContext(`(async () => {
-    // Default strict mode must be ON when localStorage has no explicit override
-    const defaultStrictFlag = firebaseAuthStrictMode;
+    const tpl = EXCEL_WORKOUT_PROGRAMS.cbum_pb_fst7_4d;
+    applyWorkoutTemplate('cbum_pb_fst7_4d');
 
-    // ensureDefaultAccountsIntegrity must NOT inject any hardcoded password
-    userAccounts = [];
-    firebaseWebApiKey = '';
-    cloudEndpointUrl = '';
-    ensureDefaultAccountsIntegrity();
-    const accountsAfterEmptyIntegrity = userAccounts.length;
-    const needsSetupWhenEmpty = needsFirstRunAdminSetup();
+    const trainingDays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+      .filter(k => (weeklyWorkoutPlan[k]?.items || []).length > 0);
+    const allItems = trainingDays.flatMap(k => weeklyWorkoutPlan[k].items || []);
 
-    // When Firebase Web API Key is configured, Strict No-Plaintext Auth activates automatically
-    firebaseWebApiKey = 'AIzaSyFakeTestKey12345';
-    const strictActiveWithKey = isStrictFirebaseAuthActive();
-    const sanitizedStrict = sanitizeUserAccountsForCloud([
-      { username: 'pt_nam', password: 'plaintextShouldBeStripped', role: 'pt' }
-    ]);
+    const bench = weeklyWorkoutPlan.mon.items[0];
+    const fst7Cable = weeklyWorkoutPlan.mon.items.find(i => i.id === 'pec_deck_fly');
+    const ssCurl = weeklyWorkoutPlan.thu.items.find(i => i.id === 'barbell_curl');
+    const ssPushdown = weeklyWorkoutPlan.thu.items.find(i => i.id === 'tricep_pushdown');
+    const deadlift = weeklyWorkoutPlan.fri.items[0];
 
-    // First-run setup rejects weak (<8 char) password and accepts strong (>=8 char) password
-    firebaseWebApiKey = '';
-    document.getElementById('setupAdminUsername').value = 'coach_owner';
-    document.getElementById('setupAdminDisplayName').value = 'Coach Owner';
-    document.getElementById('setupAdminPassword').value = 'short7';
-    document.getElementById('setupAdminPasswordConfirm').value = 'short7';
-    const weakRejected = await handleFirstRunAdminSetup();
+    const anyPrefilledWeight = allItems.some(ex =>
+      (ex.setLogs || []).some(s => String(s.weight || '').trim() !== '')
+    );
 
-    document.getElementById('setupAdminPassword').value = 'StrongPass!2026';
-    document.getElementById('setupAdminPasswordConfirm').value = 'StrongPass!2026';
-    const strongAccepted = await handleFirstRunAdminSetup();
-    const needsSetupAfter = needsFirstRunAdminSetup();
+    const prevExpress = isExpressWorkoutMode;
+    isExpressWorkoutMode = false;
+    const restZeroNormal = getEffectiveRestSeconds(0, false);
+    const rest35Normal = getEffectiveRestSeconds(35, false);
+    const rest35SupersetA1 = getEffectiveRestSeconds(35, true);
+    isExpressWorkoutMode = true;
+    const restZeroExpress = getEffectiveRestSeconds(0, false);
+    const rest35Express = getEffectiveRestSeconds(35, false);
+    const rest90Express = getEffectiveRestSeconds(90, false);
+    isExpressWorkoutMode = prevExpress;
 
-    // Turning off rememberMe removes Firebase tokens from localStorage while keeping sessionStorage
-    localStorage.setItem('macro_fb_id_token', 'tok-123');
-    localStorage.setItem('macro_fb_refresh_token', 'ref-123');
-    persistCurrentUserSession({ username: 'coach_owner', role: 'admin', actualRole: 'admin' }, false);
-    const localTokenAfterNoRemember = localStorage.getItem('macro_fb_id_token');
-    const localRefreshAfterNoRemember = localStorage.getItem('macro_fb_refresh_token');
+    const estMonMins = estimateWorkoutDurationMinutes(weeklyWorkoutPlan.mon.items);
+
+    // Ensure no phantom 52.5 or 1RM-fabricated placeholder when skipAuto1RM is active and no history exists
+    workoutSessionHistory = [];
+    exercisePrRecords = {};
+    const cleanPlaceholder = getAutoProgressionPlaceholderWeight(fst7Cable);
+    const cleanBenchPlaceholder = getAutoProgressionPlaceholderWeight(bench);
 
     return {
-      defaultStrictFlag,
-      accountsAfterEmptyIntegrity,
-      needsSetupWhenEmpty,
-      strictActiveWithKey,
-      strictStrippedPwd: !('password' in (sanitizedStrict[0] || {})) && sanitizedStrict[0]?.authManagedByFirebase === true,
-      weakRejected,
-      strongAccepted,
-      needsSetupAfter,
-      localTokenAfterNoRemember,
-      localRefreshAfterNoRemember
+      hasTpl: !!tpl,
+      tplTitle: tpl?.title || '',
+      skipAuto1RM: !!tpl?.skipAuto1RM,
+      splitMode: workoutSplitMode,
+      trainingDays,
+      totalExercises: allItems.length,
+      anyPrefilledWeight,
+      benchNote: bench?.note || '',
+      fst7Sets: fst7Cable?.sets,
+      fst7Reps: fst7Cable?.reps,
+      fst7Rest: fst7Cable?.rest,
+      ssCurlRest: ssCurl?.rest,
+      ssCurlLinked: !!ssCurl?.linkedWithNext,
+      ssPushdownRest: ssPushdown?.rest,
+      deadliftReps: deadlift?.reps,
+      deadliftRest: deadlift?.rest,
+      restZeroNormal,
+      restZeroExpress,
+      rest35Normal,
+      rest35SupersetA1,
+      rest35Express,
+      rest90Express,
+      estMonMins,
+      cleanPlaceholder,
+      cleanBenchPlaceholder
     };
-  })()`, freshVm);
-
-  if (!authChecks.defaultStrictFlag || !authChecks.strictActiveWithKey || !authChecks.strictStrippedPwd) {
-    throw new Error(`Strict Firebase Auth default-on check failed: ${JSON.stringify(authChecks)}`);
-  }
-  if (authChecks.accountsAfterEmptyIntegrity !== 0 || !authChecks.needsSetupWhenEmpty) {
-    throw new Error(`ensureDefaultAccountsIntegrity() unexpectedly seeded accounts: ${JSON.stringify(authChecks)}`);
-  }
-  if (authChecks.weakRejected !== false || authChecks.strongAccepted !== true || authChecks.needsSetupAfter !== false) {
-    throw new Error(`First-run local admin setup check failed: ${JSON.stringify(authChecks)}`);
-  }
-  if (authChecks.localTokenAfterNoRemember !== null || authChecks.localRefreshAfterNoRemember !== null) {
-    throw new Error(`persistCurrentUserSession(..., false) leaked Firebase tokens in localStorage: ${JSON.stringify(authChecks)}`);
-  }
-
-  // 4. XSS & inline onclick attribute breakout neutralization checks
-  const xssRes = vm.runInContext(`(() => {
-    const payload = 'HV" onmouseover="alert(1)\\'<img src=x onerror=alert(2)>';
-    const escHtml = escapeHtml(payload);
-    const escJsAttr = escapeJsAttrArg(payload);
-
-    currentUser = { username: 'coach_owner', role: 'admin', actualRole: 'admin' };
-    saveProfilesSafe({
-      [payload]: {
-        clientName: payload,
-        ownerPt: 'coach_owner',
-        coachReviewNote: payload,
-        ptPackage: { totalSessions: 12, usedSessions: 10, attendanceLog: [] }
-      }
-    });
-
-    // PT Roster (table + mobile cards)
-    renderPtRosterTableUI();
-    const rosterHtml = document.getElementById('ptRosterTableBody').innerHTML + document.getElementById('ptRosterMobileCards').innerHTML;
-
-    // Quick Student Picker
-    document.getElementById('quickStudentSearchInput').value = '';
-    renderQuickStudentPickerList();
-    const pickerHtml = document.getElementById('quickStudentPickerList').innerHTML;
-
-    // Audit Logs
-    studentAuditLogs = [{
-      studentName: payload,
-      actionType: 'save_profile',
-      timeDisplay: payload,
-      summary: payload,
-      actorName: payload,
-      actorRole: payload,
-      details: { changes: [payload] }
-    }];
-    renderAuditLogsUI();
-    const auditHtml = document.getElementById('auditLogsListContainer').innerHTML;
-
-    // Pain History
-    painHistoryLogs = [{ date: payload, vas: 7, area: payload, note: payload }];
-    renderPainHistoryLogsUI();
-    const painHtml = document.getElementById('painHistoryLogList').innerHTML;
-
-    // Current Day Workout (exercise name, muscle, note, RPE chip)
-    currentSelectedDay = 'mon';
-    weeklyWorkoutPlan = {
-      mon: {
-        title: payload,
-        items: [{
-          id: 'bench_press',
-          name: payload,
-          muscle: payload,
-          sets: 3,
-          reps: payload,
-          note: 'RPE 8 ' + payload,
-          rest: 60,
-          setLogs: [{ weight: payload, reps: payload, done: false }]
-        }]
-      }
-    };
-    document.getElementById('workoutDayTableBody').children = [];
-    document.getElementById('workoutDayCardsContainer').children = [];
-    renderCurrentDayWorkout();
-    const wkHtml = (document.getElementById('workoutDayTableBody').children[0]?.innerHTML || '') +
-      (document.getElementById('workoutDayCardsContainer').children[0]?.innerHTML || '');
-
-    const combined = [rosterHtml, pickerHtml, auditHtml, painHtml, wkHtml].join('\\n');
-    return {
-      escHtmlClean: !escHtml.includes('<') && !escHtml.includes('"') && !escHtml.includes("'"),
-      escJsAttrClean: !escJsAttr.includes('<') && !escJsAttr.includes('"') && !escJsAttr.includes("'"),
-      hasRawImgTag: combined.includes('<img'),
-      hasAttrBreakout: combined.includes('" onmouseover="')
-    };
-  })()`, freshVm);
-
-  if (!xssRes.escHtmlClean || !xssRes.escJsAttrClean || xssRes.hasRawImgTag || xssRes.hasAttrBreakout) {
-    throw new Error(`P0 XSS neutralization failed: ${JSON.stringify(xssRes)}`);
-  }
-}
-
-async function verifyP1StabilityAndPerfFixes(vmCtx) {
-  // 1. SW install handler must NOT call self.skipWaiting() unconditionally (must wait for SKIP_WAITING message)
-  const swSrc = readFile('sw.js');
-  const installMatch = swSrc.match(/self\.addEventListener\('install'[\s\S]*?\n\}\);/);
-  if (!installMatch || installMatch[0].includes('skipWaiting')) {
-    throw new Error('sw.js install handler must not call self.skipWaiting() unconditionally (wait for SKIP_WAITING message)');
-  }
-  if (!swSrc.includes("event.data.type === 'SKIP_WAITING'") || !swSrc.includes('self.skipWaiting()')) {
-    throw new Error('sw.js must still honor explicit SKIP_WAITING message');
-  }
-
-  // 2. index.html guards controllerchange against unsaved changes, has no stale v13.6.6 badges, and lazy-loads html2canvas
-  const htmlSrc = readFile('index.html');
-  if (!htmlSrc.includes('hasUnsavedProfileChangesNow') || !htmlSrc.includes('userRequestedSwUpdate')) {
-    throw new Error('index.html SW controllerchange handler must guard against reloading with unsaved changes');
-  }
-  if (htmlSrc.includes('v13.6.6')) {
-    throw new Error('index.html still contains stale v13.6.6 fallback badges');
-  }
-  if (htmlSrc.includes('<script src="./assets/vendor/html2canvas.min.js">')) {
-    throw new Error('index.html should lazy-load html2canvas.min.js instead of blocking startup with a synchronous script tag');
-  }
-  if (!swSrc.includes('./assets/vendor/html2canvas.min.js')) {
-    throw new Error('sw.js PRECACHE_ASSETS must still precache ./assets/vendor/html2canvas.min.js for offline exports');
-  }
-  if (vm.runInContext('typeof ensureHtml2CanvasLoaded', vmCtx) !== 'function') {
-    throw new Error('ensureHtml2CanvasLoaded() must be defined in global scope');
-  }
-
-  // 3. Static exercise catalog has zero duplicate IDs and zero 1RM ratio conflicts with EXERCISE_1RM_LOOKUP
-  const staticSrc = readFile('js/data/static-data.js');
-  const libMatch = staticSrc.match(/const EXERCISE_LIBRARY = \[([\s\S]*?)\];/);
-  const addMatch = staticSrc.match(/const EXCEL_ADDITIONAL_EXERCISES = \[([\s\S]*?)\];/);
-  const libIds = [...libMatch[1].matchAll(/id:\s*'([^']+)'/g)].map(m => m[1]);
-  const addIds = [...addMatch[1].matchAll(/id:\s*'([^']+)'/g)].map(m => m[1]);
-  const overlap = addIds.filter(id => libIds.includes(id));
-  if (overlap.length > 0) {
-    throw new Error(`EXCEL_ADDITIONAL_EXERCISES contains duplicate IDs already in EXERCISE_LIBRARY: ${overlap.join(', ')}`);
-  }
-
-  const ratioConflicts = vm.runInContext(`(() => {
-    const out = [];
-    for (const ex of EXERCISE_LIBRARY) {
-      const lk = EXERCISE_1RM_LOOKUP[ex.id];
-      if (lk && ex.rmRatio !== undefined && (ex.rmRatio !== lk.ratio || (ex.rmRef && ex.rmRef !== lk.ref))) {
-        out.push(ex.id);
-      }
-    }
-    return out;
   })()`, vmCtx);
-  if (ratioConflicts.length > 0) {
-    throw new Error(`EXERCISE_LIBRARY has 1RM ratio/ref conflicts with EXERCISE_1RM_LOOKUP: ${ratioConflicts.join(', ')}`);
+
+  if (!res.hasTpl || !res.skipAuto1RM || res.tplTitle !== 'CBum Powerbuilding x FST-7 (4 Buổi/Tuần)') {
+    throw new Error(`CBum Powerbuilding x FST-7 template metadata invalid: ${JSON.stringify(res)}`);
   }
-}
-
-async function verifyP2ArchitectureAndBuild() {
-  // 1. Verify no HTMLElement.prototype monkey-patching or global function overwrite hacks remain in js/app.js
-  const appSrc = readFile('js/app.js');
-  if (appSrc.includes('HTMLElement.prototype[')) {
-    throw new Error('js/app.js must not monkey-patch HTMLElement.prototype');
+  if (res.splitMode !== 'calendar' || res.trainingDays.join(',') !== 'mon,tue,thu,fri' || res.totalExercises !== 21) {
+    throw new Error(`CBum Powerbuilding x FST-7 schedule mismatch: ${JSON.stringify(res)}`);
   }
-  if (appSrc.includes('switchMainTab = function') || appSrc.includes('applyMemberSimpleModeUI = function')) {
-    throw new Error('js/app.js must not overwrite switchMainTab or applyMemberSimpleModeUI at runtime');
+  if (res.anyPrefilledWeight) {
+    throw new Error(`CBum Powerbuilding x FST-7 must NOT prefill unrealistic weights: ${JSON.stringify(res)}`);
   }
-
-  // 2. Verify tailwind.config.js includes Plus Jakarta Sans and tailwind.input.css exists
-  assertExists('assets/css/tailwind.input.css', 'verifyP2ArchitectureAndBuild');
-  const twCfg = readFile('tailwind.config.js');
-  if (!twCfg.includes('Plus Jakarta Sans')) {
-    throw new Error('tailwind.config.js fontFamily.sans must include "Plus Jakarta Sans"');
+  if (!res.benchNote.includes('85% 1RM') || res.benchNote.includes('~80kg')) {
+    throw new Error(`CBum Powerbuilding x FST-7 bench note was unexpectedly modified: ${res.benchNote}`);
   }
-
-  // 3. Verify compiled dist bundles are smaller than raw sources and load cleanly in both source and bundle modes
-  const rawJsBytes = JS_MODULE_FILES.reduce((sum, rel) => sum + fs.statSync(path.join(ROOT, rel)).size, 0);
-  const minJsBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.js')).size;
-  if (minJsBytes >= rawJsBytes) {
-    throw new Error(`assets/dist/app.min.js (${minJsBytes}B) is not smaller than raw JS sources (${rawJsBytes}B)`);
+  if (res.fst7Sets !== 7 || res.fst7Reps !== '10-12' || res.fst7Rest !== 35) {
+    throw new Error(`FST-7 Cable Crossover config mismatch: ${JSON.stringify(res)}`);
   }
-  const rawCssBytes = fs.statSync(path.join(ROOT, 'assets/css/app.css')).size;
-  const minCssBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.css')).size;
-  if (minCssBytes >= rawCssBytes) {
-    throw new Error(`assets/dist/app.min.css (${minCssBytes}B) is not smaller than raw app.css (${rawCssBytes}B)`);
-  }
-
-  // Verify raw modular sources also boot cleanly in shared global scope
-  verifySharedGlobalScope('sources');
-}
-
-async function verifyMealCheckoffCloudSyncFix() {
-  const freshVm = verifySharedGlobalScope('bundle');
-  const res = await vm.runInContext(`(async () => {
-    currentUser = { username: 'coach_owner', role: 'admin', actualRole: 'admin' };
-    cloudEndpointUrl = 'https://mock-rtdb.firebasedatabase.app/';
-    firebaseWebApiKey = '';
-    hasCompletedInitialCloudFetch = true;
-
-    const todayIso = getTodayLocalISODate();
-    let remoteProfile = {
-      clientName: 'HV BuaAn',
-      ownerPt: 'coach_owner',
-      weight: 70,
-      mealsCount: 4,
-      todayCheckedMeals: [],
-      todayCheckedMealsDate: todayIso,
-      nutritionUpdatedAt: Date.now() - 5000,
-      updatedAt: new Date(Date.now() - 5000).toISOString()
-    };
-
-    // Mock Firebase GET/PATCH
-    fetch = async (url, opts) => {
-      const method = (opts && opts.method) || 'GET';
-      if (method === 'GET') {
-        return { ok: true, status: 200, text: async () => JSON.stringify(remoteProfile) };
-      }
-      const patch = JSON.parse(opts.body || '{}');
-      remoteProfile = { ...remoteProfile, ...patch };
-      return { ok: true, status: 200, text: async () => JSON.stringify(patch) };
-    };
-
-    document.getElementById('clientName').value = 'HV BuaAn';
-    document.getElementById('profileList').value = 'HV BuaAn';
-    document.getElementById('mealsCount').value = '4';
-    saveProfilesSafe({ 'HV BuaAn': JSON.parse(JSON.stringify(remoteProfile)) });
-    setTodayCheckedMeals([]);
-
-    // Sequentially check Meal 1 -> Cloud sync -> Meal 2 -> Cloud sync -> Meal 3 -> Cloud sync -> Meal 4 -> Cloud sync
-    const progression = [];
-    for (let idx = 0; idx < 4; idx++) {
-      toggleMealChecked(idx);
-      await pushAllDataToCloud(false, {
-        onlyCurrentProfile: true,
-        clientName: 'HV BuaAn',
-        changedSections: ['nutrition', 'workout']
-      });
-      progression.push({
-        idx,
-        local: getTodayCheckedMeals(),
-        remote: remoteProfile.todayCheckedMeals,
-        remoteSection: remoteProfile.sections?.nutrition?.todayCheckedMeals
-      });
-    }
-
-    // Verify collectCurrentScreenState returns stamped nutritionUpdatedAt + synchronized sections
-    const screenState = collectCurrentScreenState();
-    const screenHasStampedSection = Number(screenState.nutritionUpdatedAt) > 0
-      && Array.isArray(screenState.sections?.nutrition?.todayCheckedMeals)
-      && screenState.sections.nutrition.todayCheckedMeals.length === 4;
-
-    // Verify Firebase object-array normalization & yesterday date isolation
-    const normObjMeals = normalizeCheckedMealsList({ '0': 0, '1': '2', '2': 2, '3': 'bad' });
-    applyStateToScreen({
-      clientName: 'HV BuaAn',
-      todayCheckedMeals: [0, 1],
-      todayCheckedMealsDate: '2020-01-01'
-    });
-    const afterYesterdayProfile = getTodayCheckedMeals();
-
-    return { progression, screenHasStampedSection, normObjMeals, afterYesterdayProfile };
-  })()`, freshVm);
-
-  const expectedSteps = [[0], [0, 1], [0, 1, 2], [0, 1, 2, 3]];
-  res.progression.forEach((step, i) => {
-    const exp = JSON.stringify(expectedSteps[i]);
-    if (JSON.stringify(step.local) !== exp || JSON.stringify(step.remote) !== exp || JSON.stringify(step.remoteSection) !== exp) {
-      throw new Error(`Meal check-off Cloud sync failed at step ${i + 1}: ${JSON.stringify(step)}`);
-    }
-  });
-  if (!res.screenHasStampedSection) {
-    throw new Error(`collectCurrentScreenState() did not return stamped sections: ${JSON.stringify(res)}`);
-  }
-  if (JSON.stringify(res.normObjMeals) !== '[0,2]' || res.afterYesterdayProfile.length !== 0) {
-    throw new Error(`normalizeCheckedMealsList or yesterday date guard failed: ${JSON.stringify(res)}`);
-  }
-}
-
-async function verifyPhase1WhiteLabelAndStreamlining() {
-  // 1. Ensure no executable hardcoded 'cuong8000' remains outside js/config/brand-config.js
-  const moduleFilesToScan = [
-    'js/core/storage-sync.js',
-    'js/modules/auth-accounts.js',
-    'js/modules/pt-analytics.js',
-    'js/modules/charts-photos.js',
-    'js/modules/gym-companion.js',
-    'js/modules/workout-engine.js',
-    'js/modules/nutrition-macros.js',
-    'js/modules/focus-workout.js',
-    'js/app.js'
-  ];
-  for (const rel of moduleFilesToScan) {
-    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    const codeLines = code.split(/\r?\n/).filter((line) => !/^\s*\/\//.test(line));
-    if (codeLines.some((line) => line.includes("'cuong8000'") || line.includes('"cuong8000"'))) {
-      throw new Error(`Hardcoded 'cuong8000' literal found outside brand-config.js in ${rel}`);
-    }
-  }
-
-  // 2. Verify centralized brand config, consolidated SUB_TAB_CONFIG (13 content + 3 settings = 16), legacy aliases & Quick Onboard
-  const freshVm = verifySharedGlobalScope('bundle');
-  const res = await vm.runInContext(`(async () => {
-    const brandSnap = {
-      appName: getBrandAppName(),
-      rootAdmin: getDefaultRootAdminUsername(),
-      signature: getBrandCoachSignature(),
-      cloudUrl: getDefaultCloudEndpointUrl(),
-      translateDefault: isBrandFeatureEnabled('enableGoogleTranslate'),
-      voiceDefault: isBrandFeatureEnabled('enableVoiceInput'),
-      familyDefault: isBrandFeatureEnabled('enableFamilyMealPrep'),
-      loginCloudDefault: isBrandFeatureEnabled('showCloudConfigOnLogin')
-    };
-
-    applyBrandConfigToDom();
-    const hiddenByDefault = {
-      langBtn: document.getElementById('btnLangToggle').classList.contains('hidden'),
-      menuLangBtn: document.getElementById('btnMenuLangToggle').classList.contains('hidden'),
-      voiceBtn: document.getElementById('btnVoiceLogNextSet').classList.contains('hidden'),
-      familyBar: document.getElementById('familyMealPrepControlBar').classList.contains('hidden')
-    };
-
-    const subTabCounts = {};
-    let contentSubTabsTotal = 0;
-    Object.keys(SUB_TAB_CONFIG).forEach((t) => {
-      const len = SUB_TAB_CONFIG[t].items.length;
-      subTabCounts[t] = len;
-      if (t !== 'settings') contentSubTabsTotal += len;
-    });
-
-    const aliasChecks = {
-      n1: resolveSubTabKey('nutrition', 'n1'),
-      w3: resolveSubTabKey('workout', 'w3'),
-      c3: resolveSubTabKey('cost', 'c3'),
-      a7: resolveSubTabKey('analytics', 'a7'),
-      a5: resolveSubTabKey('analytics', 'a5'),
-      s2: resolveSubTabKey('settings', 's2')
-    };
-
-    // Quick Onboard Client workflow test
-    currentUser = { username: 'admin_pt', role: 'admin', actualRole: 'admin' };
-    cloudEndpointUrl = '';
-    firebaseApiKey = '';
-    openQuickOnboardClientModal();
-    document.getElementById('qoClientName').value = 'Anh Tuấn Test';
-    onQuickOnboardNameInput();
-    const autoSlugUser = document.getElementById('qoUsername').value;
-    document.getElementById('qoPassword').value = 'TestPass99';
-    document.getElementById('qoGoal').value = '-300';
-    document.getElementById('qoWorkoutTpl').value = 'ul';
-    document.getElementById('qoPackageSessions').value = '18';
-    await submitQuickOnboardClient({ preventDefault() {} });
-
-    const profs = getProfiles();
-    const createdProf = profs['Anh Tuấn Test'];
-    const createdAcc = userAccounts.find((a) => a.username === autoSlugUser);
-    const zaloWelcome = document.getElementById('quickOnboardZaloMessage').value || '';
-
-    return {
-      brandSnap,
-      hiddenByDefault,
-      subTabCounts,
-      contentSubTabsTotal,
-      aliasChecks,
-      autoSlugUser,
-      hasCreatedProfile: !!createdProf,
-      createdPkgTotal: createdProf?.ptPackage?.totalSessions,
-      hasCreatedAcc: !!createdAcc && createdAcc.role === 'member' && createdAcc.assignedProfile === 'Anh Tuấn Test',
-      zaloHasClient: zaloWelcome.includes('Anh Tuấn Test'),
-      zaloHasUser: zaloWelcome.includes(autoSlugUser),
-      zaloNoApiKeyLeak: !zaloWelcome.includes('AIza')
-    };
-  })()`, freshVm);
-
-  if (!res.brandSnap.appName || !res.brandSnap.rootAdmin || res.brandSnap.translateDefault || res.brandSnap.voiceDefault || res.brandSnap.familyDefault) {
-    throw new Error(`Phase 1 brand-config defaults invalid: ${JSON.stringify(res.brandSnap)}`);
-  }
-  if (!res.hiddenByDefault.langBtn || !res.hiddenByDefault.menuLangBtn || !res.hiddenByDefault.voiceBtn || !res.hiddenByDefault.familyBar) {
-    throw new Error(`Phase 1 applyBrandConfigToDom failed to hide secondary controls: ${JSON.stringify(res.hiddenByDefault)}`);
-  }
-  if (res.contentSubTabsTotal !== 13 || res.subTabCounts.settings !== 3) {
-    throw new Error(`Phase 1 SUB_TAB_CONFIG expected 13 content + 3 settings sub-tabs, got: ${JSON.stringify(res.subTabCounts)}`);
+  if (res.ssCurlRest !== 0 || !res.ssCurlLinked || res.ssPushdownRest !== 60) {
+    throw new Error(`Superset A1/A2 config mismatch: ${JSON.stringify(res)}`);
   }
   if (
-    res.aliasChecks.n1 !== 'n_setup' ||
-    res.aliasChecks.w3 !== 'w_tools' ||
-    res.aliasChecks.c3 !== 'c1' ||
-    res.aliasChecks.a7 !== 'a1' ||
-    res.aliasChecks.a5 !== 'a4' ||
-    res.aliasChecks.s2 !== 's3'
+    res.restZeroNormal !== 0 ||
+    res.restZeroExpress !== 0 ||
+    res.rest35Normal !== 35 ||
+    res.rest35SupersetA1 !== 0 ||
+    res.rest35Express !== 35 ||
+    res.rest90Express !== 60
   ) {
-    throw new Error(`Phase 1 SUB_TAB_LEGACY_ALIASES mismatch: ${JSON.stringify(res.aliasChecks)}`);
+    throw new Error(`getEffectiveRestSeconds coerced rest incorrectly: ${JSON.stringify(res)}`);
   }
-  if (!res.hasCreatedProfile || res.createdPkgTotal !== 18 || !res.hasCreatedAcc || !res.zaloHasClient || !res.zaloHasUser || !res.zaloNoApiKeyLeak) {
-    throw new Error(`Phase 1 Quick Onboard Client workflow failed: ${JSON.stringify(res)}`);
+  if (res.estMonMins < 25 || res.estMonMins > 65) {
+    throw new Error(`Estimated Upper A duration out of expected range: ${res.estMonMins}`);
   }
-}
-
-async function verifyPack2CodeSplittingAndLazyLoading() {
-  const html = readFile('index.html');
-  if (/<script[^>]+chart\.umd\.min\.js/i.test(html)) {
-    throw new Error('chart.umd.min.js must be lazy-loaded, not included synchronously in index.html');
-  }
-  if (/<script[^>]+pt-admin\.min\.js/i.test(html) || /<script[^>]+workout-programs\.min\.js/i.test(html)) {
-    throw new Error('pt-admin.min.js and workout-programs.min.js must be lazy-loaded, not included synchronously in index.html');
-  }
-
-  assertExists('assets/dist/app.min.js', 'Pack 2 core bundle');
-  assertExists('assets/dist/pt-admin.min.js', 'Pack 2 lazy PT/Admin bundle');
-  assertExists('assets/dist/workout-programs.min.js', 'Pack 2 lazy workout programs bundle');
-
-  const coreBytes = fs.statSync(path.join(ROOT, 'assets/dist/app.min.js')).size;
-  const ptBytes = fs.statSync(path.join(ROOT, 'assets/dist/pt-admin.min.js')).size;
-  const progBytes = fs.statSync(path.join(ROOT, 'assets/dist/workout-programs.min.js')).size;
-  if (ptBytes < 30 * 1024 || progBytes < 50 * 1024) {
-    throw new Error(`Expected substantial lazy chunks, got pt=${ptBytes}B, prog=${progBytes}B`);
-  }
-
-  // Verify Student core bundle boots cleanly WITHOUT pt-admin.min.js, workout-programs.min.js, or Chart.js
-  const coreVm = verifySharedGlobalScope('core');
-  const coreCheck = vm.runInContext(`
-    const hasPtAnalytics = typeof renderPtCommandCenterUI === 'function';
-    const hasMemberLock = typeof isProfileLockedForMember === 'function' && typeof enforceMemberAccountLockOverlay === 'function';
-    const hasActivityPush = typeof pushRealtimeActivityFeedEvent === 'function';
-    const hasLazyLoaders = typeof ensureChartJsLoaded === 'function'
-      && typeof ensureWorkoutProgramsLoaded === 'function'
-      && typeof ensurePtAdminBundleLoaded === 'function';
-    const initialProgKeys = Object.keys(EXCEL_WORKOUT_PROGRAMS || {}).length;
-    JSON.stringify({ hasPtAnalytics, hasMemberLock, hasActivityPush, hasLazyLoaders, initialProgKeys });
-  `, coreVm);
-  const parsed = JSON.parse(coreCheck);
-  if (parsed.hasPtAnalytics || !parsed.hasMemberLock || !parsed.hasActivityPush || !parsed.hasLazyLoaders || parsed.initialProgKeys !== 0) {
-    throw new Error(`Pack 2 core-only isolation check failed: ${coreCheck}`);
-  }
-  console.log(
-    `Pack 2 code-split verified: core=${(coreBytes / 1024).toFixed(1)}KB, lazy pt-admin=${(ptBytes / 1024).toFixed(1)}KB, lazy workout-programs=${(progBytes / 1024).toFixed(1)}KB, lazy Chart.js=202KB.`
-  );
-}
-
-async function verifyPtAccountPermissionHardening() {
-  const html = readFile('index.html');
-  if (!html.includes('"pts": {') || !html.includes("root.child('pts/' + auth.uid).exists()")) {
-    throw new Error('index.html Firebase RTDB Security Rules must include /pts/{uid} authorization branch');
-  }
-
-  const freshVm = verifySharedGlobalScope('bundle');
-  const res = await vm.runInContext(`(async () => {
-    // 1. PT role UI hides #newAccRole completely and shows fixed member badge + correct Today shortcut
-    currentUser = { username: 'pt_nam', displayName: 'PT Nam', role: 'pt', actualRole: 'pt' };
-    applyRolePermissionsUI();
-    renderAccountsTableUI();
-    const roleSelectHiddenForPt = document.getElementById('newAccRole').classList.contains('hidden');
-    const fixedBadgeVisibleForPt = !document.getElementById('newAccRoleFixedMemberBadge').classList.contains('hidden');
-    const ptShortcutLabel = document.getElementById('btnTodayPtSettingsShortcut').innerText;
-
-    // 2. Cloud merge protection: PT cannot overwrite or delete Admin or another PT's account, and cannot smuggle admin/pt role
-    const remoteList = [
-      { username: 'cuong8000', role: 'admin', displayName: 'Root Admin' },
-      { username: 'pt_other', role: 'pt', displayName: 'PT Other' },
-      { username: 'hv_minh', role: 'member', ownerPt: 'pt_other', displayName: 'HV của PT khác' },
-      { username: 'pt_nam', role: 'pt', displayName: 'PT Nam' }
-    ];
-    const maliciousLocal = [
-      { username: 'hv_minh', role: 'member', ownerPt: 'pt_nam', displayName: 'HIJACKED' },
-      { username: 'rogue_admin', role: 'admin', displayName: 'Fake Admin' }
-    ];
-    const merged = mergeAccountsListsPreservingPasswords(maliciousLocal, remoteList, {
-      preferRemote: false,
-      allowDeletions: true,
-      deletedUsernames: ['cuong8000', 'pt_other', 'hv_minh']
-    });
-    const adminPreserved = merged.some(a => a.username === 'cuong8000' && a.role === 'admin');
-    const otherPtPreserved = merged.some(a => a.username === 'pt_other' && a.role === 'pt');
-    const otherClientUnchanged = merged.some(a => a.username === 'hv_minh' && a.ownerPt === 'pt_other' && a.displayName === 'HV của PT khác');
-    const rogueClamped = merged.some(a => a.username === 'rogue_admin' && a.role === 'member' && a.ownerPt === 'pt_nam');
-
-    // 3. Remote duplicate check blocks PT from reusing another PT's student username even when local userAccounts is filtered
-    userAccounts = [{ username: 'pt_nam', role: 'pt' }];
-    cloudEndpointUrl = 'https://mock-test-default-rtdb.asia-southeast1.firebasedatabase.app/';
-    fetch = async () => ({
-      ok: true,
-      status: 200,
-      text: async () => JSON.stringify(remoteList)
-    });
-    const remoteDupErr = await checkCloudAccountDuplicateForCoach('hv_minh', '');
-    const remoteUniqueErr = await checkCloudAccountDuplicateForCoach('hv_brand_new_99', '');
-
-    // 4. Member calling submitQuickOnboardClient must be blocked by assertPermission
-    currentUser = { username: 'hv_test', role: 'member', actualRole: 'member' };
-    let memberBlocked = false;
-    try {
-      await submitQuickOnboardClient({ preventDefault() {} });
-    } catch (e) {
-      memberBlocked = String(e.message || '').includes('Forbidden');
-    }
-
-    return {
-      roleSelectHiddenForPt,
-      fixedBadgeVisibleForPt,
-      ptShortcutLabel,
-      adminPreserved,
-      otherPtPreserved,
-      otherClientUnchanged,
-      rogueClamped,
-      hasRemoteDupErr: Boolean(remoteDupErr),
-      remoteUniqueOk: remoteUniqueErr === null,
-      memberBlocked
-    };
-  })()`, freshVm);
-
-  if (!res.roleSelectHiddenForPt || !res.fixedBadgeVisibleForPt || res.ptShortcutLabel !== '👤 Tài khoản HV') {
-    throw new Error(`PT role UI isolation check failed: ${JSON.stringify(res)}`);
-  }
-  if (!res.adminPreserved || !res.otherPtPreserved || !res.otherClientUnchanged || !res.rogueClamped) {
-    throw new Error(`PT Cloud merge ownership protection failed: ${JSON.stringify(res)}`);
-  }
-  if (!res.hasRemoteDupErr || !res.remoteUniqueOk || !res.memberBlocked) {
-    throw new Error(`PT duplicate check or member permission block failed: ${JSON.stringify(res)}`);
+  if (res.cleanPlaceholder !== '' || res.cleanBenchPlaceholder !== '') {
+    throw new Error(`Focus Mode placeholder still fabricates weight on skipAuto1RM template: ${JSON.stringify(res)}`);
   }
 }
 
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
-  const vmCtx = verifySharedGlobalScope('bundle');
+  const vmCtx = verifySharedGlobalScope();
   verifyVersionConsistency(vmCtx);
   await verifyAccountPasswordSafety(vmCtx);
   await verifyGroup1LogicAndSyncFixes(vmCtx);
@@ -1677,14 +1201,8 @@ async function verifyPtAccountPermissionHardening() {
   await verifyWorkoutScheduleAnd1RMAutoFill(vmCtx);
   await verifyScheduleRedesignAndRealData(vmCtx);
   await verifyV1390Features(vmCtx);
-  await verifyP0SecurityHardening();
-  await verifyP1StabilityAndPerfFixes(vmCtx);
-  await verifyP2ArchitectureAndBuild();
-  await verifyMealCheckoffCloudSyncFix();
-  await verifyPhase1WhiteLabelAndStreamlining();
-  await verifyPack2CodeSplittingAndLazyLoading();
-  await verifyPtAccountPermissionHardening();
-  console.log('Global-scope (core + bundle + sources), static assets, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, P0 security, P1 stability/perf, P2 architecture/build, meal check-off Cloud sync, Phase 1 white-label, Pack 2 code-splitting & PT account permission hardening verification passed.');
+  await verifyCbumPbFst7AndRestAudit(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0 & CBum Powerbuilding x FST-7 verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

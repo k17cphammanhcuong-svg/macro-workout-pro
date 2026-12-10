@@ -920,7 +920,8 @@
 
         function getEffectiveRestSeconds(rawRest, isSupersetA1 = false) {
             if (isSupersetA1) return 0;
-            const r = Math.max(0, parseInt(rawRest) || 60);
+            const parsed = (rawRest !== undefined && rawRest !== null && rawRest !== '') ? parseInt(rawRest, 10) : NaN;
+            const r = Number.isFinite(parsed) ? Math.max(0, parsed) : 60;
             if (isExpressWorkoutMode) return Math.min(60, r);
             return r;
         }
@@ -931,7 +932,8 @@
             items.forEach((ex, idx) => {
                 const effSets = getDeloadEffectiveSets(ex.sets);
                 const isSupersetA1 = !!(ex.linkedWithNext && idx < items.length - 1);
-                const effRest = getEffectiveRestSeconds(ex.rest || 60, isSupersetA1);
+                const rawRestVal = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                const effRest = getEffectiveRestSeconds(rawRestVal, isSupersetA1);
                 // Kiểm tra bài Cardio (VD: "20-30 phút")
                 const repStr = String(ex.reps || '').toLowerCase();
                 const minMatch = repStr.match(/(\d+)\s*(?:-\s*(\d+))?\s*(?:phút|p\b|min)/i);
@@ -1047,6 +1049,12 @@
             if (ex && ex.note) {
                 const m = String(ex.note).match(/(\d+(?:\.\d+)?)\s*kg/i);
                 if (m) return parseFloat(m[1]);
+            }
+            const activeTpl = (typeof selectedWorkoutProgramKey !== 'undefined' && selectedWorkoutProgramKey && typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined')
+                ? EXCEL_WORKOUT_PROGRAMS[selectedWorkoutProgramKey]
+                : null;
+            if ((ex && ex.skipAuto1RM) || (activeTpl && activeTpl.skipAuto1RM)) {
+                return 0;
             }
             if (typeof calculateExerciseWeightFrom1RM === 'function') {
                 const res = calculateExerciseWeightFrom1RM(ex);
@@ -1169,7 +1177,15 @@
             scheduleWorkoutAutoSave();
 
             if (isChecked) {
-                startRestTimer(ex.rest || 60, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                const isSupersetA1 = !!(ex.linkedWithNext && exIdx < plan.items.length - 1);
+                const rawRestVal = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                const effRest = getEffectiveRestSeconds(rawRestVal, isSupersetA1);
+                if (effRest > 0) {
+                    startRestTimer(effRest, `${ex.name} (Hiệp ${setIdx + 1}/${logs.length})`);
+                } else if (isSupersetA1 && typeof showToastNotification === 'function') {
+                    const nextEx = plan.items[exIdx + 1];
+                    showToastNotification(`🔗 Superset A1 xong ➔ Vào ngay A2: ${nextEx?.name?.split('(')[0].trim() || 'Bài kế tiếp'} (0s nghỉ)!`, '🔥');
+                }
                 if (typeof checkAndCelebrateLastWorkoutSet === 'function') checkAndCelebrateLastWorkoutSet();
             }
         }
@@ -2245,7 +2261,8 @@
                 const logs = ensureExerciseSetLogs(ex);
                 const loggedStr = logs.filter(s => s.weight).map((s, idx) => `S${idx + 1}: ${s.weight}kg×${s.reps}`).join(', ');
                 lines.push(`${i + 1}. ${ex.name}${tech}`);
-                lines.push(`   • Nhóm cơ: ${ex.muscle} | ${ex.sets} hiệp × ${ex.reps} reps | Nghỉ: ${ex.rest || 60}s`);
+                const restDisp = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                lines.push(`   • Nhóm cơ: ${ex.muscle} | ${ex.sets} hiệp × ${ex.reps} reps | Nghỉ: ${restDisp}s`);
                 if (ex.note) lines.push(`   • Mức tạ / Ghi chú: ${ex.note}`);
                 if (loggedStr) lines.push(`   • Nhật ký tạ: ${loggedStr}`);
             });
@@ -2587,7 +2604,9 @@
                         : origEx;
                     const rawSets = parseInt(ex.sets) || 0;
                     const numSets = getDeloadEffectiveSets(rawSets);
-                    const effRest = getEffectiveRestSeconds(ex.rest || 60, false);
+                    const isSupersetA1Row = !!(origEx.linkedWithNext && idx < plan.items.length - 1);
+                    const rawRestRow = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                    const effRest = getEffectiveRestSeconds(rawRestRow, isSupersetA1Row);
                     totalSets += numSets;
                     const allSetLogs = ensureExerciseSetLogs(ex);
                     const setLogs = allSetLogs.slice(0, numSets);
@@ -3481,7 +3500,8 @@
                     return `<div style="margin-bottom:2px;"><strong>${i + 1}. ${esc(ex.name)}</strong>${tech} <span style="color:#64748b;">(${esc(ex.muscle || '')})</span></div>`;
                 }).join('');
                 const prescriptionHtml = plan.items.map(ex => {
-                    return `<div style="margin-bottom:2px; font-weight:600; color:#1e293b;">${esc(ex.sets)} hiệp × ${esc(ex.reps)} <span style="color:#64748b; font-weight:400;">(Nghỉ ${esc(ex.rest || 60)}s${ex.note ? ' • ' + esc(ex.note) : ''})</span></div>`;
+                    const restPrint = (ex.rest !== undefined && ex.rest !== null && ex.rest !== '') ? ex.rest : 60;
+                    return `<div style="margin-bottom:2px; font-weight:600; color:#1e293b;">${esc(ex.sets)} hiệp × ${esc(ex.reps)} <span style="color:#64748b; font-weight:400;">(Nghỉ ${esc(restPrint)}s${ex.note ? ' • ' + esc(ex.note) : ''})</span></div>`;
                 }).join('');
                 return `
                     <tr>

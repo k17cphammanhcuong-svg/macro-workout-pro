@@ -41,7 +41,7 @@
                 div.innerHTML = `
                     <label class="block text-slate-700 font-bold truncate" title="${item.name}">${item.name}</label>
                     <span class="text-[10px] text-slate-400 block mb-1">Đơn vị: 1 ${item.unit}</span>
-                    <input type="number" step="500" value="${customPrices[key]}" 
+                    <input type="number" step="500" value="${getFoodPriceSafe(key, 0)}" 
                         oninput="updateSinglePrice('${key}', this.value)"
                         class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-zinc-900 font-extrabold outline-none">
                 `;

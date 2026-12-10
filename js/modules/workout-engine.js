@@ -1909,8 +1909,27 @@
                 renderWorkoutProgramBanner(tpl);
             }
             if (selectedInjuries.length > 0) autoAdjustScheduleRPE();
-            // Tự động liên kết mức tạ 1RM của tài khoản vào toàn bộ bài tập trong giáo án vừa chọn
-            autoFillWeightsFrom1RM({ silent: true, overwriteSets: true });
+            const skipAutoFill1RM = Boolean(tpl && typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && EXCEL_WORKOUT_PROGRAMS[tpl]?.skipAuto1RM);
+            if (!skipAutoFill1RM) {
+                // Tự động liên kết mức tạ 1RM của tài khoản vào toàn bộ bài tập trong giáo án vừa chọn
+                autoFillWeightsFrom1RM({ silent: true, overwriteSets: true });
+            } else {
+                // Giữ trống mức tạ khởi điểm để người dùng/học viên tự nhập thực tế (không điền mức tạ giả định)
+                Object.keys(weeklyWorkoutPlan || {}).forEach(dayKey => {
+                    const dayObj = weeklyWorkoutPlan[dayKey];
+                    if (!dayObj || !Array.isArray(dayObj.items)) return;
+                    dayObj.items.forEach(item => {
+                        const numSets = Math.max(1, parseInt(item.sets, 10) || 3);
+                        const defaultReps = String(item.reps || '10').split('-')[0].replace(/[^0-9]/g, '') || '10';
+                        item.setLogs = Array.from({ length: numSets }, () => ({
+                            done: false,
+                            weight: '',
+                            reps: defaultReps,
+                            setType: 'S'
+                        }));
+                    });
+                });
+            }
             recordStudentAuditLog('workout_tpl', `Đổi giáo án tập luyện sang: "${tpl}"`);
             if (typeof applyWorkoutSplitModeUI === 'function') applyWorkoutSplitModeUI();
             renderDaySelector();
