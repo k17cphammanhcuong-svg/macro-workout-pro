@@ -23,6 +23,10 @@ const APP_BRAND_CONFIG = {
         enableFamilyMealPrep: false,
         // Khi đã cấu hình sẵn defaultCloudUrl, ẩn khung nhập Firebase API Key khỏi form Login học viên
         showCloudConfigOnLogin: false
+    },
+    security: {
+        // Không âm thầm đẩy mật khẩu plaintext lên Firebase RTDB khi chưa bật Firebase Auth (trừ khi Admin xác nhận rõ)
+        requireExplicitPlaintextCloudConfirm: true
     }
 };
 
@@ -64,8 +68,17 @@ function getBrandConfig() {
         features: {
             ...(base.features || {}),
             ...(overrides.features || {})
+        },
+        security: {
+            ...(base.security || {}),
+            ...(overrides.security || {})
         }
     };
+}
+
+function isExplicitPlaintextCloudConfirmRequired() {
+    const sec = getBrandConfig().security || {};
+    return sec.requireExplicitPlaintextCloudConfirm !== false;
 }
 
 function getDefaultRootAdminUsername() {

@@ -38,11 +38,32 @@ function verifyStaticAssets() {
 
 function verifySharedGlobalScope() {
   const html = readFile('index.html');
-  const scriptSrcs = [...html.matchAll(/<script[^>]*\bsrc="(\.\/js\/[^"]+)"[^>]*><\/script>/gi)]
-    .map((m) => m[1].replace(/^\.\//, ''));
+  const buildCfg = require('./build-assets');
 
-  if (scriptSrcs.length === 0) {
-    throw new Error('No ./js/*.js script tags found in index.html');
+  if (!html.includes('./assets/dist/app.min.css')) {
+    throw new Error('index.html must load bundled ./assets/dist/app.min.css');
+  }
+  if (!html.includes('./assets/dist/app.min.js')) {
+    throw new Error('index.html must load bundled ./assets/dist/app.min.js');
+  }
+  if (/<script[^>]*\bsrc="\.\/js\/modules\/pt-analytics\.js"/i.test(html)) {
+    throw new Error('index.html must NOT synchronously load ./js/modules/pt-analytics.js (must be lazy-loaded via ensurePtAdminBundleLoaded)');
+  }
+  if (/<script[^>]*\bsrc="\.\/assets\/vendor\/chart\.umd\.min\.js"/i.test(html)) {
+    throw new Error('index.html must NOT synchronously load ./assets/vendor/chart.umd.min.js (must be lazy-loaded via ensureChartJsLoaded)');
+  }
+
+  for (const srcRel of buildCfg.ALL_SOURCE_MODULE_FILES) {
+    assertExists(srcRel, 'scripts/build-assets.js');
+  }
+
+  const bundleFilesToExecute = [
+    'assets/dist/app.min.js',
+    'assets/dist/workout-programs.min.js',
+    'assets/dist/pt-admin.min.js'
+  ];
+  for (const distRel of bundleFilesToExecute) {
+    assertExists(distRel, 'assets/dist bundle');
   }
 
   const makeEl = (id) => ({
@@ -157,7 +178,7 @@ function verifySharedGlobalScope() {
 
   vm.createContext(ctx);
 
-  for (const relSrc of scriptSrcs) {
+  for (const relSrc of bundleFilesToExecute) {
     const code = readFile(relSrc);
     vm.runInContext(code, ctx, { filename: relSrc });
   }
@@ -234,13 +255,31 @@ function verifyVersionConsistency(ctx) {
 }
 
 async function verifyAccountPasswordSafety(ctx) {
-  // 1. sanitizeUserAccountsForCloud must NEVER strip passwords
-  const sanitized = vm.runInContext(`sanitizeUserAccountsForCloud([
-    { username: 'pt_nam', password: 'ptSecret99', role: 'pt' },
-    { username: 'hv_an', password: 'hvSecret88', role: 'member' }
-  ])`, ctx);
-  if (sanitized[0]?.password !== 'ptSecret99' || sanitized[1]?.password !== 'hvSecret88') {
-    throw new Error('sanitizeUserAccountsForCloud() stripped or mutated account passwords');
+  // 1A. Default safe mode (Firebase RTDB without Web API Key & no explicit legacy opt-in):
+  // sanitizeUserAccountsForCloud MUST block pushing plaintext passwords to Firebase RTDB
+  const sanitizedBlocked = vm.runInContext(`(() => {
+    cloudEndpointUrl = 'https://example-rtdb.firebasedatabase.app/';
+    firebaseWebApiKey = '';
+    setLegacyPlaintextCloudSyncConfirmed(false);
+    return sanitizeUserAccountsForCloud([
+      { username: 'pt_nam', password: 'ptSecret99', role: 'pt' },
+      { username: 'hv_an', password: 'hvSecret88', role: 'member' }
+    ]);
+  })()`, ctx);
+  if (sanitizedBlocked[0]?.password !== undefined || sanitizedBlocked[1]?.password !== undefined || !sanitizedBlocked[0]?.plaintextCloudBlocked) {
+    throw new Error('sanitizeUserAccountsForCloud() leaked plaintext password to Firebase RTDB without explicit confirmation');
+  }
+
+  // 1B. Explicit legacy opt-in mode: preserves passwords when Admin explicitly confirmed legacy compatibility
+  const sanitizedLegacyConfirmed = vm.runInContext(`(() => {
+    setLegacyPlaintextCloudSyncConfirmed(true);
+    return sanitizeUserAccountsForCloud([
+      { username: 'pt_nam', password: 'ptSecret99', role: 'pt' },
+      { username: 'hv_an', password: 'hvSecret88', role: 'member' }
+    ]);
+  })()`, ctx);
+  if (sanitizedLegacyConfirmed[0]?.password !== 'ptSecret99' || sanitizedLegacyConfirmed[1]?.password !== 'hvSecret88') {
+    throw new Error('sanitizeUserAccountsForCloud() failed to keep passwords when legacy compatibility was explicitly confirmed');
   }
 
   // 2. mergeAccountRecordPreservingPassword keeps old password when incoming omits it
@@ -292,9 +331,14 @@ async function verifyAccountPasswordSafety(ctx) {
     throw new Error('pushAllDataToCloud() attempted to write to Firebase before initial Cloud fetch succeeded');
   }
 
-  // 6. After initial Cloud fetch succeeds, pushAllDataToCloud merges remote passwords & uses PATCH (never PUT)
+  // 6A. In default safe mode (legacy opt-in OFF), pushAllDataToCloud strips plaintext password in Cloud PATCH
+  // while STILL preserving local password in localStorage for Local/Offline login
   let capturedMethod = '';
   let capturedBody = null;
+  let mockRemoteAccounts = [
+    { username: 'cuong8000', role: 'admin', plaintextCloudBlocked: true },
+    { username: 'pt_nam', displayName: 'PT Nam Cloud', role: 'pt', plaintextCloudBlocked: true }
+  ];
   ctx.fetch = async (_url, opts) => {
     const method = (opts && opts.method) || 'GET';
     if (method === 'GET') {
@@ -302,10 +346,7 @@ async function verifyAccountPasswordSafety(ctx) {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          userAccounts: [
-            { username: 'cuong8000', password: 'adminRealPwd', role: 'admin' },
-            { username: 'pt_nam', password: 'ptCloudPwd77', role: 'pt' }
-          ]
+          userAccounts: mockRemoteAccounts
         })
       };
     }
@@ -314,18 +355,46 @@ async function verifyAccountPasswordSafety(ctx) {
     return { ok: true, status: 200, text: async () => '{}' };
   };
   vm.runInContext(`
+    setLegacyPlaintextCloudSyncConfirmed(false);
     resetInitialCloudFetchState();
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    saveUserAccountsSafe([{ username: 'pt_nam', password: 'ptLocalPassword123', displayName: 'PT Nam Edited', role: 'pt' }]);
+  `, ctx);
+  const pushedSafeOk = await vm.runInContext(`pushAllDataToCloud(false, { onlyAccounts: true })`, ctx);
+  const pushedPtSafe = (capturedBody?.userAccounts || []).find((a) => a.username === 'pt_nam');
+  const localPtAfterSafePush = JSON.parse(ctx.localStorage.getItem('macro_accounts_v11') || '[]').find((a) => a.username === 'pt_nam');
+  if (!pushedSafeOk || capturedMethod !== 'PATCH' || pushedPtSafe?.password !== undefined) {
+    ctx.fetch = origFetch;
+    throw new Error('pushAllDataToCloud() must NOT silently push plaintext passwords when Firebase Auth is inactive and legacy opt-in is OFF');
+  }
+  if (!localPtAfterSafePush || localPtAfterSafePush.password !== 'ptLocalPassword123') {
+    ctx.fetch = origFetch;
+    throw new Error(`pushAllDataToCloud() erased local password while blocking plaintext cloud push: ${JSON.stringify(localPtAfterSafePush)}`);
+  }
+
+  // 6B. When legacy opt-in is explicitly confirmed, pushAllDataToCloud merges remote passwords & uses PATCH (never PUT)
+  capturedMethod = '';
+  capturedBody = null;
+  mockRemoteAccounts = [
+    { username: 'cuong8000', password: 'adminRealPwd', role: 'admin' },
+    { username: 'pt_nam', password: 'ptCloudPwd77', role: 'pt' }
+  ];
+  vm.runInContext(`
+    setLegacyPlaintextCloudSyncConfirmed(true);
+    resetInitialCloudFetchState();
+    localStorage.removeItem('macro_accounts_v11');
     userAccounts = [{ username: 'pt_nam', displayName: 'PT Nam Edited', role: 'pt' }];
   `, ctx);
   const pushedOk = await vm.runInContext(`pushAllDataToCloud(false, { onlyAccounts: true })`, ctx);
   ctx.fetch = origFetch;
+  vm.runInContext(`setLegacyPlaintextCloudSyncConfirmed(false);`, ctx);
 
   if (!pushedOk || capturedMethod !== 'PATCH') {
     throw new Error(`Expected PATCH after initial fetch, got pushedOk=${pushedOk}, method=${capturedMethod}`);
   }
   const pushedPt = (capturedBody?.userAccounts || []).find((a) => a.username === 'pt_nam');
   if (!pushedPt || pushedPt.password !== 'ptCloudPwd77') {
-    throw new Error('pushAllDataToCloud() failed to preserve remote password during PATCH merge');
+    throw new Error('pushAllDataToCloud() failed to preserve remote password during explicit legacy PATCH merge');
   }
   if (!capturedBody?.userAccountsById || capturedBody.userAccountsById.pt_nam?.password !== 'ptCloudPwd77') {
     throw new Error('pushAllDataToCloud() did not include map-keyed userAccountsById for concurrency-safe account sync');
@@ -951,7 +1020,8 @@ function verifyTypographySystem() {
 }
 
 async function verifyV1390Features(vmCtx) {
-  // 1. Verify modular split files exist and are wired in index.html & sw.js
+  // 1. Verify modular split source files exist in build-assets.js and dist bundles are wired in index.html & sw.js
+  const buildCfg = require('./build-assets');
   const moduleFiles = [
     'js/modules/auth-accounts.js',
     'js/modules/workout-engine.js',
@@ -964,11 +1034,21 @@ async function verifyV1390Features(vmCtx) {
   const swJs = readFile('sw.js');
   for (const mod of moduleFiles) {
     assertExists(mod, 'verifyV1390Features');
-    if (!indexHtml.includes(`./${mod}`)) {
-      throw new Error(`index.html missing modular script "./${mod}"`);
+    if (!buildCfg.JS_MODULE_FILES.includes(mod)) {
+      throw new Error(`scripts/build-assets.js missing modular source "${mod}"`);
     }
-    if (!swJs.includes(`./${mod}`)) {
-      throw new Error(`sw.js PRECACHE_ASSETS missing modular script "./${mod}"`);
+  }
+  if (!indexHtml.includes('./assets/dist/app.min.js') || !indexHtml.includes('./assets/dist/app.min.css')) {
+    throw new Error('index.html missing bundled ./assets/dist/app.min.js or ./assets/dist/app.min.css');
+  }
+  for (const distAsset of [
+    './assets/dist/app.min.css',
+    './assets/dist/app.min.js',
+    './assets/dist/pt-admin.min.js',
+    './assets/dist/workout-programs.min.js'
+  ]) {
+    if (!swJs.includes(distAsset)) {
+      throw new Error(`sw.js PRECACHE_ASSETS missing dist asset "${distAsset}"`);
     }
   }
 
@@ -1192,9 +1272,10 @@ async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
   const sw = readFile('sw.js');
   const wpJs = readFile('js/data/workout-programs.js');
 
-  // 1. Verify brand-config.js is loaded & precached, and key UI containers exist in index.html
-  if (!html.includes('./js/config/brand-config.js') || !sw.includes('./js/config/brand-config.js')) {
-    throw new Error('js/config/brand-config.js must be loaded in index.html and precached in sw.js');
+  // 1. Verify brand-config.js is bundled in app.min.js & dist assets are precached, and key UI containers exist in index.html
+  const buildCfg = require('./build-assets');
+  if (!buildCfg.JS_MODULE_FILES.includes('js/config/brand-config.js') || !html.includes('./assets/dist/app.min.js') || !sw.includes('./assets/dist/app.min.js')) {
+    throw new Error('js/config/brand-config.js must be bundled into assets/dist/app.min.js and precached in sw.js');
   }
   const requiredIds = [
     'loginFirstRunSetupBox',
@@ -1206,7 +1287,10 @@ async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
     'todayPtQuickActionsBar',
     'modalQuickOnboardClient',
     'qoClientName',
-    'quickOnboardZaloMessage'
+    'quickOnboardZaloMessage',
+    'cloudPlaintextSecurityWarningBox',
+    'legacyPlaintextCloudOptInToggle',
+    'ptAdminSecurityWarningBanner'
   ];
   for (const id of requiredIds) {
     if (!html.includes(`id="${id}"`)) {
@@ -1269,6 +1353,224 @@ async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
   }
 }
 
+async function verifyPwaBuildStorageQueueAndSecurity(vmCtx) {
+  const sw = readFile('sw.js');
+  const html = readFile('index.html');
+  const pkg = JSON.parse(readFile('package.json'));
+
+  // 1. Service Worker: NO skipWaiting() inside install; ONLY on SKIP_WAITING message; NO forced auto-reload in index.html
+  const installMatch = sw.match(/self\.addEventListener\('install'[\s\S]*?\n\}\);/);
+  if (!installMatch) {
+    throw new Error('sw.js missing install event listener');
+  }
+  if (installMatch[0].includes('skipWaiting')) {
+    throw new Error('sw.js install handler MUST NOT call self.skipWaiting()');
+  }
+  if (!sw.includes("event.data.type === 'SKIP_WAITING'") || !sw.includes('self.skipWaiting()')) {
+    throw new Error('sw.js message handler must call self.skipWaiting() on SKIP_WAITING');
+  }
+  if (!html.includes('userRequestedSwUpdate')) {
+    throw new Error('index.html SW controllerchange handler must guard reload behind explicit userRequestedSwUpdate click');
+  }
+
+  // 2. Unified build pipeline in package.json
+  if (!pkg.devDependencies || !pkg.devDependencies.esbuild) {
+    throw new Error('package.json must list esbuild in devDependencies');
+  }
+  const buildScript = String(pkg.scripts?.build || '');
+  if (!buildScript.startsWith('node scripts/build-assets.js')) {
+    throw new Error(`package.json build script must run node scripts/build-assets.js first, got: "${buildScript}"`);
+  }
+
+  // 3A. Lean profile merge (no duplicated merged.sections) + backward compatibility reading legacy sections
+  const mergeCheck = vm.runInContext(`(() => {
+    const localLegacy = {
+      clientName: 'HV Lean',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+      weight: 70,
+      weightLogsUpdatedAt: 1000,
+      sections: {
+        nutrition: { goal: 'cut', proPerKg: 2.2, mealsCount: 4, nutritionUpdatedAt: 5000 }
+      }
+    };
+    const cloudFresh = {
+      clientName: 'HV Lean',
+      updatedAt: '2026-12-02T10:00:00.000Z',
+      weight: 68.5,
+      weightLogsUpdatedAt: 6000,
+      goal: 'bulk',
+      proPerKg: 1.8,
+      mealsCount: 3,
+      nutritionUpdatedAt: 2000
+    };
+    const merged = mergeProfileBySectionTimestamps(localLegacy, cloudFresh);
+    return {
+      hasSectionsProp: Object.prototype.hasOwnProperty.call(merged, 'sections'),
+      goal: merged.goal,
+      proPerKg: merged.proPerKg,
+      mealsCount: merged.mealsCount,
+      weight: merged.weight,
+      nutritionUpdatedAt: merged.nutritionUpdatedAt,
+      weightLogsUpdatedAt: merged.weightLogsUpdatedAt
+    };
+  })()`, vmCtx);
+  if (mergeCheck.hasSectionsProp || mergeCheck.goal !== 'cut' || mergeCheck.proPerKg !== 2.2 || mergeCheck.mealsCount !== 4 || mergeCheck.weight !== 68.5) {
+    throw new Error(`Lean mergeProfileBySectionTimestamps check failed: ${JSON.stringify(mergeCheck)}`);
+  }
+
+  // 3B. Deleted profile tombstone prevents resurrection during hydrateFromIndexedDBOnStartup()
+  const tombstoneCheck = await vm.runInContext(`(async () => {
+    const origIdbGet = idbGetItem;
+    const origIdbSet = idbSetItem;
+    const mockIdbStore = {};
+    idbGetItem = async (k) => mockIdbStore[k];
+    idbSetItem = async (k, v) => { mockIdbStore[k] = JSON.parse(JSON.stringify(v)); return true; };
+
+    saveDeletedProfilesTombstones({}, { immediateIdb: true });
+    saveProfilesSafe({
+      'HV Keep': { clientName: 'HV Keep', updatedAt: '2026-12-10T08:00:00.000Z' },
+      'HV Deleted': { clientName: 'HV Deleted', updatedAt: '2026-12-10T08:00:00.000Z' }
+    }, { immediateIdb: true, skipTombstoneTracking: true });
+
+    // Simulate user deleting HV Deleted while IndexedDB still holds stale copy
+    const staleIdbSnapshot = JSON.parse(JSON.stringify(mockIdbStore['macro_profiles_v11']));
+    saveProfilesSafe({
+      'HV Keep': { clientName: 'HV Keep', updatedAt: '2026-12-10T08:00:00.000Z' }
+    }, { immediateIdb: false });
+    mockIdbStore['macro_profiles_v11'] = staleIdbSnapshot;
+
+    await hydrateFromIndexedDBOnStartup();
+    const afterHydrate = getProfiles();
+    const tombstones = getDeletedProfilesTombstones();
+
+    // Verify error path warns loudly instead of silent catch and falls back to localStorage
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    idbGetItem = async () => { throw new Error('Simulated IDB failure'); };
+    await hydrateFromIndexedDBOnStartup();
+    const afterErrorFallback = getProfiles();
+    console.warn = origWarn;
+
+    idbGetItem = origIdbGet;
+    idbSetItem = origIdbSet;
+    return {
+      keptPresent: !!afterHydrate['HV Keep'],
+      deletedResurrected: !!afterHydrate['HV Deleted'],
+      hasTombstone: Number(tombstones['HV Deleted']) > 0,
+      warnCount: warnings.length,
+      fallbackKeptPresent: !!afterErrorFallback['HV Keep']
+    };
+  })()`, vmCtx);
+  if (!tombstoneCheck.keptPresent || tombstoneCheck.deletedResurrected || !tombstoneCheck.hasTombstone || tombstoneCheck.warnCount === 0 || !tombstoneCheck.fallbackKeptPresent) {
+    throw new Error(`Tombstone / IDB hydrate safety check failed: ${JSON.stringify(tombstoneCheck)}`);
+  }
+
+  // 4. Sync concurrency mutex/queue serializes concurrent push/pull calls without overlap
+  const origSetTimeout = vmCtx.setTimeout;
+  const origClearTimeout = vmCtx.clearTimeout;
+  vmCtx.setTimeout = setTimeout;
+  vmCtx.clearTimeout = clearTimeout;
+  const mutexCheck = await vm.runInContext(`(async () => {
+    const origFetch = fetch;
+    const origPushImpl = _pushAllDataToCloudImpl;
+    const origPullImpl = _pullAllDataFromCloudImpl;
+    let activeSyncRuns = 0;
+    let maxSyncRunsInFlight = 0;
+    let patchInFlight = 0;
+    let maxPatchInFlight = 0;
+    let patchCount = 0;
+    const orderTrace = [];
+
+    _pushAllDataToCloudImpl = async (...args) => {
+      activeSyncRuns++;
+      if (activeSyncRuns > maxSyncRunsInFlight) maxSyncRunsInFlight = activeSyncRuns;
+      orderTrace.push('push:start');
+      try {
+        return await origPushImpl(...args);
+      } finally {
+        orderTrace.push('push:end');
+        activeSyncRuns--;
+      }
+    };
+    _pullAllDataFromCloudImpl = async (...args) => {
+      activeSyncRuns++;
+      if (activeSyncRuns > maxSyncRunsInFlight) maxSyncRunsInFlight = activeSyncRuns;
+      orderTrace.push('pull:start');
+      try {
+        return await origPullImpl(...args);
+      } finally {
+        orderTrace.push('pull:end');
+        activeSyncRuns--;
+      }
+    };
+
+    fetch = async (_url, opts) => {
+      const method = (opts && opts.method) || 'GET';
+      if (method === 'PATCH') {
+        patchInFlight++;
+        if (patchInFlight > maxPatchInFlight) maxPatchInFlight = patchInFlight;
+        await new Promise(r => setTimeout(r, 15));
+        patchInFlight--;
+        patchCount++;
+        return { ok: true, status: 200, text: async () => '{}' };
+      }
+      await new Promise(r => setTimeout(r, 10));
+      return { ok: true, status: 200, text: async () => JSON.stringify({ profiles: {}, userAccounts: [] }) };
+    };
+
+    cloudEndpointUrl = 'https://example-rtdb.firebasedatabase.app/';
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    hasCompletedInitialCloudFetch = true;
+
+    const p1 = pushAllDataToCloud(false, { onlyAccounts: true });
+    const p2 = pushAllDataToCloud(false, { onlyAccounts: true });
+    const p3 = pushAllDataToCloud(false, { onlyAccounts: true });
+    const p4 = pullAllDataFromCloud(false, { fromLoginScreen: true });
+    const results = await Promise.all([p1, p2, p3, p4]);
+
+    fetch = origFetch;
+    _pushAllDataToCloudImpl = origPushImpl;
+    _pullAllDataFromCloudImpl = origPullImpl;
+    return { maxSyncRunsInFlight, maxPatchInFlight, patchCount, orderTrace, results, queueState: getCloudSyncQueueState() };
+  })()`, vmCtx);
+  vmCtx.setTimeout = origSetTimeout;
+  vmCtx.clearTimeout = origClearTimeout;
+  const expectedOrder = ['push:start', 'push:end', 'push:start', 'push:end', 'pull:start', 'pull:end'];
+  if (
+    mutexCheck.maxSyncRunsInFlight !== 1 ||
+    mutexCheck.maxPatchInFlight !== 1 ||
+    mutexCheck.patchCount !== 2 ||
+    JSON.stringify(mutexCheck.orderTrace) !== JSON.stringify(expectedOrder) ||
+    !mutexCheck.results.every(Boolean) ||
+    mutexCheck.queueState.active ||
+    mutexCheck.queueState.pendingCount !== 0
+  ) {
+    throw new Error(`Sync mutex/coalescing queue check failed: ${JSON.stringify(mutexCheck)}`);
+  }
+
+  // 5. Security warning UI toggles cleanly when Cloud RTDB lacks Firebase Web API Key
+  const secUiCheck = vm.runInContext(`(() => {
+    cloudEndpointUrl = 'https://example-rtdb.firebasedatabase.app/';
+    firebaseWebApiKey = '';
+    currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
+    updateFirebaseAuthModeUI();
+    const warnVisibleNoKey = !document.getElementById('cloudPlaintextSecurityWarningBox').classList.contains('hidden');
+    const ptWarnVisibleNoKey = !document.getElementById('ptAdminSecurityWarningBanner').classList.contains('hidden');
+
+    firebaseWebApiKey = 'AIzaSyMockKey123456';
+    firebaseAuthStrictMode = true;
+    updateFirebaseAuthModeUI();
+    const warnHiddenWithKey = document.getElementById('cloudPlaintextSecurityWarningBox').classList.contains('hidden');
+    const ptWarnHiddenWithKey = document.getElementById('ptAdminSecurityWarningBanner').classList.contains('hidden');
+    firebaseWebApiKey = '';
+    return { warnVisibleNoKey, ptWarnVisibleNoKey, warnHiddenWithKey, ptWarnHiddenWithKey };
+  })()`, vmCtx);
+  if (!secUiCheck.warnVisibleNoKey || !secUiCheck.ptWarnVisibleNoKey || !secUiCheck.warnHiddenWithKey || !secUiCheck.ptWarnHiddenWithKey) {
+    throw new Error(`Plaintext Cloud security warning UI check failed: ${JSON.stringify(secUiCheck)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1285,7 +1587,8 @@ async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
   await verifyV1390Features(vmCtx);
   await verifyCbumPbFst7AndRestAudit(vmCtx);
   await verifyHtmlHandlersAndUiIntegrity(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7 & HTML/UI integrity verification passed.');
+  await verifyPwaBuildStorageQueueAndSecurity(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity & PWA/Build/Storage/Mutex/Security verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

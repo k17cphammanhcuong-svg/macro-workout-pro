@@ -15,7 +15,7 @@
     <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="./assets/fonts/plus-jakarta-sans-400-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/css/tailwind.min.css">
-    <link rel="stylesheet" href="./assets/css/app.css">
+    <link rel="stylesheet" href="./assets/dist/app.min.css">
 </head>
 <body class="min-h-screen">
 
@@ -2733,6 +2733,21 @@
                                     <span class="block text-slate-600">Chặn tải dữ liệu trước khi đăng nhập, bỏ trường mật khẩu văn bản gốc khi đẩy lên RTDB và tự dọn bộ nhớ máy khi đăng xuất (yêu cầu đã nhập Firebase Web API Key).</span>
                                 </span>
                             </label>
+                            <div id="cloudPlaintextSecurityWarningBox" class="hidden p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2 text-[11px] text-amber-950">
+                                <div class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                                    <span>⚠️</span>
+                                    <span>Cảnh báo bảo mật: Firebase RTDB đang chạy chưa có Firebase Auth (thiếu Web API Key)</span>
+                                </div>
+                                <p class="leading-relaxed text-amber-900/90">
+                                    Để chống lộ tài khoản, hệ thống <strong>tự động chặn đẩy mật khẩu dạng chữ (plaintext) lên Cloud</strong> khi chưa bật Firebase Web API Key. Đăng nhập Cục bộ/Offline trên máy vẫn hoạt động bình thường. Khuyến nghị dán <strong>Firebase Web API Key</strong> ở ô trên để đồng bộ an toàn.
+                                </p>
+                                <label class="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                                    <input type="checkbox" id="legacyPlaintextCloudOptInToggle" onchange="onToggleLegacyPlaintextCloudOptIn(this.checked)" class="mt-0.5 w-4 h-4 accent-amber-700 rounded">
+                                    <span class="font-semibold text-amber-950">
+                                        Tôi đã hiểu rõ rủi ro lộ mật khẩu dạng chữ trên Firebase RTDB và chủ động cho phép đồng bộ mật khẩu chế độ tương thích cũ.
+                                    </span>
+                                </label>
+                            </div>
                             <div class="pt-1 border-t border-zinc-200/80 space-y-1">
                                 <label for="firebaseStorageBucketInput" class="block text-[11px] font-bold text-slate-800">
                                     ☁️ Firebase Storage Bucket (Đồng bộ ảnh Before/After đa thiết bị — chỉ lưu URL nhẹ trong hồ sơ):
@@ -2867,6 +2882,15 @@ service firebase.storage {
                     <div class="border-b border-zinc-200 pb-3">
                         <h2 id="accountsManagerTitle" class="text-lg font-extrabold text-zinc-900">Quản Lý Tài Khoản Admin, PT &amp; Học Viên</h2>
                         <p id="accountsManagerDesc" class="text-xs text-slate-500 mt-1">Tạo tài khoản Học viên / PT riêng (mỗi PT chỉ thấy học viên mình tạo), sửa hoặc xóa mật khẩu trực tiếp và đồng bộ Cloud.</p>
+                    </div>
+                    <div id="ptAdminSecurityWarningBanner" class="hidden p-3 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-950 flex items-start gap-2">
+                        <span class="text-sm leading-none mt-0.5">🛡️</span>
+                        <div class="space-y-0.5">
+                            <div class="font-extrabold text-amber-900">Cảnh báo bảo mật Cloud: Chưa cấu hình Firebase Web API Key</div>
+                            <p id="ptAdminSecurityWarningText" class="text-amber-900/90 leading-relaxed">
+                                Mật khẩu tài khoản được giữ an toàn trên máy và sẽ KHÔNG âm thầm đẩy dạng chữ lên Firebase RTDB. Admin hãy cấu hình Firebase Web API Key ở mục Cài đặt Cloud để bật xác thực chuẩn.
+                            </p>
+                        </div>
                     </div>
 
                     <div class="bg-zinc-50 p-4 rounded-xl border border-zinc-200 space-y-3 text-xs">
@@ -4794,41 +4818,36 @@ service firebase.storage {
         </div>
     </div>
 
-    <script src="./assets/vendor/chart.umd.min.js"></script>
-    <script src="./assets/vendor/html2canvas.min.js"></script>
-    <script src="./js/config/brand-config.js"></script>
-    <script src="./js/data/static-data.js"></script>
-    <script src="./js/core/storage-sync.js"></script>
-    <script src="./js/modules/pt-analytics.js"></script>
-    <script src="./js/modules/auth-accounts.js"></script>
-    <script src="./js/modules/workout-engine.js"></script>
-    <script src="./js/modules/nutrition-macros.js"></script>
-    <script src="./js/modules/charts-photos.js"></script>
-    <script src="./js/modules/gym-companion.js"></script>
-    <script src="./js/app.js"></script>
-    <script src="./js/modules/focus-workout.js"></script>
+    <script src="./assets/dist/app.min.js"></script>
     <script>
         (function setupPostLoginVersionUpdater() {
             let swRegPromise = null;
             let refreshing = false;
+            let userRequestedSwUpdate = false;
             let lastSwUpdateCheckTs = 0;
             const hadInitialController = ('serviceWorker' in navigator) && Boolean(navigator.serviceWorker.controller);
 
-            function isFocusWorkoutActiveNow() {
-                const focusEl = document.getElementById('gymFocusModeOverlay');
-                return Boolean(focusEl && !focusEl.classList.contains('hidden'));
+            function showReloadRequiredBanner() {
+                const banner = document.getElementById('swUpdateToastBanner');
+                const btn = document.getElementById('btnApplySwUpdateNow');
+                if (banner && btn) {
+                    banner.classList.remove('hidden');
+                    btn.onclick = () => {
+                        if (refreshing) return;
+                        userRequestedSwUpdate = true;
+                        refreshing = true;
+                        btn.innerText = '⏳ Đang cập nhật...';
+                        window.location.reload();
+                    };
+                }
             }
 
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     if (!hadInitialController || refreshing) return;
-                    if (isFocusWorkoutActiveNow()) {
-                        const banner = document.getElementById('swUpdateToastBanner');
-                        const btn = document.getElementById('btnApplySwUpdateNow');
-                        if (banner && btn) {
-                            banner.classList.remove('hidden');
-                            btn.onclick = () => window.location.reload();
-                        }
+                    // Không tự động reload làm mất dữ liệu người dùng đang nhập dở; chỉ reload khi người dùng đã chủ động bấm cập nhật
+                    if (!userRequestedSwUpdate) {
+                        showReloadRequiredBanner();
                         return;
                     }
                     refreshing = true;
@@ -4843,6 +4862,7 @@ service firebase.storage {
                 if (banner && btn) {
                     banner.classList.remove('hidden');
                     btn.onclick = () => {
+                        userRequestedSwUpdate = true;
                         btn.innerText = '⏳ Đang cập nhật...';
                         waitingWorker.postMessage({ type: 'SKIP_WAITING' });
                     };

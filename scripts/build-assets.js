@@ -26,9 +26,16 @@ const PT_ADMIN_MODULE_FILES = [
   'js/modules/pt-analytics.js'
 ];
 
-// 3. Lazy 20 Excel workout programs chunk (loaded only when selecting/viewing built-in Excel programs)
+// 3. Lazy Excel workout programs chunk (loaded only when selecting/viewing built-in Excel programs)
 const WORKOUT_PROGRAMS_FILES = [
   'js/data/workout-programs.js'
+];
+
+const DIST_ASSET_PATHS = [
+  './assets/dist/app.min.css',
+  './assets/dist/app.min.js',
+  './assets/dist/pt-admin.min.js',
+  './assets/dist/workout-programs.min.js'
 ];
 
 const ALL_SOURCE_MODULE_FILES = [
@@ -37,7 +44,7 @@ const ALL_SOURCE_MODULE_FILES = [
   ...PT_ADMIN_MODULE_FILES
 ];
 
-async function buildJsChunk(relFiles, outFileName) {
+async function buildJsChunk(relFiles, outFileName, { wrapInIife = false } = {}) {
   let rawTotal = 0;
   const parts = relFiles.map((relPath) => {
     const absPath = path.join(ROOT, relPath);
@@ -49,7 +56,8 @@ async function buildJsChunk(relFiles, outFileName) {
     return `/* === ${relPath} === */\n${content}\n;`;
   });
 
-  const combined = parts.join('\n');
+  const combinedRaw = parts.join('\n');
+  const combined = wrapInIife ? `(function(){\n${combinedRaw}\n})();` : combinedRaw;
   const result = await esbuild.transform(combined, {
     loader: 'js',
     minify: true,
@@ -71,10 +79,10 @@ async function buildJsChunk(relFiles, outFileName) {
 async function buildAssets() {
   fs.mkdirSync(DIST_DIR, { recursive: true });
 
-  // 1. Build split JS bundles (Core + Lazy PT/Admin + Lazy 20 Workout Programs)
+  // 1. Build split JS bundles (Core + Lazy PT/Admin + Lazy Excel Workout Programs)
   await buildJsChunk(JS_MODULE_FILES, 'app.min.js');
   await buildJsChunk(PT_ADMIN_MODULE_FILES, 'pt-admin.min.js');
-  await buildJsChunk(WORKOUT_PROGRAMS_FILES, 'workout-programs.min.js');
+  await buildJsChunk(WORKOUT_PROGRAMS_FILES, 'workout-programs.min.js', { wrapInIife: true });
 
   // 2. Minify assets/css/app.css -> assets/dist/app.min.css
   const rawCssPath = path.join(ROOT, 'assets', 'css', 'app.css');
@@ -109,6 +117,7 @@ module.exports = {
   JS_MODULE_FILES,
   PT_ADMIN_MODULE_FILES,
   WORKOUT_PROGRAMS_FILES,
+  DIST_ASSET_PATHS,
   ALL_SOURCE_MODULE_FILES,
   buildAssets
 };

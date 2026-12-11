@@ -1111,6 +1111,7 @@
             applyMemberSimpleModeUI();
             renderPermissionsSettingsUI();
             renderAccountsTableUI();
+            if (typeof updateFirebaseAuthModeUI === 'function') updateFirebaseAuthModeUI();
             if (typeof updateProfileDropdown === 'function') updateProfileDropdown();
             if (typeof updateSavedProfilesBadges === 'function') updateSavedProfilesBadges();
         }
