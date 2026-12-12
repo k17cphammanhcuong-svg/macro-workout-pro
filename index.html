@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Macro &amp; Workout Pro v13.12.1 - Offline-First PWA</title>
+    <title>Macro &amp; Workout Pro v13.13.0 - Offline-First PWA</title>
     <!-- === PWA META TAGS & MANIFEST === -->
     <meta name="theme-color" content="#ea580c">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,7 +29,7 @@
                     🏋️
                 </div>
                 <div class="flex items-center justify-center gap-1.5">
-                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.12.1 CLOUD</span>
+                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.13.0 CLOUD</span>
                     <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Chế độ máy</span>
                 </div>
                 <h1 class="text-2xl font-extrabold text-slate-800">Đăng nhập</h1>
@@ -181,7 +181,7 @@
             <!-- Hàng duy nhất luôn hiển thị: Logo + Chọn học viên + Lưu + Đồng bộ + Menu -->
             <div class="header-top-row flex flex-wrap items-center justify-between gap-2.5">
                 <div class="header-brand-group flex items-center gap-2 min-w-0">
-                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.12.1</span>
+                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.13.0</span>
                     <h1 id="headerBrandTitle" translate="no" class="notranslate text-sm md:text-base font-extrabold text-slate-800 tracking-tight truncate">Macro &amp; Workout</h1>
                 </div>
 
@@ -890,6 +890,23 @@
                         </div>
                     </div>
 
+                    <!-- v13.13.0: THẺ "BỮA ĂN HAY DÙNG" (1-TAP MEAL PRESETS — TỐI ĐA 8 COMBO CÁ NHÂN) -->
+                    <div id="customMealPresetsCard" class="bg-orange-50/40 border border-orange-200/80 rounded-2xl p-3.5 space-y-2.5 no-print">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="text-xs font-extrabold text-slate-800">⭐ Bữa ăn hay dùng (1 chạm)</span>
+                                <span id="customMealPresetsCountBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white border border-orange-200 text-orange-700">0/8</span>
+                            </div>
+                            <button type="button" id="btnSaveCustomMealPreset" onclick="openSaveCustomMealPresetPrompt()" class="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-[11px] font-extrabold transition shadow-xs whitespace-nowrap" title="Lưu toàn bộ lựa chọn thực phẩm hiện tại thành 1 thẻ dùng lại nhanh">
+                                + Lưu combo hiện tại
+                            </button>
+                        </div>
+                        <p id="customMealPresetsEmptyState" class="text-[11px] text-slate-600 leading-relaxed">
+                            Chưa có combo nào được lưu. Chọn bộ thực phẩm bạn hay ăn bên dưới (VD: <em>Ngày tập: Ức gà + Cơm + Trứng</em>) rồi bấm <strong>+ Lưu combo hiện tại</strong> để tái sử dụng chỉ bằng 1 chạm.
+                        </p>
+                        <div id="customMealPresetsGrid" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    </div>
+
                     <!-- BỘ BÙ TRỪ "HÔM NAY LỠ ĂN NGOÀI" (QUICK CHEAT/SOCIAL MEAL COMPENSATOR) -->
                     <details id="detailsSocialMealCompensator" class="group bg-zinc-50 border border-zinc-200 rounded-xl overflow-hidden no-print">
                         <summary class="cursor-pointer list-none px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-black hover:bg-zinc-100 transition">
@@ -1233,6 +1250,15 @@
                                     🏋️ VĐV / Cân gram (Chi tiết)
                                 </button>
                             </div>
+                        </div>
+
+                        <!-- v13.13.0: THANH ÁP DỤNG NHANH 1 CHẠM BỮA ĂN HAY DÙNG CÁ NHÂN -->
+                        <div id="todayQuickMealPresetsStrip" class="hidden space-y-1.5 border-t border-slate-200/80 pt-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                <span class="text-[11px] font-extrabold text-slate-700">⭐ Bữa ăn hay dùng của bạn (1 chạm):</span>
+                                <button type="button" onclick="openSaveCustomMealPresetPrompt()" class="text-[11px] font-bold text-orange-700 hover:underline">+ Lưu combo hiện tại</button>
+                            </div>
+                            <div id="todayQuickMealPresetsBar" class="flex flex-wrap items-center gap-1.5"></div>
                         </div>
 
                         <!-- D3: Thanh Tag Tùy chọn Supplement (Mặc định 100% Thức ăn thật) -->
@@ -3302,7 +3328,7 @@ service firebase.storage {
         <footer class="pt-2 pb-1 text-center text-[11px] text-slate-400 font-medium no-print">
             <span id="footerBrandName">Macro &amp; Workout Pro</span>
             <span class="mx-1.5">·</span>
-            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.12.1</span>
+            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.13.0</span>
         </footer>
 
     </div>

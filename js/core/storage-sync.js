@@ -77,7 +77,7 @@
         }
 
         function _getAssetVersionQuery() {
-            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.12.1';
+            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.13.0';
             return `?v=${encodeURIComponent(ver)}`;
         }
 
@@ -207,6 +207,57 @@
             return profileObj;
         }
 
+        const MAX_CUSTOM_MEAL_PRESETS = 8;
+        const CUSTOM_MEAL_PRESET_CONFIG_KEYS = [
+            'dayType', 'mealsCount',
+            'customWholeEggs', 'customEggWhites', 'customWhey', 'subProteinFixed',
+            'meatSource1', 'meatSource2', 'meatSplitRatio',
+            'carbSource1', 'carbSource2',
+            'veggieTotalSelect', 'vegSource1', 'vegSource2',
+            'fatSourceSelect'
+        ];
+
+        function normalizeCustomMealPresets(rawList) {
+            let list = [];
+            if (Array.isArray(rawList)) {
+                list = rawList;
+            } else if (rawList && typeof rawList === 'object') {
+                list = Object.values(rawList);
+            }
+            const seenIds = new Set();
+            const out = [];
+            for (let i = 0; i < list.length && out.length < MAX_CUSTOM_MEAL_PRESETS; i++) {
+                const item = list[i];
+                if (!item || typeof item !== 'object') continue;
+                const name = String(item.name || '').trim().slice(0, 40);
+                if (!name) continue;
+                const rawCfg = (item.config && typeof item.config === 'object' && !Array.isArray(item.config)) ? item.config : null;
+                if (!rawCfg) continue;
+                const idRaw = String(item.id || `preset_${Date.now()}_${i}`).trim().slice(0, 64);
+                const id = idRaw || `preset_${Date.now()}_${i}`;
+                if (seenIds.has(id)) continue;
+                seenIds.add(id);
+
+                const cleanConfig = {};
+                CUSTOM_MEAL_PRESET_CONFIG_KEYS.forEach((k) => {
+                    if (rawCfg[k] !== undefined && rawCfg[k] !== null) {
+                        cleanConfig[k] = String(rawCfg[k]);
+                    }
+                });
+                const iconStr = String(item.icon || '🍽️').trim();
+                const icon = iconStr ? Array.from(iconStr).slice(0, 4).join('') : '🍽️';
+                const updatedAt = Number(item.updatedAt);
+                out.push({
+                    id,
+                    name,
+                    icon,
+                    updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now(),
+                    config: cleanConfig
+                });
+            }
+            return out;
+        }
+
         function normalizeProfileSchema(rawProfile, fallbackName = '') {
             const p = (rawProfile && typeof rawProfile === 'object') ? { ...rawProfile } : {};
             const nowTs = Date.now();
@@ -225,6 +276,7 @@
             p.injuryAssessments = (p.injuryAssessments && typeof p.injuryAssessments === 'object' && !Array.isArray(p.injuryAssessments)) ? p.injuryAssessments : {};
             p.painHistoryLogs = Array.isArray(p.painHistoryLogs) ? p.painHistoryLogs : [];
             p.disciplineStreakLog = Array.isArray(p.disciplineStreakLog) ? p.disciplineStreakLog : [];
+            p.customMealPresets = normalizeCustomMealPresets(p.customMealPresets);
             if (p.todayCheckedMeals !== undefined) {
                 p.todayCheckedMeals = normalizeCheckedMealsList(p.todayCheckedMeals);
             }
@@ -1162,7 +1214,7 @@
                 'mealTimingMode', 'isHouseholdPortionMode', 'socialMeal1', 'socialMeal2',
                 'socialMealTargetSlot', 'waterCupsConsumed', 'plateauCalorieAdjustment',
                 'isFemaleLutealPhaseActive', 'isFamilyMealPrepMode', 'familyMemberCount',
-                'isFriendlyMealMode', 'mealStylePreset', 'selectedSupplements',
+                'isFriendlyMealMode', 'mealStylePreset', 'selectedSupplements', 'customMealPresets',
                 'todayCheckedMeals', 'todayCheckedMealsDate', 'selectedInjuries', 'injuryAssessments', 'painHistoryLogs', 'clinicalNotes'
             ],
             workout: [

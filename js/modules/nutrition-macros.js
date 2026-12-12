@@ -1434,6 +1434,9 @@
                     tipEl.innerHTML = `💊 Đang gắn ${labels.length} TPBS vào đúng khung giờ bữa ăn: ${labels.join(' • ')}${wheyNote}`;
                 }
             }
+            if (typeof renderCustomMealPresetsUI === 'function') {
+                renderCustomMealPresetsUI();
+            }
         }
 
         function shuffleFriendlyVietnameseMenu() {
@@ -1947,4 +1950,485 @@
             const header = `🍽️ THỰC ĐƠN CHI TIẾT TỪNG BỮA - ${name.toUpperCase()} (${cal} kcal/ngày)\n━━━━━━━━━━━━━━━━━━━━\n`;
             copyTextSafe(header + latestGeneratedMealsText, 'Đã sao chép Thực đơn chi tiết từng bữa để gửi Zalo!');
         }
+
+        // =========================================================================
+        // v13.13.0: THẺ "BỮA ĂN HAY DÙNG" (1-TAP MEAL PRESETS — TỐI ĐA 8 COMBO)
+        // Đồng bộ theo từng hồ sơ (localStorage + IndexedDB + Firebase Cloud)
+        // =========================================================================
+        const CUSTOM_MEAL_PRESETS_DRAFT_STORAGE_KEY = 'macro_custom_meal_presets_draft_v1';
+        let currentCustomMealPresets = [];
+        let activeCustomMealPresetId = '';
+        let _customMealPresetsCloudTimer = null;
+
+        function _escapePresetAttrHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function _normalizePresetsSafe(rawList) {
+            if (typeof normalizeCustomMealPresets === 'function') {
+                return normalizeCustomMealPresets(rawList);
+            }
+            return Array.isArray(rawList) ? rawList.slice(0, 8) : [];
+        }
+
+        function loadDraftCustomMealPresets() {
+            if (typeof localStorage === 'undefined') return [];
+            try {
+                const raw = localStorage.getItem(CUSTOM_MEAL_PRESETS_DRAFT_STORAGE_KEY);
+                if (!raw) return [];
+                return _normalizePresetsSafe(JSON.parse(raw));
+            } catch (_e) {
+                return [];
+            }
+        }
+
+        function saveDraftCustomMealPresets(list) {
+            if (typeof localStorage === 'undefined') return;
+            try {
+                localStorage.setItem(CUSTOM_MEAL_PRESETS_DRAFT_STORAGE_KEY, JSON.stringify(_normalizePresetsSafe(list)));
+            } catch (_e) {}
+        }
+
+        function getCurrentCustomMealPresets() {
+            return JSON.parse(JSON.stringify(_normalizePresetsSafe(currentCustomMealPresets)));
+        }
+
+        function setCurrentCustomMealPresets(rawList, { render = true } = {}) {
+            currentCustomMealPresets = _normalizePresetsSafe(rawList);
+            syncActiveCustomMealPresetFromForm();
+            if (render) renderCustomMealPresetsUI();
+            return getCurrentCustomMealPresets();
+        }
+
+        function captureCurrentMealPresetConfigFromForm() {
+            const getVal = (id, fallback = '') => {
+                const el = document.getElementById(id);
+                return (el && el.value !== undefined && el.value !== null) ? String(el.value) : String(fallback);
+            };
+            return {
+                dayType: getVal('dayType', 'normal'),
+                mealsCount: getVal('mealsCount', '4'),
+                customWholeEggs: getVal('customWholeEggs', '2'),
+                customEggWhites: getVal('customEggWhites', '4'),
+                customWhey: getVal('customWhey', '0'),
+                subProteinFixed: getVal('subProteinFixed', 'none'),
+                meatSource1: getVal('meatSource1', 'chicken_breast'),
+                meatSource2: getVal('meatSource2', 'none'),
+                meatSplitRatio: getVal('meatSplitRatio', '50'),
+                carbSource1: getVal('carbSource1', 'white_rice'),
+                carbSource2: getVal('carbSource2', 'none'),
+                veggieTotalSelect: getVal('veggieTotalSelect', '400'),
+                vegSource1: getVal('vegSource1', 'broccoli'),
+                vegSource2: getVal('vegSource2', 'cucumber'),
+                fatSourceSelect: getVal('fatSourceSelect', 'good_fat')
+            };
+        }
+
+        function isMealPresetConfigMatchingCurrentForm(cfg) {
+            if (!cfg || typeof cfg !== 'object') return false;
+            const cur = captureCurrentMealPresetConfigFromForm();
+            const keys = (typeof CUSTOM_MEAL_PRESET_CONFIG_KEYS !== 'undefined' && Array.isArray(CUSTOM_MEAL_PRESET_CONFIG_KEYS))
+                ? CUSTOM_MEAL_PRESET_CONFIG_KEYS
+                : Object.keys(cur);
+            return keys.every((k) => {
+                if (cfg[k] === undefined) return true;
+                return String(cur[k]) === String(cfg[k]);
+            });
+        }
+
+        function syncActiveCustomMealPresetFromForm() {
+            const list = Array.isArray(currentCustomMealPresets) ? currentCustomMealPresets : [];
+            const matched = list.find((p) => p && isMealPresetConfigMatchingCurrentForm(p.config));
+            activeCustomMealPresetId = matched ? matched.id : '';
+            return activeCustomMealPresetId;
+        }
+
+        function _shortFoodLabelForPreset(foodKey) {
+            if (!foodKey || foodKey === 'none') return '';
+            const item = (typeof getFoodDbItemSafe === 'function')
+                ? getFoodDbItemSafe(foodKey)
+                : ((typeof FOOD_DB === 'object' && FOOD_DB) ? FOOD_DB[foodKey] : null);
+            const rawName = item && item.name ? String(item.name) : String(foodKey);
+            return rawName.split('(')[0].split('/')[0].trim();
+        }
+
+        function inferMealPresetIcon(cfg) {
+            const m1 = String(cfg?.meatSource1 || '').toLowerCase();
+            if (m1.includes('chicken') || m1.includes('duck')) return '🍗';
+            if (m1.includes('beef') || m1.includes('pork')) return '🥩';
+            if (m1.includes('salmon') || m1.includes('tilapia') || m1.includes('basa') || m1.includes('tuna') || m1.includes('fish')) return '🐟';
+            if (m1.includes('shrimp') || m1.includes('squid')) return '🦐';
+            if (m1 === 'none' && (Number(cfg?.customWholeEggs) > 0 || Number(cfg?.customEggWhites) > 0)) return '🥚';
+            if (cfg?.dayType === 'rest') return '🥗';
+            if (cfg?.dayType === 'training') return '⚡';
+            return '🍽️';
+        }
+
+        function buildSuggestedMealPresetName(cfg) {
+            const dayPrefix = cfg?.dayType === 'training'
+                ? 'Ngày tập'
+                : (cfg?.dayType === 'rest' ? 'Ngày nghỉ' : 'Thực đơn');
+            const parts = [];
+            const m1 = _shortFoodLabelForPreset(cfg?.meatSource1);
+            const c1 = _shortFoodLabelForPreset(cfg?.carbSource1);
+            const v1 = _shortFoodLabelForPreset(cfg?.vegSource1);
+            if (m1) parts.push(m1);
+            if (c1) parts.push(c1);
+            else if (v1) parts.push(v1);
+            if (Number(cfg?.customWholeEggs) > 0 && parts.length < 3) parts.push('Trứng');
+            const summary = parts.length > 0 ? parts.join(' + ') : `${cfg?.mealsCount || 4} bữa`;
+            return `${dayPrefix}: ${summary}`.slice(0, 40);
+        }
+
+        function buildMealPresetCompactMeta(cfg) {
+            const dayTag = cfg?.dayType === 'training'
+                ? 'Ngày tập'
+                : (cfg?.dayType === 'rest' ? 'Ngày nghỉ' : 'Tiêu chuẩn');
+            const meals = `${cfg?.mealsCount || 4} bữa`;
+            const m1 = _shortFoodLabelForPreset(cfg?.meatSource1);
+            const c1 = _shortFoodLabelForPreset(cfg?.carbSource1);
+            const extras = [m1, c1].filter(Boolean);
+            return `${dayTag} • ${meals}${extras.length ? ' • ' + extras.join(' + ') : ''}`;
+        }
+
+        function persistCustomMealPresetsToActiveProfileAndCloud() {
+            const cleanList = getCurrentCustomMealPresets();
+            saveDraftCustomMealPresets(cleanList);
+            if (typeof saveWorkingDraftToLocal === 'function') {
+                try { saveWorkingDraftToLocal(); } catch (_e) {}
+            }
+
+            const cName = (document.getElementById('clientName')?.value || '').trim()
+                || (typeof currentActiveProfileName !== 'undefined' ? String(currentActiveProfileName || '').trim() : '');
+            if (!cName || typeof getProfiles !== 'function' || typeof saveProfilesSafe !== 'function') return;
+
+            const profiles = getProfiles();
+            const prevProf = profiles[cName];
+            if (!prevProf) return;
+            if (typeof canCurrentUserAccessProfile === 'function' && !canCurrentUserAccessProfile(prevProf, cName)) return;
+
+            const updated = (typeof stampChangedProfileSections === 'function')
+                ? stampChangedProfileSections(prevProf, { ...prevProf, customMealPresets: cleanList }, ['nutrition'])
+                : { ...prevProf, customMealPresets: cleanList, nutritionUpdatedAt: Date.now(), updatedAt: new Date().toISOString() };
+
+            profiles[cName] = (typeof normalizeProfileSchema === 'function') ? normalizeProfileSchema(updated, cName) : updated;
+            saveProfilesSafe(profiles);
+
+            if (_customMealPresetsCloudTimer) clearTimeout(_customMealPresetsCloudTimer);
+            _customMealPresetsCloudTimer = setTimeout(() => {
+                _customMealPresetsCloudTimer = null;
+                if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+                    pushAllDataToCloud(false, {
+                        onlyCurrentProfile: true,
+                        clientName: cName,
+                        changedSections: ['nutrition']
+                    }).catch(() => {});
+                }
+            }, 1500);
+        }
+
+        function saveCurrentConfigAsCustomMealPreset(rawName, customIcon) {
+            const maxLimit = (typeof MAX_CUSTOM_MEAL_PRESETS === 'number') ? MAX_CUSTOM_MEAL_PRESETS : 8;
+            if (!Array.isArray(currentCustomMealPresets)) currentCustomMealPresets = [];
+            if (currentCustomMealPresets.length >= maxLimit) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification(`⚠️ Đã đạt tối đa ${maxLimit} bữa ăn hay dùng! Hãy xóa bớt hoặc bấm 🔄 cập nhật vào 1 thẻ sẵn có.`, '⚠️');
+                }
+                return null;
+            }
+            const cleanName = String(rawName || '').trim().slice(0, 40);
+            if (!cleanName) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('⚠️ Vui lòng nhập tên cho combo bữa ăn!', '⚠️');
+                }
+                return null;
+            }
+            const cfg = captureCurrentMealPresetConfigFromForm();
+            const icon = (customIcon && String(customIcon).trim())
+                ? Array.from(String(customIcon).trim()).slice(0, 4).join('')
+                : inferMealPresetIcon(cfg);
+            const nowTs = Date.now();
+            const newPreset = {
+                id: `preset_${nowTs}`,
+                name: cleanName,
+                icon,
+                updatedAt: nowTs,
+                config: cfg
+            };
+            // Bảo đảm id duy nhất nếu tạo liên tiếp trong cùng millisecond
+            while (currentCustomMealPresets.some((p) => p.id === newPreset.id)) {
+                newPreset.id = `preset_${nowTs}_${Math.floor(Math.random() * 1000)}`;
+            }
+            currentCustomMealPresets = _normalizePresetsSafe([newPreset, ...currentCustomMealPresets]);
+            activeCustomMealPresetId = newPreset.id;
+            persistCustomMealPresetsToActiveProfileAndCloud();
+            renderCustomMealPresetsUI();
+            if (typeof showToastNotification === 'function') {
+                showToastNotification(`${newPreset.icon} Đã lưu "${newPreset.name}" vào Bữa ăn hay dùng!`, '⭐');
+            }
+            return newPreset;
+        }
+
+        function openSaveCustomMealPresetPrompt() {
+            const maxLimit = (typeof MAX_CUSTOM_MEAL_PRESETS === 'number') ? MAX_CUSTOM_MEAL_PRESETS : 8;
+            if (Array.isArray(currentCustomMealPresets) && currentCustomMealPresets.length >= maxLimit) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification(`⚠️ Đã đủ ${maxLimit}/${maxLimit} bữa ăn hay dùng! Hãy xóa bớt hoặc bấm 🔄 để cập nhật đè lên thẻ có sẵn.`, '⚠️');
+                }
+                return;
+            }
+            const cfg = captureCurrentMealPresetConfigFromForm();
+            const suggested = buildSuggestedMealPresetName(cfg);
+            const icon = inferMealPresetIcon(cfg);
+            if (typeof openAppInputPromptModal === 'function') {
+                openAppInputPromptModal({
+                    title: `${icon} Lưu vào "Bữa ăn hay dùng" (${(currentCustomMealPresets?.length || 0) + 1}/${maxLimit})`,
+                    desc: 'Đặt tên ngắn gọn (tối đa 40 ký tự) để lần sau áp dụng lại toàn bộ thực phẩm hiện tại chỉ bằng 1 chạm:',
+                    defaultValue: suggested,
+                    placeholder: 'VD: Ngày tập: Ức gà + Cơm + Trứng',
+                    confirmText: '⭐ Lưu combo 1 chạm',
+                    onConfirm: (val) => {
+                        saveCurrentConfigAsCustomMealPreset(val, icon);
+                    }
+                });
+            } else {
+                saveCurrentConfigAsCustomMealPreset(suggested, icon);
+            }
+        }
+
+        function applyCustomMealPresetById(presetId) {
+            if (typeof hasPermission === 'function' && !hasPermission('editFoodSelection')) {
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification('🔒 PT đã khóa quyền đổi thực phẩm cho tài khoản này!', '🔒');
+                }
+                return false;
+            }
+            const preset = (Array.isArray(currentCustomMealPresets) ? currentCustomMealPresets : [])
+                .find((p) => p && p.id === presetId);
+            if (!preset || !preset.config) return false;
+
+            const cfg = preset.config;
+            const applyField = (id, val) => {
+                if (val === undefined || val === null) return;
+                const el = document.getElementById(id);
+                if (!el) return;
+                const strVal = String(val);
+                if (el.tagName === 'SELECT' && el.options && el.options.length > 0) {
+                    const hasOpt = Array.from(el.options).some((o) => String(o.value) === strVal);
+                    if (!hasOpt) return;
+                }
+                el.value = strVal;
+            };
+
+            const keys = (typeof CUSTOM_MEAL_PRESET_CONFIG_KEYS !== 'undefined' && Array.isArray(CUSTOM_MEAL_PRESET_CONFIG_KEYS))
+                ? CUSTOM_MEAL_PRESET_CONFIG_KEYS
+                : Object.keys(cfg);
+            keys.forEach((k) => applyField(k, cfg[k]));
+
+            if (typeof syncSupplementWheyFromInput === 'function') {
+                try { syncSupplementWheyFromInput(); } catch (_e) {}
+            }
+            if (typeof saveMealQuickSwaps === 'function') {
+                try { saveMealQuickSwaps({}); } catch (_e) {}
+            }
+            activeCustomMealPresetId = preset.id;
+
+            if (typeof calculateAll === 'function') calculateAll();
+            if (typeof saveWorkingDraftToLocal === 'function') {
+                try { saveWorkingDraftToLocal(); } catch (_e) {}
+            }
+            // Đồng bộ cấu hình mới áp dụng lên hồ sơ hiện tại (nếu có quyền sửa hồ sơ hoặc học viên được phép đổi món)
+            const cName = (document.getElementById('clientName')?.value || '').trim();
+            if (cName && typeof getProfiles === 'function' && typeof saveProfilesSafe === 'function') {
+                const profiles = getProfiles();
+                const prevProf = profiles[cName];
+                if (prevProf && (typeof canCurrentUserAccessProfile !== 'function' || canCurrentUserAccessProfile(prevProf, cName))) {
+                    const nextNutritionPatch = { ...prevProf, ...cfg, customMealPresets: getCurrentCustomMealPresets() };
+                    const updated = (typeof stampChangedProfileSections === 'function')
+                        ? stampChangedProfileSections(prevProf, nextNutritionPatch, ['nutrition'])
+                        : { ...nextNutritionPatch, nutritionUpdatedAt: Date.now(), updatedAt: new Date().toISOString() };
+                    profiles[cName] = (typeof normalizeProfileSchema === 'function') ? normalizeProfileSchema(updated, cName) : updated;
+                    saveProfilesSafe(profiles);
+                }
+            }
+
+            renderCustomMealPresetsUI();
+            if (typeof showToastNotification === 'function') {
+                showToastNotification(`${preset.icon} Đã áp dụng 1 chạm: ${preset.name}!`, '⚡');
+            }
+            return true;
+        }
+
+        function renameCustomMealPresetById(presetId) {
+            const idx = (Array.isArray(currentCustomMealPresets) ? currentCustomMealPresets : [])
+                .findIndex((p) => p && p.id === presetId);
+            if (idx < 0) return false;
+            const target = currentCustomMealPresets[idx];
+            if (typeof openAppInputPromptModal === 'function') {
+                openAppInputPromptModal({
+                    title: `✏️ Đổi tên combo "${target.name}"`,
+                    desc: 'Nhập tên mới ngắn gọn (tối đa 40 ký tự):',
+                    defaultValue: target.name,
+                    placeholder: 'VD: Ngày nghỉ: Thịt lợn nạc + Súp lơ',
+                    confirmText: '💾 Lưu tên mới',
+                    onConfirm: (val) => {
+                        const cleanName = String(val || '').trim().slice(0, 40);
+                        if (!cleanName) return;
+                        currentCustomMealPresets[idx] = {
+                            ...currentCustomMealPresets[idx],
+                            name: cleanName,
+                            updatedAt: Date.now()
+                        };
+                        persistCustomMealPresetsToActiveProfileAndCloud();
+                        renderCustomMealPresetsUI();
+                        if (typeof showToastNotification === 'function') {
+                            showToastNotification(`✏️ Đã đổi tên thành "${cleanName}"!`, '✅');
+                        }
+                    }
+                });
+                return true;
+            }
+            return false;
+        }
+
+        function overwriteCustomMealPresetById(presetId) {
+            const idx = (Array.isArray(currentCustomMealPresets) ? currentCustomMealPresets : [])
+                .findIndex((p) => p && p.id === presetId);
+            if (idx < 0) return false;
+            const cfg = captureCurrentMealPresetConfigFromForm();
+            currentCustomMealPresets[idx] = {
+                ...currentCustomMealPresets[idx],
+                icon: inferMealPresetIcon(cfg),
+                updatedAt: Date.now(),
+                config: cfg
+            };
+            activeCustomMealPresetId = currentCustomMealPresets[idx].id;
+            persistCustomMealPresetsToActiveProfileAndCloud();
+            renderCustomMealPresetsUI();
+            if (typeof showToastNotification === 'function') {
+                showToastNotification(`🔄 Đã cập nhật "${currentCustomMealPresets[idx].name}" theo cấu hình thực phẩm hiện tại!`, '✅');
+            }
+            return true;
+        }
+
+        function deleteCustomMealPresetById(presetId) {
+            const list = Array.isArray(currentCustomMealPresets) ? currentCustomMealPresets : [];
+            const target = list.find((p) => p && p.id === presetId);
+            if (!target) return false;
+            currentCustomMealPresets = list.filter((p) => p && p.id !== presetId);
+            if (activeCustomMealPresetId === presetId) activeCustomMealPresetId = '';
+            persistCustomMealPresetsToActiveProfileAndCloud();
+            renderCustomMealPresetsUI();
+            if (typeof showToastNotification === 'function') {
+                showToastNotification(`🗑️ Đã xóa combo "${target.name}" khỏi Bữa ăn hay dùng.`, '🗑️');
+            }
+            return true;
+        }
+
+        function renderCustomMealPresetsUI() {
+            if (typeof document === 'undefined') return;
+            const maxLimit = (typeof MAX_CUSTOM_MEAL_PRESETS === 'number') ? MAX_CUSTOM_MEAL_PRESETS : 8;
+            const list = _normalizePresetsSafe(currentCustomMealPresets);
+            currentCustomMealPresets = list;
+            syncActiveCustomMealPresetFromForm();
+
+            const countBadge = document.getElementById('customMealPresetsCountBadge');
+            if (countBadge) {
+                countBadge.textContent = `${list.length}/${maxLimit}`;
+            }
+
+            const saveBtn = document.getElementById('btnSaveCustomMealPreset');
+            if (saveBtn) {
+                const isFull = list.length >= maxLimit;
+                saveBtn.className = isFull
+                    ? 'px-3 py-1.5 bg-slate-200 text-slate-600 rounded-xl text-[11px] font-bold transition whitespace-nowrap'
+                    : 'px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-[11px] font-extrabold transition shadow-xs whitespace-nowrap';
+                saveBtn.title = isFull
+                    ? `Đã đạt tối đa ${maxLimit} combo — hãy xóa bớt hoặc bấm 🔄 để cập nhật thẻ sẵn có`
+                    : 'Lưu toàn bộ lựa chọn thực phẩm hiện tại thành 1 thẻ dùng lại nhanh';
+            }
+
+            const grid = document.getElementById('customMealPresetsGrid');
+            const emptyBox = document.getElementById('customMealPresetsEmptyState');
+            if (grid) {
+                if (list.length === 0) {
+                    grid.innerHTML = '';
+                    grid.classList.add('hidden');
+                    if (emptyBox) emptyBox.classList.remove('hidden');
+                } else {
+                    if (emptyBox) emptyBox.classList.add('hidden');
+                    grid.classList.remove('hidden');
+                    grid.innerHTML = list.map((preset) => {
+                        const isActive = preset.id === activeCustomMealPresetId;
+                        const safeId = _escapePresetAttrHtml(preset.id);
+                        const safeName = _escapePresetAttrHtml(preset.name);
+                        const safeIcon = _escapePresetAttrHtml(preset.icon || '🍽️');
+                        const safeMeta = _escapePresetAttrHtml(buildMealPresetCompactMeta(preset.config));
+                        return `
+                            <div class="meal-preset-card ${isActive ? 'meal-preset-card-active' : ''}" data-custom-preset-id="${safeId}">
+                                <button type="button" onclick="applyCustomMealPresetById('${safeId}')" class="w-full min-w-0 text-left flex items-start gap-2.5" aria-label="Áp dụng combo ${safeName}">
+                                    <span class="w-8 h-8 rounded-xl ${isActive ? 'bg-orange-600 text-white' : 'bg-slate-100 text-slate-800'} flex items-center justify-center text-base flex-shrink-0 mt-0.5">${safeIcon}</span>
+                                    <span class="min-w-0 flex-1 block">
+                                        <span class="block text-xs font-extrabold ${isActive ? 'text-orange-900' : 'text-slate-800'} truncate">${safeName}</span>
+                                        <span class="block text-[11px] text-slate-500 truncate mt-0.5">${safeMeta}</span>
+                                    </span>
+                                </button>
+                                <div class="flex items-center justify-between gap-2 pt-1.5 border-t ${isActive ? 'border-orange-200/80' : 'border-slate-100'}">
+                                    <button type="button" onclick="applyCustomMealPresetById('${safeId}')" class="text-[10px] font-extrabold ${isActive ? 'text-orange-700' : 'text-slate-500 hover:text-orange-600'} transition">
+                                        ${isActive ? '✓ Đang áp dụng' : '⚡ Chạm để áp dụng'}
+                                    </button>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" onclick="event.stopPropagation(); overwriteCustomMealPresetById('${safeId}')" class="meal-preset-icon-btn" title="Cập nhật thẻ này theo lựa chọn thực phẩm hiện tại" aria-label="Cập nhật combo ${safeName}">🔄</button>
+                                        <button type="button" onclick="event.stopPropagation(); renameCustomMealPresetById('${safeId}')" class="meal-preset-icon-btn" title="Đổi tên combo" aria-label="Đổi tên combo ${safeName}">✏️</button>
+                                        <button type="button" onclick="event.stopPropagation(); deleteCustomMealPresetById('${safeId}')" class="meal-preset-icon-btn meal-preset-icon-btn-danger" title="Xóa combo" aria-label="Xóa combo ${safeName}">✕</button>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // Thanh 1-chạm gọn ngay trong tab "Thực đơn hôm nay" (tự hiện khi đã có ít nhất 1 combo đã lưu)
+            const quickStrip = document.getElementById('todayQuickMealPresetsStrip');
+            const quickBar = document.getElementById('todayQuickMealPresetsBar');
+            if (quickStrip && quickBar) {
+                if (list.length === 0) {
+                    quickStrip.classList.add('hidden');
+                    quickBar.innerHTML = '';
+                } else {
+                    quickStrip.classList.remove('hidden');
+                    quickBar.innerHTML = list.map((preset) => {
+                        const isActive = preset.id === activeCustomMealPresetId;
+                        const safeId = _escapePresetAttrHtml(preset.id);
+                        const safeName = _escapePresetAttrHtml(preset.name);
+                        const safeIcon = _escapePresetAttrHtml(preset.icon || '🍽️');
+                        return `
+                            <button type="button" data-quick-preset-id="${safeId}" onclick="applyCustomMealPresetById('${safeId}')" class="px-2.5 py-1.5 rounded-xl text-[11px] transition flex items-center gap-1.5 ${isActive ? 'font-extrabold border border-orange-600 bg-orange-50 text-orange-700 shadow-2xs' : 'font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700'}">
+                                <span>${safeIcon}</span>
+                                <span class="truncate max-w-[170px]">${safeName}</span>
+                            </button>
+                        `;
+                    }).join('');
+                }
+            }
+        }
+
+        function initCustomMealPresetsUI() {
+            const cName = (document.getElementById('clientName')?.value || '').trim();
+            if (cName && typeof getProfiles === 'function') {
+                const prof = getProfiles()[cName];
+                if (prof && Array.isArray(prof.customMealPresets)) {
+                    setCurrentCustomMealPresets(prof.customMealPresets);
+                    return;
+                }
+            }
+            setCurrentCustomMealPresets(loadDraftCustomMealPresets());
+        }
+
 

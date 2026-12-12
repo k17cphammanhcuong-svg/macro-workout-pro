@@ -55,6 +55,7 @@
             if (typeof populateCustomTemplatesOptgroup === 'function') populateCustomTemplatesOptgroup();
             if (typeof renderWorkoutProgramBanner === 'function' && selectedWorkoutProgramKey) renderWorkoutProgramBanner(selectedWorkoutProgramKey);
             if (typeof renderWorkoutHeatmap12W === 'function') renderWorkoutHeatmap12W();
+            if (typeof initCustomMealPresetsUI === 'function') initCustomMealPresetsUI();
             if (typeof markNoTranslateGymTerms === 'function') markNoTranslateGymTerms(document);
             if (typeof setUnsavedChangesFlag === 'function') setUnsavedChangesFlag(false);
 
@@ -3335,4 +3336,60 @@
             }
         });
     }
+
+    // =========================================================================
+    // v13.13.0: ĐỒNG BỘ customMealPresets VỚI HỒ SƠ HIỆN TẠI (READ / WRITE)
+    // =========================================================================
+    (function wireCustomMealPresetsProfileHooks() {
+        if (typeof getCurrentScreenState === 'function' && !getCurrentScreenState._withMealPresets) {
+            const _origGetCurrentScreenState = getCurrentScreenState;
+            const wrappedGetCurrentScreenState = function () {
+                const stateObj = _origGetCurrentScreenState.apply(this, arguments);
+                if (stateObj && typeof stateObj === 'object' && typeof getCurrentCustomMealPresets === 'function') {
+                    const presets = getCurrentCustomMealPresets();
+                    const prevProfs = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
+                    const cName = stateObj.clientName || document.getElementById('profileList')?.value || '';
+                    const prevProf = (cName && prevProfs[cName]) ? prevProfs[cName] : null;
+                    const enriched = { ...stateObj, customMealPresets: presets };
+                    if (typeof stampChangedProfileSections === 'function') {
+                        return stampChangedProfileSections(prevProf, enriched);
+                    }
+                    return enriched;
+                }
+                return stateObj;
+            };
+            wrappedGetCurrentScreenState._withMealPresets = true;
+            getCurrentScreenState = wrappedGetCurrentScreenState;
+            if (typeof window !== 'undefined') window.getCurrentScreenState = wrappedGetCurrentScreenState;
+        }
+
+        if (typeof applyStateToScreen === 'function' && !applyStateToScreen._withMealPresets) {
+            const _origApplyStateToScreen = applyStateToScreen;
+            const wrappedApplyStateToScreen = function (p) {
+                const res = _origApplyStateToScreen.apply(this, arguments);
+                if (typeof setCurrentCustomMealPresets === 'function') {
+                    setCurrentCustomMealPresets(p && p.customMealPresets ? p.customMealPresets : []);
+                }
+                return res;
+            };
+            wrappedApplyStateToScreen._withMealPresets = true;
+            applyStateToScreen = wrappedApplyStateToScreen;
+            if (typeof window !== 'undefined') window.applyStateToScreen = wrappedApplyStateToScreen;
+        }
+
+        if (typeof clearActiveProfileSelection === 'function' && !clearActiveProfileSelection._withMealPresets) {
+            const _origClearActiveProfile = clearActiveProfileSelection;
+            const wrappedClearActiveProfile = function () {
+                const res = _origClearActiveProfile.apply(this, arguments);
+                if (typeof setCurrentCustomMealPresets === 'function' && typeof loadDraftCustomMealPresets === 'function') {
+                    setCurrentCustomMealPresets(loadDraftCustomMealPresets());
+                }
+                return res;
+            };
+            wrappedClearActiveProfile._withMealPresets = true;
+            clearActiveProfileSelection = wrappedClearActiveProfile;
+            if (typeof window !== 'undefined') window.clearActiveProfileSelection = wrappedClearActiveProfile;
+        }
+    })();
+
 

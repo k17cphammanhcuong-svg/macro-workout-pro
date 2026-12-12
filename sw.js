@@ -3,7 +3,7 @@
 // Tương thích hoàn toàn với subpath GitHub Pages (https://user.github.io/repo/)
 // =========================================================================
 
-const SW_APP_VERSION = '13.12.1';
+const SW_APP_VERSION = '13.13.0';
 const CACHE_NAME = `macro-pro-v${SW_APP_VERSION}`;
 
 const PRECACHE_ASSETS = [

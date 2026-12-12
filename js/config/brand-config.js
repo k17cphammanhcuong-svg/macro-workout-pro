@@ -1,5 +1,5 @@
 // =========================================================================
-// MODULE: CENTRALIZED BRAND & WHITE-LABEL STUDIO CONFIGURATION (v13.12.1)
+// MODULE: CENTRALIZED BRAND & WHITE-LABEL STUDIO CONFIGURATION (v13.13.0)
 // Hỗ trợ vừa đổi nhanh trực tiếp trên giao diện Admin (lưu tức thì),
 // vừa đóng gói cố định 1 lệnh bằng `npm run brand:configure`.
 // =========================================================================
@@ -182,7 +182,7 @@ function applyBrandConfigToDom() {
     const headerTitle = getBrandHeaderTitle();
 
     try {
-        const ver = (typeof APP_VERSION_DISPLAY !== 'undefined' && APP_VERSION_DISPLAY) ? APP_VERSION_DISPLAY : 'v13.12.1';
+        const ver = (typeof APP_VERSION_DISPLAY !== 'undefined' && APP_VERSION_DISPLAY) ? APP_VERSION_DISPLAY : 'v13.13.0';
         document.title = `${appName} ${ver} - Offline-First PWA`;
 
         const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');

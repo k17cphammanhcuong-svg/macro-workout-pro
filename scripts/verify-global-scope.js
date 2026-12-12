@@ -1932,10 +1932,145 @@ function verifyZIndexCssBuildAndReleaseParity() {
   // 5. Core source modules contain the latest feature symbols
   const buildCfg = require('./build-assets');
   const combinedSourceJs = buildCfg.JS_MODULE_FILES.map((rel) => readFile(rel)).join('\n');
-  for (const sym of ['onToggleLegacyPlaintextCloudOptIn', 'carbHiddenPro', 'deletedProfiles', 'isWarmupSetLog']) {
+  for (const sym of ['onToggleLegacyPlaintextCloudOptIn', 'carbHiddenPro', 'deletedProfiles', 'isWarmupSetLog', 'saveCurrentConfigAsCustomMealPreset', 'applyCustomMealPresetById']) {
     if (!combinedSourceJs.includes(sym)) {
       throw new Error(`Core source JS is missing symbol "${sym}"`);
     }
+  }
+}
+
+function verifyCustomMealPresetsFeature(vmCtx) {
+  const html = readFile('index.html');
+  for (const id of ['customMealPresetsCard', 'btnSaveCustomMealPreset', 'customMealPresetsGrid', 'customMealPresetsCountBadge', 'todayQuickMealPresetsStrip']) {
+    if (!html.includes(`id="${id}"`)) {
+      throw new Error(`index.html missing 1-Tap Meal Presets element #${id}`);
+    }
+  }
+
+  const check = vm.runInContext(`(() => {
+    const hasNutritionKey = Array.isArray(PROFILE_SECTION_KEYS.nutrition) && PROFILE_SECTION_KEYS.nutrition.includes('customMealPresets');
+
+    // 1. Legacy profile without customMealPresets -> defaults cleanly to []
+    const legacyNorm = normalizeProfileSchema({ clientName: 'Legacy HV', weight: 70 });
+
+    // 2. Object-serialized Firebase list + >8 items + >40-char name normalization
+    const oversizedObj = {};
+    for (let i = 0; i < 10; i++) {
+      oversizedObj['k' + i] = {
+        id: 'preset_test_' + i,
+        name: 'Combo siêu dài vượt quá bốn mươi ký tự để kiểm tra cắt chuỗi ' + i,
+        icon: '🍗',
+        updatedAt: 1000 + i,
+        config: { dayType: 'training', mealsCount: '4', meatSource1: 'chicken_breast', carbSource1: 'white_rice' }
+      };
+    }
+    const cappedNorm = normalizeCustomMealPresets(oversizedObj);
+
+    // 3. Save, enforce 8-preset limit, 1-tap apply all 15 fields, overwrite, delete
+    const setEl = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+    setCurrentCustomMealPresets([], { render: false });
+    setEl('dayType', 'training');
+    setEl('mealsCount', '5');
+    setEl('customWholeEggs', '3');
+    setEl('customEggWhites', '6');
+    setEl('customWhey', '1');
+    setEl('subProteinFixed', 'tofu_150');
+    setEl('meatSource1', 'beef_lean');
+    setEl('meatSource2', 'salmon');
+    setEl('meatSplitRatio', '60');
+    setEl('carbSource1', 'oats');
+    setEl('carbSource2', 'sweet_potato');
+    setEl('veggieTotalSelect', '500');
+    setEl('vegSource1', 'broccoli');
+    setEl('vegSource2', 'mushroom');
+    setEl('fatSourceSelect', 'none');
+
+    const saved1 = saveCurrentConfigAsCustomMealPreset('Ngày tập: Bò + Yến mạch');
+    // Mutate form to different values
+    setEl('dayType', 'rest');
+    setEl('mealsCount', '3');
+    setEl('meatSource1', 'pork_lean');
+    setEl('carbSource1', 'white_rice');
+    setEl('customWholeEggs', '0');
+    setEl('fatSourceSelect', 'good_fat');
+
+    const appliedOk = applyCustomMealPresetById(saved1.id);
+    const restoredAfterApply = {
+      dayType: document.getElementById('dayType').value,
+      mealsCount: document.getElementById('mealsCount').value,
+      meatSource1: document.getElementById('meatSource1').value,
+      carbSource1: document.getElementById('carbSource1').value,
+      customWholeEggs: document.getElementById('customWholeEggs').value,
+      fatSourceSelect: document.getElementById('fatSourceSelect').value
+    };
+
+    // Fill up to 8 presets and verify 9th is blocked
+    for (let i = 2; i <= 8; i++) {
+      saveCurrentConfigAsCustomMealPreset('Combo ' + i);
+    }
+    const ninthBlocked = saveCurrentConfigAsCustomMealPreset('Combo 9 vượt giới hạn');
+    const countAtCap = getCurrentCustomMealPresets().length;
+
+    // Overwrite saved1 with rest-day config
+    setEl('dayType', 'rest');
+    setEl('meatSource1', 'pork_lean');
+    const overwriteOk = overwriteCustomMealPresetById(saved1.id);
+    const updatedSaved1 = getCurrentCustomMealPresets().find((p) => p.id === saved1.id);
+
+    // Delete saved1
+    const deleteOk = deleteCustomMealPresetById(saved1.id);
+    const countAfterDelete = getCurrentCustomMealPresets().length;
+
+    // 4. Section merge preserves newer nutrition customMealPresets
+    const merged = mergeProfileBySectionTimestamps(
+      { clientName: 'HV Merge', nutritionUpdatedAt: 9000, customMealPresets: [{ id: 'p_local', name: 'Local Combo', icon: '🍗', updatedAt: 9000, config: { meatSource1: 'chicken_breast' } }] },
+      { clientName: 'HV Merge', nutritionUpdatedAt: 2000, customMealPresets: [{ id: 'p_old', name: 'Old Cloud', icon: '🥩', updatedAt: 2000, config: { meatSource1: 'beef_lean' } }] }
+    );
+
+    setCurrentCustomMealPresets([], { render: false });
+
+    return {
+      hasNutritionKey,
+      legacyIsEmptyArray: Array.isArray(legacyNorm.customMealPresets) && legacyNorm.customMealPresets.length === 0,
+      cappedCount: cappedNorm.length,
+      cappedNameMaxLen: Math.max(...cappedNorm.map((p) => p.name.length)),
+      saved1HasAllKeys: saved1 && Object.keys(saved1.config).length === 15,
+      appliedOk,
+      restoredAfterApply,
+      ninthBlocked: ninthBlocked === null,
+      countAtCap,
+      overwriteOk,
+      overwrittenDayType: updatedSaved1?.config?.dayType,
+      overwrittenMeat1: updatedSaved1?.config?.meatSource1,
+      deleteOk,
+      countAfterDelete,
+      mergedPresetId: merged.customMealPresets?.[0]?.id
+    };
+  })()`, vmCtx);
+
+  if (
+    !check.hasNutritionKey ||
+    !check.legacyIsEmptyArray ||
+    check.cappedCount !== 8 ||
+    check.cappedNameMaxLen > 40 ||
+    !check.saved1HasAllKeys ||
+    !check.appliedOk ||
+    check.restoredAfterApply.dayType !== 'training' ||
+    check.restoredAfterApply.mealsCount !== '5' ||
+    check.restoredAfterApply.meatSource1 !== 'beef_lean' ||
+    check.restoredAfterApply.carbSource1 !== 'oats' ||
+    check.restoredAfterApply.customWholeEggs !== '3' ||
+    check.restoredAfterApply.fatSourceSelect !== 'none' ||
+    !check.ninthBlocked ||
+    check.countAtCap !== 8 ||
+    !check.overwriteOk ||
+    check.overwrittenDayType !== 'rest' ||
+    check.overwrittenMeat1 !== 'pork_lean' ||
+    !check.deleteOk ||
+    check.countAfterDelete !== 7 ||
+    check.mergedPresetId !== 'p_local'
+  ) {
+    throw new Error(`1-Tap Meal Presets verification failed: ${JSON.stringify(check)}`);
   }
 }
 
@@ -1958,9 +2093,11 @@ function verifyZIndexCssBuildAndReleaseParity() {
   await verifyPwaBuildStorageQueueAndSecurity(vmCtx);
   await verifyNutritionAndWorkoutEngineLogic(vmCtx);
   verifyZIndexCssBuildAndReleaseParity();
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity, PWA/Build/Storage/Mutex/Security, Sports Nutrition/Workout Engine & v13.12.0 Release Parity verification passed.');
+  verifyCustomMealPresetsFeature(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity, PWA/Build/Storage/Mutex/Security, Sports Nutrition/Workout Engine, v13.12.x Release Parity & v13.13.0 1-Tap Meal Presets verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
 
