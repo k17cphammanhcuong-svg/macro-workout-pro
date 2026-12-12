@@ -1479,4 +1479,34 @@
             }
         }
 
-
+        /* =========================================================================
+           v13.12.0 — Z-INDEX LAYERING & MISSING TAILWIND UTILITY DEFINITIONS
+           ========================================================================= */
+        .z-\[70\] {
+            z-index: 70;
+        }
+        .z-\[140\] {
+            z-index: 140;
+        }
+        .text-amber-900\/90 {
+            color: rgb(120 53 15 / 0.9);
+        }
+        .text-orange-800\/90 {
+            color: rgb(154 52 18 / 0.9);
+        }
+        .pt-4 {
+            padding-top: 1rem;
+        }
+        .py-0\.2 {
+            padding-top: 0.125rem;
+            padding-bottom: 0.125rem;
+        }
+        @media (min-width: 768px) {
+            .md\:\!block {
+                display: block !important;
+            }
+            .md\:text-2xl {
+                font-size: 1.5rem;
+                line-height: 2rem;
+            }
+        }

@@ -77,7 +77,7 @@
         }
 
         function _getAssetVersionQuery() {
-            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.11.0';
+            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.12.0';
             return `?v=${encodeURIComponent(ver)}`;
         }
 

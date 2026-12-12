@@ -3,7 +3,7 @@
 // (APP_VERSION, TABS, DAYS_OF_WEEK, PERMISSION_DEFINITIONS, Thực phẩm, Thực đơn thân thiện & Supplement Tags, 117 Bài tập chuẩn 7 thiết bị, 20 Giáo án)
 // =========================================================================
 
-        const APP_VERSION = '13.9.1';
+        const APP_VERSION = '13.12.0';
         const APP_VERSION_DISPLAY = `v${APP_VERSION}`;
         const APP_BUILD_DATE = '2026-12-10';
         const APP_VERSION_TAG = `${APP_VERSION_DISPLAY} · CBum Powerbuilding x FST-7, Rest/Weight Audit`;

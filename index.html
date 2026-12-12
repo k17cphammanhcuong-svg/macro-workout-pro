@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Macro &amp; Workout Pro v13.9.1 - Offline-First PWA</title>
+    <title>Macro &amp; Workout Pro v13.12.0 - Offline-First PWA</title>
     <!-- === PWA META TAGS & MANIFEST === -->
     <meta name="theme-color" content="#ea580c">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,7 +29,7 @@
                     🏋️
                 </div>
                 <div class="flex items-center justify-center gap-1.5">
-                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.9.1 CLOUD</span>
+                    <span data-app-version="cloud" class="bg-zinc-900 text-white text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">PRO v13.12.0 CLOUD</span>
                     <span id="loginCloudStatusBadge" class="bg-slate-100 text-slate-600 text-[11px] font-semibold px-2.5 py-1 rounded-full">⚡ Chế độ máy</span>
                 </div>
                 <h1 class="text-2xl font-extrabold text-slate-800">Đăng nhập</h1>
@@ -181,7 +181,7 @@
             <!-- Hàng duy nhất luôn hiển thị: Logo + Chọn học viên + Lưu + Đồng bộ + Menu -->
             <div class="header-top-row flex flex-wrap items-center justify-between gap-2.5">
                 <div class="header-brand-group flex items-center gap-2 min-w-0">
-                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.9.1</span>
+                    <span id="headerAppVersionBadge" data-app-version="pro" translate="no" class="notranslate bg-orange-600 text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md uppercase tracking-wider flex-shrink-0">PRO v13.12.0</span>
                     <h1 id="headerBrandTitle" translate="no" class="notranslate text-sm md:text-base font-extrabold text-slate-800 tracking-tight truncate">Macro &amp; Workout</h1>
                 </div>
 
@@ -866,7 +866,7 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <button type="button" id="btnOpenCustomFoodBank" onclick="openCustomFoodModal()" class="px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-[11px] font-extrabold transition shadow-sm no-print flex items-center gap-1" title="Mở Kho Thực Phẩm Tự Tạo (Custom Food Bank)">
                                 <span>+ Tự thêm món ăn</span>
-                                <span id="customFoodCountBadge" class="hidden bg-white/20 text-white px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+                                <span id="customFoodCountBadge" class="hidden bg-white/20 text-white px-1.5 py-0.5 rounded-full text-[10px]">0</span>
                             </button>
                             <button type="button" id="btnTogglePortionUnitBuilder" onclick="toggleHouseholdPortionMode()" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-[11px] font-bold transition shadow-sm no-print" title="Chuyển đổi giữa cân Gram tiểu ly và Ước lượng Bàn tay / Chén bát">
                                 ⚖️ Đơn vị: Gram chuẩn ⇄ ✋ Ước lượng
@@ -3302,7 +3302,7 @@ service firebase.storage {
         <footer class="pt-2 pb-1 text-center text-[11px] text-slate-400 font-medium no-print">
             <span id="footerBrandName">Macro &amp; Workout Pro</span>
             <span class="mx-1.5">·</span>
-            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.9.1</span>
+            <span id="footerAppVersionLabel" data-app-version="label" translate="no" class="notranslate font-semibold text-slate-500">Phiên bản v13.12.0</span>
         </footer>
 
     </div>
@@ -3419,7 +3419,7 @@ service firebase.storage {
         </div>
     </div>
 
-    <div id="dataManagerModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div id="dataManagerModal" class="hidden fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
         <div class="bg-white rounded-3xl shadow-2xl border border-zinc-200 max-w-2xl w-full p-5 md:p-6 space-y-4 max-h-[90vh] flex flex-col">
             <div class="flex justify-between items-center border-b border-zinc-200 pb-3">
                 <div>
@@ -3473,7 +3473,7 @@ service firebase.storage {
     <!-- ========================================================================= -->
     <!-- U4 (v13.3.0): THẺ TỔNG KẾT BUỔI TẬP HOÀN TẤT (WORKOUT COMPLETE SUMMARY)   -->
     <!-- ========================================================================= -->
-    <div id="workoutCompleteSummaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div id="workoutCompleteSummaryModal" class="hidden fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
         <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full p-5 sm:p-6 space-y-4">
             <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
                 <div class="flex items-center gap-2.5">
@@ -3510,7 +3510,7 @@ service firebase.storage {
     <!-- ========================================================================= -->
     <!-- HỘP THOẠI XÁC NHẬN AN TOÀN & THÔNG BÁO TOAST (KHÔNG DÙNG ALERT/CONFIRM)   -->
     <!-- ========================================================================= -->
-    <div id="customConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div id="customConfirmModal" class="hidden fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 no-print">
         <div class="bg-white rounded-2xl shadow-2xl border border-zinc-200 max-w-md w-full p-5 space-y-4">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center text-xl font-bold">⚠️</div>
@@ -3544,7 +3544,7 @@ service firebase.storage {
         </div>
     </div>
 
-    <div id="appToastNotification" class="gym-toast-notification gym-preserve-theme hidden fixed top-5 right-5 z-50 text-white px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 transition-all no-print">
+    <div id="appToastNotification" class="gym-toast-notification gym-preserve-theme hidden fixed top-5 right-5 z-[140] text-white px-4 py-3 rounded-2xl shadow-2xl border text-xs font-bold flex items-center gap-2.5 transition-all no-print">
         <span id="appToastIcon" class="gym-toast-icon">✅</span>
         <span id="appToastMessage" class="gym-toast-msg">Đã lưu dữ liệu thành công!</span>
         <button type="button" id="appToastUndoBtn" class="hidden toast-undo-btn">↩️ Hoàn tác</button>

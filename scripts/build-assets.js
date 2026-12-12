@@ -2,7 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const esbuild = require('esbuild');
+
+function getEsbuild() {
+  return require('esbuild');
+}
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT, 'assets', 'dist');
@@ -56,6 +59,7 @@ async function buildJsChunk(relFiles, outFileName, { wrapInIife = false } = {}) 
     return `/* === ${relPath} === */\n${content}\n;`;
   });
 
+  const esbuild = getEsbuild();
   const combinedRaw = parts.join('\n');
   const combined = wrapInIife ? `(function(){\n${combinedRaw}\n})();` : combinedRaw;
   const result = await esbuild.transform(combined, {
@@ -85,6 +89,7 @@ async function buildAssets() {
   await buildJsChunk(WORKOUT_PROGRAMS_FILES, 'workout-programs.min.js', { wrapInIife: true });
 
   // 2. Minify assets/css/app.css -> assets/dist/app.min.css
+  const esbuild = getEsbuild();
   const rawCssPath = path.join(ROOT, 'assets', 'css', 'app.css');
   const rawCss = fs.readFileSync(rawCssPath, 'utf8');
   const rawCssBytes = Buffer.byteLength(rawCss, 'utf8');

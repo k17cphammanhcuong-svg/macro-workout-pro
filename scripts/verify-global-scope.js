@@ -1871,6 +1871,61 @@ async function verifyNutritionAndWorkoutEngineLogic(vmCtx) {
   }
 }
 
+function verifyZIndexCssBuildAndReleaseParity() {
+  const html = readFile('index.html');
+  const twCss = readFile('assets/css/tailwind.min.css');
+  const distCss = readFile('assets/dist/app.min.css');
+  const combinedCss = `${twCss}\n${distCss}`;
+
+  // 1. Z-index layering in index.html
+  const expectedZ = [
+    ['appToastNotification', 'z-[140]'],
+    ['workoutCompleteSummaryModal', 'z-[70]'],
+    ['dataManagerModal', 'z-[70]'],
+    ['customConfirmModal', 'z-[70]'],
+    ['appInputPromptModal', 'z-[110]'],
+    ['cloudReconciliationModal', 'z-[150]'],
+    ['swUpdateToastBanner', 'z-[160]']
+  ];
+  for (const [id, zCls] of expectedZ) {
+    const tagMatch = html.match(new RegExp(`<div[^>]*\\bid="${id}"[^>]*>`));
+    if (!tagMatch || !tagMatch[0].includes(zCls)) {
+      throw new Error(`Expected #${id} in index.html to include "${zCls}", got: ${tagMatch ? tagMatch[0] : 'missing'}`);
+    }
+  }
+
+  // 2. Real CSS definitions exist for z-[70], z-[140], and the 6 Tailwind utility classes
+  const requiredCssSelectors = [
+    ['z-[70]', '.z-\\[70\\]'],
+    ['z-[140]', '.z-\\[140\\]'],
+    ['text-amber-900/90', '.text-amber-900\\/90'],
+    ['text-orange-800/90', '.text-orange-800\\/90'],
+    ['md:!block', '.md\\:\\!block'],
+    ['md:text-2xl', '.md\\:text-2xl'],
+    ['pt-4', '.pt-4{'],
+    ['py-0.2', '.py-0\\.2']
+  ];
+  for (const [label, needle] of requiredCssSelectors) {
+    if (!combinedCss.includes(needle)) {
+      throw new Error(`Missing CSS definition for "${label}" (${needle}) in tailwind.min.css / assets/dist/app.min.css`);
+    }
+  }
+
+  // 3. scripts/build-assets.js must NOT eagerly require('esbuild') at top level
+  const buildScript = readFile('scripts/build-assets.js');
+  if (/^\s*const\s+esbuild\s*=\s*require\(['"]esbuild['"]\)/m.test(buildScript)) {
+    throw new Error('scripts/build-assets.js must lazy-load esbuild inside build functions so npm run lint works without esbuild');
+  }
+
+  // 4. Built assets/dist/app.min.js contains the latest feature symbols
+  const distJs = readFile('assets/dist/app.min.js');
+  for (const sym of ['onToggleLegacyPlaintextCloudOptIn', 'carbHiddenPro', 'deletedProfiles', 'isWarmupSetLog']) {
+    if (!distJs.includes(sym)) {
+      throw new Error(`Built assets/dist/app.min.js is stale or missing symbol "${sym}"`);
+    }
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1889,8 +1944,10 @@ async function verifyNutritionAndWorkoutEngineLogic(vmCtx) {
   await verifyHtmlHandlersAndUiIntegrity(vmCtx);
   await verifyPwaBuildStorageQueueAndSecurity(vmCtx);
   await verifyNutritionAndWorkoutEngineLogic(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity, PWA/Build/Storage/Mutex/Security & Sports Nutrition/Workout Engine verification passed.');
+  verifyZIndexCssBuildAndReleaseParity();
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity, PWA/Build/Storage/Mutex/Security, Sports Nutrition/Workout Engine & v13.12.0 Release Parity verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
