@@ -267,7 +267,10 @@
 
         function evaluateExerciseOverloadReadiness(ex, logs) {
             if (!ex || !Array.isArray(logs) || logs.length === 0) return { ready: false };
-            const workingSets = logs.filter(s => s && (s.setType || 'S') !== 'W');
+            const isWarmupFn = (typeof isWarmupSetLog === 'function')
+                ? isWarmupSetLog
+                : (s => !!s && (s.setType === 'W' || String(s.type || '').toLowerCase() === 'warmup'));
+            const workingSets = logs.filter(s => s && !isWarmupFn(s));
             if (workingSets.length === 0) return { ready: false };
             if (!workingSets.every(s => !!s.done)) return { ready: false };
 
@@ -283,10 +286,18 @@
                 if (w > topWeight) topWeight = w;
             }
 
-            const nameLower = String(ex.name || '').toLowerCase();
-            const isCompound = /squat|deadlift|bench|press|row|pull|rdl|lunge|hip thrust|leg press|barbell|đẩy ngực|gánh đùi|kéo lưng/.test(nameLower);
-            const incrementKg = (isCompound || topWeight >= 40) ? 2.5 : 1;
-            const recommendedNextWeight = +(topWeight + incrementKg).toFixed(1);
+            let incrementKg = 1;
+            let recommendedNextWeight = +(topWeight + 1).toFixed(1);
+            if (typeof computeSmartOverloadProgression === 'function') {
+                const prog = computeSmartOverloadProgression(ex, topWeight, targetMinReps);
+                incrementKg = prog.incrementKg;
+                recommendedNextWeight = prog.nextWeight;
+            } else {
+                const nameLower = String(ex.name || '').toLowerCase();
+                const isCompound = /squat|deadlift|bench|press|row|pull|rdl|lunge|hip thrust|leg press|barbell|đẩy ngực|gánh đùi|kéo lưng/.test(nameLower);
+                incrementKg = topWeight < 15 ? 1 : ((isCompound && topWeight >= 40) ? 2.5 : 2);
+                recommendedNextWeight = +(topWeight + incrementKg).toFixed(1);
+            }
 
             return {
                 ready: true,
@@ -319,7 +330,9 @@
                 const effItemSets = getDeloadEffectiveSets(item.sets);
                 const l = ensureExerciseSetLogs(item).slice(0, effItemSets);
                 l.forEach(s => {
-                    const isWarmup = s && s.setType === 'W';
+                    const isWarmup = (typeof isWarmupSetLog === 'function')
+                        ? isWarmupSetLog(s)
+                        : (s && (s.setType === 'W' || String(s.type || '').toLowerCase() === 'warmup'));
                     if (isWarmup) {
                         totalWarmupSetsAll += 1;
                     } else {
@@ -439,7 +452,16 @@
                     overloadEl.innerHTML = `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-2 font-bold">🚀 <strong class="text-emerald-900">Đạt chuẩn tăng tải!</strong> Bạn đã hoàn thành đủ ${overloadReadiness.workingSetsCount}/${overloadReadiness.workingSetsCount} hiệp chính (≥ ${overloadReadiness.targetMinReps} reps @ ${overloadReadiness.topWeight}kg) ➔ Buổi sau thử lên <strong class="text-emerald-900 underline">${overloadReadiness.recommendedNextWeight}kg (+${overloadReadiness.incrementKg}kg)</strong>!</div>`;
                 } else if (hint.hasHistory) {
                     overloadEl.classList.remove('hidden');
-                    overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${escapeHtml(hint.lastWeight)}kg × ${escapeHtml(hint.lastReps)}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Mục tiêu Tăng tải:</strong> <span class="text-orange-700 font-black">${escapeHtml(hint.nextWeight)}kg × ${escapeHtml(hint.lastReps)}</span> hoặc <span class="text-orange-700 font-black">${escapeHtml(hint.lastWeight)}kg × ${(parseInt(hint.lastReps) || 8) + 1}</span></div>`;
+                    const baseRepsVal = parseInt(hint.lastReps, 10) || 8;
+                    if (hint.injuryCapped) {
+                        overloadEl.innerHTML = `<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 font-bold">⚠️ <strong>An toàn chấn thương (0.85×):</strong> Khuyên giữ mức <span class="text-amber-950 font-black">${escapeHtml(hint.nextWeight)}kg × ${escapeHtml(hint.lastReps)}</span> (buổi trước: ${escapeHtml(hint.lastWeight)}kg — ưu tiên kỹ thuật &amp; RPE ≤ 7).</div>`;
+                    } else if (hint.tier === 'light_isolation') {
+                        overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${escapeHtml(hint.lastWeight)}kg × ${escapeHtml(hint.lastReps)}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Ưu tiên tăng rep:</strong> <span class="text-orange-700 font-black">${escapeHtml(hint.lastWeight)}kg × ${baseRepsVal + 2}</span> (+2 rep) hoặc lên nhẹ <span class="text-orange-700 font-black">${escapeHtml(hint.nextWeight)}kg × ${escapeHtml(hint.lastReps)}</span> (+${hint.incrementKg || 1}kg)</div>`;
+                    } else if (hint.tier === 'medium_progression') {
+                        overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${escapeHtml(hint.lastWeight)}kg × ${escapeHtml(hint.lastReps)}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Ưu tiên +1–2 rep:</strong> <span class="text-orange-700 font-black">${escapeHtml(hint.lastWeight)}kg × ${baseRepsVal + 1}–${baseRepsVal + 2}</span> trước khi lên <span class="text-orange-700 font-black">${escapeHtml(hint.nextWeight)}kg × ${escapeHtml(hint.lastReps)}</span> (+${hint.incrementKg || 2}kg)</div>`;
+                    } else {
+                        overloadEl.innerHTML = `<div>⏮️ <strong class="text-slate-700">Buổi trước:</strong> <span class="text-slate-900 font-extrabold">${escapeHtml(hint.lastWeight)}kg × ${escapeHtml(hint.lastReps)}</span> &nbsp;➔&nbsp; 🎯 <strong class="text-orange-600">Mục tiêu Tăng tải:</strong> <span class="text-orange-700 font-black">${escapeHtml(hint.nextWeight)}kg × ${escapeHtml(hint.lastReps)}</span> (+${hint.incrementKg || 2.5}kg) hoặc <span class="text-orange-700 font-black">${escapeHtml(hint.lastWeight)}kg × ${baseRepsVal + 1}</span></div>`;
+                    }
                 } else if (hint.lastWeight > 0) {
                     overloadEl.classList.remove('hidden');
                     overloadEl.innerHTML = `<div>🎯 <strong class="text-slate-700">Mức tạ khởi điểm gợi ý (theo 1RM):</strong> <span class="text-orange-600 font-extrabold">~${escapeHtml(hint.lastWeight)}kg × ${escapeHtml(ex.reps)}</span></div>`;
@@ -488,9 +510,11 @@
                     const rVal = sLog.reps !== '' ? sLog.reps : (hint.lastReps || 10);
                     const calcW = wVal !== '' ? wVal : (autoProgW || hint.lastWeight || 0);
                     const isDone = !!sLog.done;
-                    const setType = FOCUS_SET_TYPE_META[sLog.setType] ? sLog.setType : 'S';
+                    const isWarmup = (typeof isWarmupSetLog === 'function')
+                        ? isWarmupSetLog(sLog)
+                        : (sLog.setType === 'W' || String(sLog.type || '').toLowerCase() === 'warmup');
+                    const setType = isWarmup ? 'W' : (FOCUS_SET_TYPE_META[sLog.setType] ? sLog.setType : 'S');
                     const typeMeta = FOCUS_SET_TYPE_META[setType];
-                    const isWarmup = setType === 'W';
                     const setE1RM = isWarmup ? 0 : calculateEpley1RM(calcW, rVal);
                     if (setE1RM > maxEstimated1RM) maxEstimated1RM = setE1RM;
 
@@ -617,7 +641,9 @@
             logs[setIdx][field] = rawVal;
 
             // Cập nhật tức thì chỉ số e1RM (Epley) của hiệp đang gõ mà không làm mất con trỏ bàn phím
-            const isWarmup = logs[setIdx].setType === 'W';
+            const isWarmup = (typeof isWarmupSetLog === 'function')
+                ? isWarmupSetLog(logs[setIdx])
+                : (logs[setIdx].setType === 'W' || String(logs[setIdx].type || '').toLowerCase() === 'warmup');
             const hint = getExerciseOverloadHint(ex);
             const big3Target = resolveBig3RmTargetForExercise(ex);
             const wVal = logs[setIdx].weight !== '' ? logs[setIdx].weight : (hint.lastWeight || 0);
@@ -782,15 +808,10 @@
         }
 
         function completeAndSaveFromFocusMode() {
-            currentPtPackage = normalizePtPackage(currentPtPackage);
-            const todayISO = getTodayLocalISODate();
-            if (!currentPtPackage.attendanceLog.includes(todayISO)) {
-                currentPtPackage.usedSessions += 1;
-                currentPtPackage.attendanceLog.push(todayISO);
-                renderPtPackageHeaderUI();
+            const saved = completeAndSaveCurrentWorkoutSession({ fromFocusMode: true });
+            if (saved) {
+                closeGymFocusMode();
             }
-            completeAndSaveCurrentWorkoutSession();
-            closeGymFocusMode();
         }
 
 

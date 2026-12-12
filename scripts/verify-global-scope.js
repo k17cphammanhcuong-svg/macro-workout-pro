@@ -1571,6 +1571,306 @@ async function verifyPwaBuildStorageQueueAndSecurity(vmCtx) {
   }
 }
 
+async function verifyNutritionAndWorkoutEngineLogic(vmCtx) {
+  // 1. FOOD_DB carb sources have hidden pro & fat, and calculateAll() deducts carbHiddenPro & adds carbHiddenFat
+  const hiddenMacroCheck = vm.runInContext(`(() => {
+    const carbKeys = ['white_rice', 'brown_rice', 'noodles', 'pho_banh', 'sweet_potato', 'oats', 'banana', 'whole_bread', 'corn', 'potato'];
+    const allHaveProFat = carbKeys.every(k => FOOD_DB[k] && typeof FOOD_DB[k].pro === 'number' && typeof FOOD_DB[k].fat === 'number');
+
+    document.getElementById('gender').value = 'male';
+    document.getElementById('age').value = '28';
+    document.getElementById('weight').value = '75';
+    document.getElementById('targetWeight').value = '78';
+    document.getElementById('height').value = '175';
+    document.getElementById('bodyFat').value = '';
+    document.getElementById('activity').value = '1.55';
+    document.getElementById('goal').value = '300';
+    document.getElementById('dayType').value = 'normal';
+    document.getElementById('proPerKg').value = '2.0';
+    document.getElementById('fatPerKg').value = '0.8';
+    document.getElementById('mealsCount').value = '4';
+    document.getElementById('customWholeEggs').value = '2';
+    document.getElementById('customEggWhites').value = '0';
+    document.getElementById('customWhey').value = '0';
+    document.getElementById('subProteinFixed').value = 'none';
+    document.getElementById('meatSource1').value = 'chicken_breast';
+    document.getElementById('meatSource2').value = 'none';
+    document.getElementById('meatSplitRatio').value = '100';
+    document.getElementById('carbSource1').value = 'oats';
+    document.getElementById('carbSource2').value = 'whole_bread';
+    document.getElementById('veggieTotalSelect').value = '0';
+    document.getElementById('fatSourceSelect').value = 'good_fat';
+    plateauCalorieAdjustment = 0;
+
+    calculateAll();
+    const withOats = Object.assign({}, window._lastCalculatedPlanSnapshot);
+
+    // Compare against same target with no carbs (carb sources = none)
+    document.getElementById('carbSource1').value = 'none';
+    document.getElementById('carbSource2').value = 'none';
+    calculateAll();
+    const withoutCarbs = Object.assign({}, window._lastCalculatedPlanSnapshot);
+
+    // Restore common defaults
+    document.getElementById('carbSource1').value = 'white_rice';
+    document.getElementById('carbSource2').value = 'sweet_potato';
+
+    // Total menu calories with oats + whole_bread should stay close to targetCal (not +150-300 kcal surplus)
+    const menuPro = (withOats.wholeEggs * FOOD_DB.whole_egg.pro)
+      + (withOats.meat1Grams / 100) * FOOD_DB.chicken_breast.pro
+      + (withOats.carb1Grams / 100) * FOOD_DB.oats.pro
+      + (withOats.carb2Grams / 100) * FOOD_DB.whole_bread.pro;
+    const menuCarb = (withOats.carb1Grams / 100) * FOOD_DB.oats.carb
+      + (withOats.carb2Grams / 100) * FOOD_DB.whole_bread.carb;
+    const menuFat = (withOats.wholeEggs * FOOD_DB.whole_egg.fat)
+      + (withOats.meat1Grams / 100) * FOOD_DB.chicken_breast.fat
+      + (withOats.carb1Grams / 100) * FOOD_DB.oats.fat
+      + (withOats.carb2Grams / 100) * FOOD_DB.whole_bread.fat
+      + withOats.addedFat;
+    const approxMenuCal = Math.round(menuPro * 4 + menuCarb * 4 + menuFat * 9);
+    const calDiff = Math.abs(approxMenuCal - withOats.targetCal);
+
+    return {
+      allHaveProFat,
+      carbHiddenPro: withOats.carbHiddenPro,
+      carbHiddenFat: withOats.carbHiddenFat,
+      meatReduced: withOats.meat1Grams < withoutCarbs.meat1Grams,
+      naturalFatIncreased: withOats.naturalFat > withoutCarbs.naturalFat,
+      addedFatNonNegative: withOats.addedFat >= 0,
+      remainProNonNegative: withOats.remainProForMeat >= 0,
+      calDiff,
+      targetCal: withOats.targetCal,
+      approxMenuCal
+    };
+  })()`, vmCtx);
+  if (
+    !hiddenMacroCheck.allHaveProFat ||
+    hiddenMacroCheck.carbHiddenPro <= 0 ||
+    hiddenMacroCheck.carbHiddenFat <= 0 ||
+    !hiddenMacroCheck.meatReduced ||
+    !hiddenMacroCheck.naturalFatIncreased ||
+    !hiddenMacroCheck.addedFatNonNegative ||
+    !hiddenMacroCheck.remainProNonNegative ||
+    hiddenMacroCheck.calDiff > 60
+  ) {
+    throw new Error(`Hidden carb protein/fat deduction check failed: ${JSON.stringify(hiddenMacroCheck)}`);
+  }
+
+  // 2a. carbPct === 0 and proPct + fatPct === 100 on macro overflow (carbGrams === 0)
+  const overflowPctCheck = vm.runInContext(`(() => {
+    const direct1 = calculateMacroPercentages(804, 594, 0);
+    const direct2 = calculateMacroPercentages(701, 701, 0);
+    const direct3 = calculateMacroPercentages(600, 300, 150);
+
+    // Full calculateAll() overflow check (low targetCal with high proPerKg + fatPerKg)
+    document.getElementById('gender').value = 'female';
+    document.getElementById('age').value = '30';
+    document.getElementById('weight').value = '60';
+    document.getElementById('targetWeight').value = '55';
+    document.getElementById('height').value = '158';
+    document.getElementById('bodyFat').value = '';
+    document.getElementById('activity').value = '1.2';
+    document.getElementById('goal').value = '-500';
+    document.getElementById('dayType').value = 'normal';
+    document.getElementById('proPerKg').value = '2.8';
+    document.getElementById('fatPerKg').value = '1.2';
+    plateauCalorieAdjustment = 0;
+    calculateAll();
+    const snap = Object.assign({}, window._lastCalculatedPlanSnapshot);
+    const uiCarbPct = document.getElementById('carbPercent').innerText;
+    const summaryHtml = document.getElementById('weightGoalSummary').innerHTML;
+
+    return {
+      direct1,
+      direct2,
+      direct3,
+      snapCarbGrams: snap.carbGrams,
+      snapCarbPct: snap.carbPct,
+      snapProFatSum: snap.proPct + snap.fatPct,
+      uiCarbPct,
+      hitCalorieFloor: snap.hitCalorieFloor,
+      actualDailyDelta: snap.actualDailyDelta,
+      estWeeks: snap.estWeeks,
+      hasFloorNote: summaryHtml.includes('1.200 kcal')
+    };
+  })()`, vmCtx);
+  if (
+    overflowPctCheck.direct1.carbPct !== 0 ||
+    (overflowPctCheck.direct1.proPct + overflowPctCheck.direct1.fatPct) !== 100 ||
+    overflowPctCheck.direct2.carbPct !== 0 ||
+    (overflowPctCheck.direct2.proPct + overflowPctCheck.direct2.fatPct) !== 100 ||
+    (overflowPctCheck.direct3.proPct + overflowPctCheck.direct3.fatPct + overflowPctCheck.direct3.carbPct) !== 100 ||
+    overflowPctCheck.snapCarbGrams !== 0 ||
+    overflowPctCheck.snapCarbPct !== 0 ||
+    overflowPctCheck.snapProFatSum !== 100 ||
+    overflowPctCheck.uiCarbPct !== '0%' ||
+    !overflowPctCheck.hitCalorieFloor ||
+    !(overflowPctCheck.actualDailyDelta > -500) ||
+    !overflowPctCheck.hasFloorNote
+  ) {
+    throw new Error(`Macro overflow carbPct & 1200 kcal floor estWeeks check failed: ${JSON.stringify(overflowPctCheck)}`);
+  }
+
+  // 2b. estWeeks accounts for plateauAdj and 1200 kcal floor directly
+  const goalProjCheck = vm.runInContext(`(() => {
+    const clamped = calculateWeightGoalProjection({ weight: 55, targetWeight: 50, tdee: 1450, goal: -500, plateauAdj: 0 });
+    const withPlateau = calculateWeightGoalProjection({ weight: 75, targetWeight: 70, tdee: 2300, goal: -300, plateauAdj: -150 });
+    return { clamped, withPlateau };
+  })()`, vmCtx);
+  if (
+    goalProjCheck.clamped.actualDailyDelta !== -250 ||
+    goalProjCheck.clamped.estWeeks !== 22 ||
+    !goalProjCheck.clamped.floorSlowedDeficit ||
+    goalProjCheck.withPlateau.actualDailyDelta !== -450 ||
+    goalProjCheck.withPlateau.estWeeks !== 12
+  ) {
+    throw new Error(`calculateWeightGoalProjection() check failed: ${JSON.stringify(goalProjCheck)}`);
+  }
+
+  // 3. Warmup sets (type: 'warmup' & setType: 'W') excluded from PR/Tonnage & zero-done sets do NOT fake completion
+  const workoutPrCheck = vm.runInContext(`(() => {
+    const origPlan = JSON.parse(JSON.stringify(weeklyWorkoutPlan || {}));
+    const origHistory = JSON.parse(JSON.stringify(workoutSessionHistory || []));
+    const origPrs = JSON.parse(JSON.stringify(exercisePrRecords || {}));
+    const origDay = currentSelectedDay;
+
+    currentSelectedDay = 'mon';
+    exercisePrRecords = {};
+    workoutSessionHistory = [];
+    weeklyWorkoutPlan.mon = {
+      title: 'Test Warmup & Guard',
+      items: [
+        {
+          id: 'bench_press',
+          name: 'Barbell Bench Press',
+          muscle: 'Ngực',
+          sets: 3,
+          reps: '8',
+          note: '🏋️ ~100kg',
+          setLogs: [
+            { done: false, weight: '100', reps: '8', setType: 'S' },
+            { done: false, weight: '100', reps: '8', setType: 'S' },
+            { done: false, weight: '100', reps: '8', setType: 'S' }
+          ]
+        }
+      ]
+    };
+
+    // 3A. Zero completed sets must NOT silently fake completion or write PR/history
+    const savedEmptyBlocked = completeAndSaveCurrentWorkoutSession();
+    const confirmModalOpened = !document.getElementById('customConfirmModal').classList.contains('hidden');
+    const historyCountAfterEmpty = workoutSessionHistory.length;
+    const prKeysAfterEmpty = Object.keys(exercisePrRecords).length;
+    if (typeof closeConfirmModal === 'function') closeConfirmModal();
+
+    // 3B. Warmup sets (both type:'warmup' and setType:'W') excluded from Tonnage, completedSetsCount, bestW, bestR, est1RM
+    weeklyWorkoutPlan.mon = {
+      title: 'Test Warmup Exclusion',
+      items: [
+        {
+          id: 'bench_press',
+          name: 'Barbell Bench Press',
+          muscle: 'Ngực',
+          sets: 4,
+          reps: '8',
+          setLogs: [
+            { done: true, weight: '120', reps: '10', type: 'warmup' },
+            { done: true, weight: '110', reps: '10', setType: 'W' },
+            { done: true, weight: '80', reps: '8', setType: 'S' },
+            { done: true, weight: '70', reps: '10', setType: 'D' }
+          ]
+        }
+      ]
+    };
+    const savedWorking = completeAndSaveCurrentWorkoutSession();
+    const latestSess = workoutSessionHistory[0];
+    const benchPr = exercisePrRecords.bench_press;
+
+    // Restore state
+    weeklyWorkoutPlan = origPlan;
+    workoutSessionHistory = origHistory;
+    exercisePrRecords = origPrs;
+    currentSelectedDay = origDay;
+
+    return {
+      savedEmptyBlocked,
+      confirmModalOpened,
+      historyCountAfterEmpty,
+      prKeysAfterEmpty,
+      savedWorking,
+      setsDone: latestSess ? latestSess.setsDone : null,
+      tonnageKg: latestSess ? latestSess.tonnageKg : null,
+      bestWeight: benchPr ? benchPr.bestWeight : null,
+      lastWeight: benchPr ? benchPr.lastWeight : null,
+      lastReps: benchPr ? benchPr.lastReps : null,
+      best1RM: benchPr ? benchPr.best1RM : null
+    };
+  })()`, vmCtx);
+  // Expected working tonnage: (80*8) + (70*10) = 640 + 700 = 1340 kg; bestWeight = 80 (NOT 120 warmup!); setsDone = "2/2"
+  if (
+    workoutPrCheck.savedEmptyBlocked !== false ||
+    !workoutPrCheck.confirmModalOpened ||
+    workoutPrCheck.historyCountAfterEmpty !== 0 ||
+    workoutPrCheck.prKeysAfterEmpty !== 0 ||
+    workoutPrCheck.savedWorking !== true ||
+    workoutPrCheck.setsDone !== '2/2' ||
+    workoutPrCheck.tonnageKg !== 1340 ||
+    workoutPrCheck.bestWeight !== 80 ||
+    workoutPrCheck.lastWeight !== 80 ||
+    workoutPrCheck.lastReps !== 8
+  ) {
+    throw new Error(`Warmup exclusion / zero-sets guard check failed: ${JSON.stringify(workoutPrCheck)}`);
+  }
+
+  // 4. Smart Progressive Overload tiers in getExerciseOverloadHint() (plus Deload -15% & Injury 0.85 preservation)
+  const smartOverloadCheck = vm.runInContext(`(() => {
+    const origPrs = JSON.parse(JSON.stringify(exercisePrRecords || {}));
+    const origDeload = isDeloadWeek;
+    const origInj = Array.isArray(selectedInjuries) ? [...selectedInjuries] : [];
+
+    isDeloadWeek = false;
+    selectedInjuries = [];
+    exercisePrRecords = {
+      lateral_raise: { name: 'Dumbbell Lateral Raise', lastWeight: 8, lastReps: 12, bestWeight: 8, best1RM: 11 },
+      incline_db_press: { name: 'Incline Dumbbell Press', lastWeight: 24, lastReps: 10, bestWeight: 24, best1RM: 32 },
+      bench_press: { name: 'Barbell Bench Press', lastWeight: 80, lastReps: 8, bestWeight: 80, best1RM: 101 }
+    };
+
+    const lightHint = getExerciseOverloadHint({ id: 'lateral_raise', name: 'Dumbbell Lateral Raise', reps: '12-15' });
+    const mediumHint = getExerciseOverloadHint({ id: 'incline_db_press', name: 'Incline Dumbbell Press', reps: '8-10' });
+    const heavyHint = getExerciseOverloadHint({ id: 'bench_press', name: 'Barbell Bench Press', reps: '6-8' });
+
+    // Deload (-15%) preserved
+    isDeloadWeek = true;
+    const deloadHint = getExerciseOverloadHint({ id: 'bench_press', name: 'Barbell Bench Press', reps: '6-8' });
+    isDeloadWeek = false;
+
+    // Injury safety factor (0.85) preserved
+    selectedInjuries = ['shoulder_pain'];
+    const injuryHint = getExerciseOverloadHint({ id: 'bench_press', name: 'Barbell Bench Press', reps: '6-8' });
+
+    exercisePrRecords = origPrs;
+    isDeloadWeek = origDeload;
+    selectedInjuries = origInj;
+    return { lightHint, mediumHint, heavyHint, deloadHint, injuryHint };
+  })()`, vmCtx);
+  if (
+    smartOverloadCheck.lightHint.nextWeight !== 9 ||
+    smartOverloadCheck.lightHint.incrementKg !== 1 ||
+    smartOverloadCheck.lightHint.repBonus !== 2 ||
+    smartOverloadCheck.mediumHint.nextWeight !== 26 ||
+    smartOverloadCheck.mediumHint.incrementKg !== 2 ||
+    !smartOverloadCheck.mediumHint.preferRepsFirst ||
+    smartOverloadCheck.heavyHint.nextWeight !== 82.5 ||
+    smartOverloadCheck.heavyHint.incrementKg !== 2.5 ||
+    smartOverloadCheck.deloadHint.nextWeight !== 68 ||
+    smartOverloadCheck.injuryHint.nextWeight !== 68 ||
+    !smartOverloadCheck.injuryHint.injuryCapped
+  ) {
+    throw new Error(`Smart progressive overload hint check failed: ${JSON.stringify(smartOverloadCheck)}`);
+  }
+}
+
 (async () => {
   verifyStaticAssets();
   verifyTypographySystem();
@@ -1588,7 +1888,8 @@ async function verifyPwaBuildStorageQueueAndSecurity(vmCtx) {
   await verifyCbumPbFst7AndRestAudit(vmCtx);
   await verifyHtmlHandlersAndUiIntegrity(vmCtx);
   await verifyPwaBuildStorageQueueAndSecurity(vmCtx);
-  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity & PWA/Build/Storage/Mutex/Security verification passed.');
+  await verifyNutritionAndWorkoutEngineLogic(vmCtx);
+  console.log('Global-scope, static asset, typography, version, password safety, Groups 1-4, 5 UX refinements, 1RM auto-fill, real-data schedule, v13.9.0, CBum Powerbuilding x FST-7, HTML/UI integrity, PWA/Build/Storage/Mutex/Security & Sports Nutrition/Workout Engine verification passed.');
 })().catch((err) => {
   console.error(err);
   process.exit(1);

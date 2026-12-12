@@ -477,8 +477,15 @@
                 titleEl.innerText = `🗑️ Xóa vĩnh viễn tài khoản "${uLabel}"?`;
                 descEl.innerText = 'Tài khoản đăng nhập này sẽ bị xóa khỏi danh sách (hồ sơ bài tập & dinh dưỡng của học viên vẫn được giữ nguyên trong Kho hồ sơ).';
                 btnExec.innerText = 'Xóa tài khoản';
+            } else if (actionType === 'save_empty_workout_session') {
+                titleEl.innerText = '⚠️ Chưa tích hoàn thành hiệp tập nào!';
+                descEl.innerText = 'Bạn chưa đánh dấu xong hiệp chính nào trong buổi tập này. Nếu lưu ngay, buổi tập sẽ được ghi nhận với 0 hiệp và 0 kg Tonnage (không tự ghi đè kỷ lục PR). Bạn nên bấm Hủy để tích các hiệp đã tập trước.';
+                btnExec.innerText = 'Vẫn lưu (0 hiệp / 0 kg)';
             }
 
+            if (modal && modal.style) {
+                modal.style.zIndex = '70';
+            }
             btnExec.onclick = executeConfirmedAction;
             modal.classList.remove('hidden');
         }
@@ -507,6 +514,14 @@
                     showToastNotification('Bạn không có quyền thực hiện thay đổi hoặc xóa Kho dữ liệu!', '⛔');
                     return;
                 }
+            }
+
+            if (action === 'save_empty_workout_session') {
+                const saved = completeAndSaveCurrentWorkoutSession({ allowEmptySession: true });
+                if (saved && target && target.fromFocusMode && typeof closeGymFocusMode === 'function') {
+                    closeGymFocusMode();
+                }
+                return;
             }
 
             if (action === 'clear_audit_logs') {
@@ -1063,6 +1078,13 @@
             return 0;
         }
 
+        function isWarmupSetLog(s) {
+            if (!s || typeof s !== 'object') return false;
+            const st = String(s.setType || '').trim().toUpperCase();
+            const tp = String(s.type || '').trim().toLowerCase();
+            return st === 'W' || st === 'WARMUP' || tp === 'warmup' || tp === 'w';
+        }
+
         function ensureExerciseSetLogs(ex) {
             const numSets = Math.max(1, parseInt(ex.sets) || 3);
             if (!Array.isArray(ex.setLogs)) ex.setLogs = [];
@@ -1080,14 +1102,84 @@
                 ex.setLogs = ex.setLogs.slice(0, numSets);
             }
             ex.setLogs.forEach(s => {
-                if (s && !['S', 'W', 'D', 'F'].includes(s.setType)) s.setType = 'S';
+                if (!s) return;
+                if (isWarmupSetLog(s)) {
+                    s.setType = 'W';
+                } else if (!['S', 'W', 'D', 'F'].includes(s.setType)) {
+                    s.setType = 'S';
+                }
             });
             return ex.setLogs;
+        }
+
+        function computeSmartOverloadProgression(ex, lastWeightVal, lastRepsVal) {
+            const w = Math.max(0, Number(lastWeightVal) || 0);
+            const r = Math.max(1, parseInt(lastRepsVal, 10) || 8);
+            const libEx = (typeof EXERCISE_LIBRARY !== 'undefined' && Array.isArray(EXERCISE_LIBRARY) && ex)
+                ? EXERCISE_LIBRARY.find(e => (ex.id && e.id === ex.id) || (ex.name && e.name === ex.name))
+                : null;
+            const nameAndId = `${String(ex?.name || '')} ${String(ex?.id || '')}`.toLowerCase();
+            const libType = String(libEx?.type || ex?.type || '').toLowerCase();
+
+            const isLightIsolationByName = /lateral\s*raise|bay\s*vai|rear\s*delt|vai\s*sau|face\s*pull|reverse\s*pec|curl|cuốn\s*tay|tricep|tay\s*sau|pushdown|kickback|fly|ép\s*ngực|pec\s*deck|wrist|cẳng\s*tay|calf|bắp\s*chân|crunch|ab\s*wheel|leg\s*raise|pullover|extension|shrug/i.test(nameAndId);
+            const isDumbbellByName = /dumbbell|\bdb\b|_db|\(db\)|tạ\s*đơn|1\s*tay|single\s*arm|arnold|hammer|concentration|batwing/i.test(nameAndId);
+            const isIsolation = libType === 'isolation' || isLightIsolationByName;
+            const isHeavyBarbellOrCompound = !isIsolation && !isDumbbellByName && (
+                /barbell|squat|deadlift|bench|leg\s*press|smith|hack\s*squat|hip\s*thrust|rdl|row|pulldown|overhead\s*press|ohp|gánh\s*tạ|đẩy\s*ngực|đạp\s*đùi|kéo\s*lưng|tạ\s*đòn/i.test(nameAndId) ||
+                libType === 'compound'
+            );
+
+            // 1. Bài Isolation / tạ đơn nhẹ (< 15 kg): tăng +1 kg hoặc +2 rep cùng mức tạ
+            if (w < 15) {
+                const incrementKg = 1;
+                return {
+                    tier: 'light_isolation',
+                    incrementKg,
+                    nextWeight: +(w + incrementKg).toFixed(1),
+                    repBonus: 2,
+                    nextRepsAlt: r + 2,
+                    preferRepsFirst: true,
+                    isIsolation: true,
+                    isDumbbell: isDumbbellByName
+                };
+            }
+
+            // 2. Bài Compound / tạ đòn nặng (>= 40 kg và không phải tạ đơn / isolation nhẹ): tăng +2.5 kg hoặc +1 rep
+            if (w >= 40 && isHeavyBarbellOrCompound) {
+                const incrementKg = 2.5;
+                return {
+                    tier: 'heavy_compound',
+                    incrementKg,
+                    nextWeight: +(w + incrementKg).toFixed(1),
+                    repBonus: 1,
+                    nextRepsAlt: r + 1,
+                    preferRepsFirst: false,
+                    isIsolation: false,
+                    isDumbbell: false
+                };
+            }
+
+            // 3. Bài tạ đơn / Isolation mức trung bình (15 <= w < 40, hoặc bài tạ đơn / isolation >= 40):
+            // tăng +2 kg (tạ đơn / isolation) hoặc +2.5 kg (barbell/compound nhẹ), ưu tiên tăng +1–2 rep trước khi lên tạ
+            const incrementKg = (isDumbbellByName || isIsolation) ? 2 : 2.5;
+            return {
+                tier: 'medium_progression',
+                incrementKg,
+                nextWeight: +(w + incrementKg).toFixed(1),
+                repBonus: 2,
+                nextRepsAlt: r + 2,
+                preferRepsFirst: true,
+                isIsolation,
+                isDumbbell: isDumbbellByName
+            };
         }
 
         function getExerciseOverloadHint(ex) {
             const key = ex.id || ex.name;
             const rec = exercisePrRecords[key] || exercisePrRecords[ex.name];
+            const activeWarns = (typeof getExerciseWarnings === 'function') ? getExerciseWarnings(key) : [];
+            const hasInjuryWarning = Array.isArray(activeWarns) && activeWarns.length > 0;
+
             if (rec && rec.lastWeight > 0) {
                 if (isDeloadWeek) {
                     const deloadW = getDeloadReducedWeight(rec.lastWeight);
@@ -1100,26 +1192,67 @@
                         best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
                         nextWeight: deloadW,
                         nextReps: rec.lastReps,
+                        incrementKg: 0,
+                        repBonus: 0,
+                        preferRepsFirst: false,
+                        tier: 'deload',
                         badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-semibold">
                             <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
                             <span>Giảm 15% tạ: <strong class="text-black ">${escapeHtml(deloadW)}kg × ${escapeHtml(rec.lastReps)}</strong> <span class="text-slate-500 ">(Chuẩn buổi trước: ${escapeHtml(rec.lastWeight)}kg)</span></span>
                         </span>`
                     };
                 }
-                const nextW = +(rec.lastWeight + 2.5).toFixed(1);
-                const nextR = (parseInt(rec.lastReps) || 8) + 1;
+
+                if (hasInjuryWarning) {
+                    const safeInjuryW = +(Math.round((rec.lastWeight * 0.85) * 2) / 2).toFixed(1);
+                    return {
+                        hasHistory: true,
+                        lastWeight: rec.lastWeight,
+                        lastReps: rec.lastReps,
+                        bestWeight: rec.bestWeight || rec.lastWeight,
+                        best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
+                        nextWeight: safeInjuryW,
+                        nextReps: rec.lastReps,
+                        incrementKg: 0,
+                        repBonus: 0,
+                        preferRepsFirst: true,
+                        injuryCapped: true,
+                        tier: 'injury_safe',
+                        badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-amber-50 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md font-semibold">
+                            <span>⚠️ An toàn chấn thương (0.85×): giữ <strong>${escapeHtml(safeInjuryW)}kg × ${escapeHtml(rec.lastReps)}</strong></span>
+                            <span class="text-amber-600">•</span>
+                            <span class="text-amber-800">(Buổi trước: ${escapeHtml(rec.lastWeight)}kg — ưu tiên kỹ thuật &amp; RPE ≤ 7)</span>
+                        </span>`
+                    };
+                }
+
+                const prog = computeSmartOverloadProgression(ex, rec.lastWeight, rec.lastReps);
+                const baseRepsNum = parseInt(rec.lastReps, 10) || 8;
+                let suggestionHtml = '';
+                if (prog.tier === 'light_isolation') {
+                    suggestionHtml = `<span class="text-black font-bold">🎯 Ưu tiên tăng rep: <strong>${escapeHtml(rec.lastWeight)}kg × ${baseRepsNum + 2}</strong> (+2 rep) hoặc lên nhẹ <strong>${escapeHtml(prog.nextWeight)}kg × ${escapeHtml(rec.lastReps)}</strong> (+${prog.incrementKg}kg)</span>`;
+                } else if (prog.tier === 'medium_progression') {
+                    suggestionHtml = `<span class="text-black font-bold">🎯 Ưu tiên <strong>${escapeHtml(rec.lastWeight)}kg × ${baseRepsNum + 1}–${baseRepsNum + 2}</strong> (+1–2 rep) trước khi lên <strong>${escapeHtml(prog.nextWeight)}kg × ${escapeHtml(rec.lastReps)}</strong> (+${prog.incrementKg}kg)</span>`;
+                } else {
+                    suggestionHtml = `<span class="text-black font-bold">🎯 Gợi ý tăng tải: <strong>${escapeHtml(prog.nextWeight)}kg × ${escapeHtml(rec.lastReps)}</strong> (+${prog.incrementKg}kg) hoặc <strong>${escapeHtml(rec.lastWeight)}kg × ${baseRepsNum + 1}</strong></span>`;
+                }
+
                 return {
                     hasHistory: true,
                     lastWeight: rec.lastWeight,
                     lastReps: rec.lastReps,
                     bestWeight: rec.bestWeight || rec.lastWeight,
                     best1RM: rec.best1RM || Math.round(rec.lastWeight * (1 + (rec.lastReps || 8) / 30)),
-                    nextWeight: nextW,
+                    nextWeight: prog.nextWeight,
                     nextReps: rec.lastReps,
+                    incrementKg: prog.incrementKg,
+                    repBonus: prog.repBonus,
+                    preferRepsFirst: prog.preferRepsFirst,
+                    tier: prog.tier,
                     badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-200 px-2 py-0.5 rounded-md font-semibold">
                         <span>⏮️ Buổi trước: <strong class="text-black ">${escapeHtml(rec.lastWeight)}kg × ${escapeHtml(rec.lastReps)}</strong></span>
                         <span class="text-zinc-500">•</span>
-                        <span class="text-black font-bold">🎯 Gợi ý tăng tải: <strong>${escapeHtml(nextW)}kg × ${escapeHtml(rec.lastReps)}</strong> hoặc <strong>${escapeHtml(rec.lastWeight)}kg × ${nextR}</strong></span>
+                        ${suggestionHtml}
                     </span>`
                 };
             }
@@ -1135,6 +1268,10 @@
                         lastReps: baseR,
                         nextWeight: deloadEstW,
                         nextReps: baseR,
+                        incrementKg: 0,
+                        repBonus: 0,
+                        preferRepsFirst: false,
+                        tier: 'deload',
                         badgeHtml: `<span class="inline-flex flex-wrap items-center gap-1.5 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-semibold">
                             <span class="bg-zinc-900 text-white px-1.5 py-0.2 rounded font-extrabold">🌿 Deload RPE 6</span>
                             <span>Mức tạ gợi ý (-15%): <strong>~${escapeHtml(deloadEstW)}kg × ${escapeHtml(ex.reps)}</strong> <span class="text-slate-500">(Gốc: ~${escapeHtml(estW)}kg)</span></span>
@@ -1147,6 +1284,10 @@
                     lastReps: baseR,
                     nextWeight: estW,
                     nextReps: baseR,
+                    incrementKg: 0,
+                    repBonus: 0,
+                    preferRepsFirst: false,
+                    tier: 'baseline',
                     badgeHtml: `<span class="inline-flex items-center gap-1 text-[10px] bg-slate-100 text-slate-600 border border-slate-200 px-2 py-0.5 rounded-md">
                         <span>🎯 Mức tạ khởi điểm gợi ý (theo 1RM): <strong>~${escapeHtml(estW)}kg × ${escapeHtml(ex.reps)}</strong></span>
                     </span>`
@@ -1158,6 +1299,10 @@
                 lastReps: baseR,
                 nextWeight: '',
                 nextReps: baseR,
+                incrementKg: 0,
+                repBonus: 0,
+                preferRepsFirst: false,
+                tier: 'none',
                 badgeHtml: isDeloadWeek
                     ? `<span class="inline-flex items-center gap-1 text-[10px] bg-zinc-50 text-black border border-zinc-300 px-2 py-0.5 rounded-md font-bold">🌿 Deload RPE 6 (Giảm 40% số hiệp • Giảm 15% mức tạ)</span>`
                     : ''
@@ -1432,11 +1577,11 @@
             plan.items.forEach(ex => {
                 const logs = ensureExerciseSetLogs(ex);
                 logs.forEach(s => {
+                    if (isWarmupSetLog(s)) return;
+                    if (!s.done) return;
                     const w = parseFloat(s.weight) || 0;
                     const r = parseFloat(s.reps) || 0;
-                    if (w > 0 && r > 0 && (s.done || logs.some(x => x.done))) {
-                        if (s.done) totalVol += w * r;
-                    } else if (w > 0 && r > 0) {
+                    if (w > 0 && r > 0) {
                         totalVol += w * r;
                     }
                 });
@@ -1444,12 +1589,32 @@
             volBadge.innerText = `${Math.round(totalVol).toLocaleString('vi-VN')} kg`;
         }
 
-        function completeAndSaveCurrentWorkoutSession() {
+        function completeAndSaveCurrentWorkoutSession(opts = {}) {
             const plan = weeklyWorkoutPlan[currentSelectedDay];
             if (!plan || !Array.isArray(plan.items) || plan.items.length === 0) {
                 showToastNotification('Ngày này là ngày nghỉ, không có bài tập để lưu!', '⚠️');
-                return;
+                return false;
             }
+
+            let precheckDoneWorkingSets = 0;
+            plan.items.forEach(ex => {
+                const logs = ensureExerciseSetLogs(ex);
+                logs.forEach(s => {
+                    if (isWarmupSetLog(s)) return;
+                    if (s && s.done) precheckDoneWorkingSets++;
+                });
+            });
+
+            if (precheckDoneWorkingSets === 0 && !opts.allowEmptySession) {
+                const confirmModalEl = document.getElementById('customConfirmModal');
+                if (confirmModalEl && typeof openConfirmModal === 'function' && !opts.noConfirmModal) {
+                    openConfirmModal('save_empty_workout_session', { fromFocusMode: !!opts.fromFocusMode });
+                } else {
+                    showToastNotification('⚠️ Bạn chưa tích hoàn thành hiệp chính nào! Hãy đánh dấu ít nhất 1 hiệp tập trước khi lưu để không làm sai lệch PR và Tonnage.', '⚠️');
+                }
+                return false;
+            }
+
             const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
             const dayObj = activeDaysList.find(d => d.key === currentSelectedDay) || { key: currentSelectedDay, label: currentSelectedDay };
             let sessionTonnage = 0;
@@ -1461,7 +1626,6 @@
 
             plan.items.forEach(ex => {
                 const logs = ensureExerciseSetLogs(ex);
-                totalSetsCount += logs.length;
                 let bestW = 0;
                 let bestR = 0;
                 let bestE1rm = 0;
@@ -1469,24 +1633,29 @@
                 let exDoneSets = 0;
 
                 logs.forEach(s => {
-                    const w = parseFloat(s.weight) || extractSuggestedWeightFromNote(ex) || 0;
-                    const r = parseInt(s.reps) || parseInt(String(ex.reps || '10').split('-')[0]) || 10;
-                    if (s.done || logs.every(l => !l.done)) {
-                        if (s.done) completedSetsCount++;
-                        exDoneSets++;
-                        if (w > 0 && r > 0) {
-                            exVol += w * r;
-                            const setE1rm = Math.round(w * (1 + r / 30));
-                            if (setE1rm > bestE1rm) bestE1rm = setE1rm;
-                            if (w > bestW || (w === bestW && r > bestR)) {
-                                bestW = w;
-                                bestR = r;
-                            }
+                    if (isWarmupSetLog(s)) return;
+                    totalSetsCount++;
+                    if (!s || !s.done) return;
+
+                    completedSetsCount++;
+                    exDoneSets++;
+                    const hasExplicitWeight = s.weight !== '' && s.weight !== undefined && s.weight !== null;
+                    const w = hasExplicitWeight ? (parseFloat(s.weight) || 0) : (extractSuggestedWeightFromNote(ex) || 0);
+                    const r = parseInt(s.reps, 10) || parseInt(String(ex.reps || '10').split('-')[0], 10) || 10;
+                    if (w > 0 && r > 0) {
+                        exVol += w * r;
+                        const setE1rm = (typeof calculateEpley1RM === 'function')
+                            ? calculateEpley1RM(w, r)
+                            : Math.round(w * (1 + r / 30));
+                        if (setE1rm > bestE1rm) bestE1rm = setE1rm;
+                        if (w > bestW || (w === bestW && r > bestR)) {
+                            bestW = w;
+                            bestR = r;
                         }
                     }
                 });
 
-                if (bestW > 0) {
+                if (exDoneSets > 0 && bestW > 0) {
                     sessionTonnage += exVol;
                     const key = ex.id || ex.name;
                     const est1RM = bestE1rm || Math.round(bestW * (1 + bestR / 30));
@@ -1510,15 +1679,11 @@
                         bestReps: bestR,
                         e1RM: est1RM,
                         tonnageKg: Math.round(exVol),
-                        setsCount: exDoneSets || logs.length
+                        setsCount: exDoneSets
                     };
                     recordedExercises.push(`${ex.name.split('(')[0].trim()}: ${bestW}kg×${bestR}`);
                 }
             });
-
-            if (completedSetsCount === 0) {
-                completedSetsCount = totalSetsCount;
-            }
 
             const elapsedMinutesReal = (typeof focusSessionStartTime !== 'undefined' && focusSessionStartTime)
                 ? Math.max(1, Math.round((Date.now() - focusSessionStartTime) / 60000))
@@ -1567,6 +1732,7 @@
                 }
             }
             showToastNotification(`💾 Đã lưu buổi tập (${elapsedMinutesReal} phút)! Tổng khối lượng: ${Math.round(sessionTonnage).toLocaleString('vi-VN')} kg (${newPrCount} PR mới)!`, '🏆');
+            return true;
         }
 
         function renderWorkoutSessionHistoryUI() {
@@ -2095,14 +2261,13 @@
             (plan.items || []).forEach(ex => {
                 const effSets = getDeloadEffectiveSets(ex.sets);
                 const logs = ensureExerciseSetLogs(ex).slice(0, effSets);
-                const doneLogs = logs.filter(s => s.done);
-                totalSets += logs.length;
+                const workingLogs = logs.filter(s => !isWarmupSetLog(s));
+                const doneLogs = workingLogs.filter(s => s && s.done);
+                totalSets += workingLogs.length;
                 doneSets += doneLogs.length;
 
                 let bestW = 0, bestR = 0, bestE1RM = 0, exVol = 0;
-                const evalLogs = doneLogs.length > 0 ? doneLogs : logs;
-                evalLogs.forEach(s => {
-                    if (s.setType === 'W') return;
+                doneLogs.forEach(s => {
                     const w = parseFloat(s.weight) || 0;
                     const r = parseInt(s.reps) || 0;
                     if (w > 0 && r > 0) {
@@ -2114,7 +2279,7 @@
                 totalVolume += exVol;
 
                 const exKey = ex.id || ex.name;
-                const prevPr = (typeof exercisePrRecords !== 'undefined' && exercisePrRecords[exKey]) ? (parseFloat(exercisePrRecords[exKey].e1RM) || 0) : 0;
+                const prevPr = (typeof exercisePrRecords !== 'undefined' && exercisePrRecords[exKey]) ? (parseFloat(exercisePrRecords[exKey].best1RM || exercisePrRecords[exKey].e1RM) || 0) : 0;
                 if (bestE1RM > 0 && prevPr > 0 && bestE1RM > prevPr + 0.5) {
                     newPrCount += 1;
                     prList.push(`${ex.name.split('(')[0].trim()} (${bestW}kg×${bestR} • e1RM ${Math.round(bestE1RM)}kg)`);
@@ -2123,8 +2288,8 @@
                 exerciseLines.push({
                     name: ex.name.split('(')[0].trim(),
                     done: doneLogs.length,
-                    total: logs.length,
-                    bestText: bestW > 0 ? `${bestW}kg × ${bestR}` : `${effSets}×${ex.reps}`,
+                    total: workingLogs.length,
+                    bestText: bestW > 0 ? `${bestW}kg × ${bestR}` : `${workingLogs.length}×${ex.reps}`,
                     vol: Math.round(exVol)
                 });
             });
@@ -2944,7 +3109,7 @@
                         const rawS = Math.max(0, parseInt(ex.sets) || 0);
                         const effS = getDeloadEffectiveSets(rawS);
                         const warmupCount = Array.isArray(ex.setLogs)
-                            ? ex.setLogs.slice(0, effS).filter(log => log && log.setType === 'W').length
+                            ? ex.setLogs.slice(0, effS).filter(log => isWarmupSetLog(log)).length
                             : 0;
                         const s = Math.max(0, effS - warmupCount);
                         totalAllSets += s;

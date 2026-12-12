@@ -331,6 +331,62 @@
             };
         }
 
+        function calculateMacroPercentages(proCals, fatCals, carbGrams) {
+            const safeProCals = Math.max(0, Number(proCals) || 0);
+            const safeFatCals = Math.max(0, Number(fatCals) || 0);
+            const safeCarbGrams = Math.max(0, Number(carbGrams) || 0);
+            if (safeCarbGrams <= 0) {
+                const pfSum = safeProCals + safeFatCals;
+                if (pfSum <= 0) return { proPct: 0, fatPct: 0, carbPct: 0 };
+                const proPct = Math.max(0, Math.min(100, Math.round((safeProCals / pfSum) * 100)));
+                const fatPct = Math.max(0, 100 - proPct);
+                return { proPct, fatPct, carbPct: 0 };
+            }
+            const safeCarbCals = safeCarbGrams * 4;
+            const totalCals = Math.max(1, safeProCals + safeFatCals + safeCarbCals);
+            const proPct = Math.max(0, Math.min(100, Math.round((safeProCals / totalCals) * 100)));
+            const fatPct = Math.max(0, Math.min(100 - proPct, Math.round((safeFatCals / totalCals) * 100)));
+            const carbPct = Math.max(0, 100 - proPct - fatPct);
+            return { proPct, fatPct, carbPct };
+        }
+
+        function calculateWeightGoalProjection({ weight, targetWeight, tdee, goal, plateauAdj = 0 }) {
+            const w = Number(weight) || 0;
+            const tw = Number(targetWeight) || w;
+            const weightDiff = +(tw - w).toFixed(1);
+            const safeTdee = Math.max(0, Math.round(Number(tdee) || 0));
+            const safeGoal = Number(goal) || 0;
+            const safePlateau = Number(plateauAdj) || 0;
+            const intendedDailyDelta = safeGoal + safePlateau;
+            const rawAvgTargetCal = safeTdee + intendedDailyDelta;
+            const effectiveAvgCal = Math.max(1200, rawAvgTargetCal);
+            const actualDailyDelta = effectiveAvgCal - safeTdee;
+            const hitCalorieFloor = rawAvgTargetCal < 1200;
+            const floorSlowedDeficit = hitCalorieFloor && intendedDailyDelta < 0 && actualDailyDelta > intendedDailyDelta;
+            const dailyCalDiff = Math.abs(actualDailyDelta);
+            const directionMismatch = (weightDiff > 0 && actualDailyDelta < 0) || (weightDiff < 0 && actualDailyDelta > 0);
+            const estWeeks = (Math.abs(weightDiff) >= 0.2 && dailyCalDiff >= 10 && !directionMismatch)
+                ? Math.max(1, Math.round((Math.abs(weightDiff) * 7700) / (dailyCalDiff * 7)))
+                : null;
+            const ratePerWeek = dailyCalDiff >= 10
+                ? ((dailyCalDiff * 7) / 7700).toFixed(2)
+                : '0.00';
+
+            return {
+                weightDiff,
+                intendedDailyDelta,
+                rawAvgTargetCal,
+                effectiveAvgCal,
+                actualDailyDelta,
+                dailyCalDiff,
+                hitCalorieFloor,
+                floorSlowedDeficit,
+                directionMismatch,
+                estWeeks,
+                ratePerWeek
+            };
+        }
+
         function calculateAll() {
             populateSocialMealSelects();
             renderPlateauAdjustmentStatusUI();
@@ -352,24 +408,6 @@
 
             document.getElementById('proPerKgVal').innerText = proPerKg.toFixed(1);
             document.getElementById('fatPerKgVal').innerText = fatPerKg.toFixed(1);
-
-            const weightDiff = +(targetWeight - weight).toFixed(1);
-            let goalTextHtml = '';
-            if (Math.abs(weightDiff) < 0.2) {
-                goalTextHtml = `✅ Đang ở mức <strong>Cân nặng mục tiêu (${targetWeight} kg)</strong>. Chế độ: <strong>Giữ cân / Recomp</strong>.`;
-            } else if (goal === 0) {
-                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
-                goalTextHtml = `📌 Đích mong muốn: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⚖️ Mục tiêu calo đang chọn <strong>Giữ cân (0 kcal/ngày)</strong> — hãy chọn mức thâm hụt hoặc dư thừa calo nếu muốn tính thời gian đạt đích.`;
-            } else {
-                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
-                const dailyCalDiff = Math.abs(goal);
-                const estWeeks = Math.max(1, Math.round((Math.abs(weightDiff) * 7700) / (dailyCalDiff * 7)));
-                const ratePerWeek = ((dailyCalDiff * 7) / 7700).toFixed(2);
-                const directionMismatch = (weightDiff > 0 && goal < 0) || (weightDiff < 0 && goal > 0);
-                goalTextHtml = directionMismatch
-                    ? `⚠️ Lệch hướng mục tiêu: Cân đích cần ${actionText} nhưng mức calo đang là <strong>${goal > 0 ? '+' : ''}${goal} kcal/ngày</strong>.`
-                    : `📌 Lộ trình: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⏱️ Tốc độ ~<strong>${ratePerWeek} kg/tuần</strong> ➔ Dự kiến hoàn thành sau <strong>~${estWeeks} tuần</strong>.`;
-            }
 
             const minWaterLiters = ((weight * 40) / 1000).toFixed(1);
             document.getElementById('waterIntake').innerText = minWaterLiters;
@@ -424,6 +462,37 @@
             const plateauAdj = parseInt(plateauCalorieAdjustment) || 0;
             const targetCal = Math.max(1200, tdee + goal + dayAdjustment + plateauAdj);
 
+            const goalProj = calculateWeightGoalProjection({
+                weight,
+                targetWeight,
+                tdee,
+                goal,
+                plateauAdj
+            });
+            const { weightDiff, effectiveAvgCal, actualDailyDelta, dailyCalDiff, hitCalorieFloor, floorSlowedDeficit, directionMismatch, estWeeks, ratePerWeek } = goalProj;
+
+            let goalTextHtml = '';
+            if (Math.abs(weightDiff) < 0.2) {
+                goalTextHtml = `✅ Đang ở mức <strong>Cân nặng mục tiêu (${targetWeight} kg)</strong>. Chế độ: <strong>Giữ cân / Recomp</strong>.`;
+            } else if (dailyCalDiff < 10) {
+                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
+                if (floorSlowedDeficit) {
+                    goalTextHtml = `📌 Đích mong muốn: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br><span class="text-amber-700 font-semibold">🛡️ Đã chạm sàn an toàn 1.200 kcal/ngày (TDEE hiện tại ~${tdee.toLocaleString()} kcal nên không thể cắt sâu hơn). Hãy tăng vận động (NEAT/Cardio) thay vì giảm dưới 1.200 kcal.</span>`;
+                } else {
+                    goalTextHtml = `📌 Đích mong muốn: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⚖️ Mức calo thực áp dụng đang ngang <strong>Giữ cân (0 kcal/ngày)</strong> — hãy chọn mức thâm hụt hoặc dư thừa calo nếu muốn tính thời gian đạt đích.`;
+                }
+            } else {
+                const actionText = weightDiff > 0 ? `Tăng thêm <strong class="text-zinc-900">+${weightDiff} kg</strong>` : `Giảm đi <strong class="text-zinc-900">${weightDiff} kg</strong>`;
+                const deltaSign = actualDailyDelta > 0 ? '+' : '';
+                goalTextHtml = directionMismatch
+                    ? `⚠️ Lệch hướng mục tiêu: Cân đích cần ${actionText} nhưng mức calo thực áp dụng đang là <strong>${deltaSign}${actualDailyDelta} kcal/ngày</strong>.`
+                    : `📌 Lộ trình: ${actionText} (Hiện tại: <strong>${weight}kg</strong> ➔ Đích: <strong>${targetWeight}kg</strong>).<br>⏱️ Chênh lệch thực tế <strong>${deltaSign}${actualDailyDelta} kcal/ngày</strong> (~<strong>${ratePerWeek} kg/tuần</strong>) ➔ Dự kiến hoàn thành sau <strong>~${estWeeks} tuần</strong>.`;
+                if (floorSlowedDeficit) {
+                    const intendedSign = (goal + plateauAdj) > 0 ? '+' : '';
+                    goalTextHtml += `<br><span class="text-amber-700 font-semibold">🛡️ Đã chạm sàn an toàn 1.200 kcal/ngày (thâm hụt thực tế ${deltaSign}${actualDailyDelta} kcal/ngày thay vì ${intendedSign}${goal + plateauAdj} kcal/ngày), nên tốc độ giảm cân chậm và an toàn hơn so với mục tiêu gốc.</span>`;
+                }
+            }
+
             const maleSafetyAlert = (typeof evaluateMaleCalorieSafetyWarning === 'function')
                 ? evaluateMaleCalorieSafetyWarning({ gender, targetCal })
                 : { showWarning: gender === 'male' && targetCal < 1500, thresholdKcal: 1500, currentKcal: targetCal };
@@ -440,10 +509,7 @@
             const carbGrams = Math.round(remainingCals / 4);
             const carbCals = carbGrams * 4;
 
-            const pctDenominator = Math.max(1, targetCal, proCals + fatCals + carbCals);
-            const proPct = Math.round((proCals / pctDenominator) * 100);
-            const fatPct = Math.round((fatCals / pctDenominator) * 100);
-            const carbPct = Math.max(0, 100 - proPct - fatPct);
+            const { proPct, fatPct, carbPct } = calculateMacroPercentages(proCals, fatCals, carbGrams);
 
             if (isMacroCalOverflow) {
                 goalTextHtml += `<br><span class="text-orange-700 font-bold">⚠️ Đạm + Béo (${(proCals + fatCals).toLocaleString()} kcal) đang vượt mục tiêu ${targetCal.toLocaleString()} kcal (Tinh bột = 0g). Hãy hạ nhẹ g/kg Đạm hoặc Béo để cân bằng quỹ calo.</span>`;
@@ -525,6 +591,46 @@
             document.getElementById('vegCalResult').innerText = vegCalories;
             document.getElementById('vegFiberResult').innerText = totalFiber;
 
+            document.getElementById('builderCarbTarget').innerText = socialDed.hasSocialMeal ? `${compensatedCarbGrams} (Đã trừ ${socialDed.carb}g ăn ngoài)` : carbGrams;
+            const netStarchCarbs = Math.max(0, compensatedCarbGrams - vegCarbs);
+
+            const carb1Key = document.getElementById('carbSource1').value;
+            const carb2Key = document.getElementById('carbSource2').value;
+
+            let cRatio1 = 0.7, cRatio2 = 0.3;
+            if (carb1Key !== 'none' && carb2Key === 'none') { cRatio1 = 1.0; cRatio2 = 0; }
+            else if (carb1Key === 'none' && carb2Key !== 'none') { cRatio1 = 0; cRatio2 = 1.0; }
+            else if (carb1Key === 'none' && carb2Key === 'none') { cRatio1 = 0; cRatio2 = 0; }
+
+            const defaultCarbObj = { name: 'Không dùng', carb: 25, pro: 0, fat: 0, defaultPrice: 15000 };
+            const hasValidCarb1 = !!(carb1Key && carb1Key !== 'none' && FOOD_DB[carb1Key]);
+            const hasValidCarb2 = !!(carb2Key && carb2Key !== 'none' && FOOD_DB[carb2Key]);
+            const carb1Obj = hasValidCarb1 ? getFoodDbItemSafe(carb1Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1, pro: 0, fat: 0 };
+            const carb2Obj = hasValidCarb2 ? getFoodDbItemSafe(carb2Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1, pro: 0, fat: 0 };
+
+            const carb1Grams = hasValidCarb1 ? Math.round(((netStarchCarbs * cRatio1) / (carb1Obj.carb || 25)) * 100) : 0;
+            const carb2Grams = hasValidCarb2 ? Math.round(((netStarchCarbs * cRatio2) / (carb2Obj.carb || 25)) * 100) : 0;
+
+            document.getElementById('customCarb1Result').innerText = carb1Grams;
+            document.getElementById('customCarb1Name').innerText = carb1Obj.name;
+            document.getElementById('customCarb2Result').innerText = carb2Grams;
+            document.getElementById('customCarb2Name').innerText = carb2Obj.name;
+
+            const carb1CookedEl = document.getElementById('carb1CookedSub');
+            if (carb1CookedEl) carb1CookedEl.innerHTML = formatCarbConversionNote(carb1Key, carb1Grams);
+            const carb2CookedEl = document.getElementById('carb2CookedSub');
+            if (carb2CookedEl) carb2CookedEl.innerHTML = formatCarbConversionNote(carb2Key, carb2Grams);
+
+            // Khấu trừ Đạm ẩn & Béo ẩn từ 2 nguồn tinh bột để tổng Calo thực đơn khớp sát targetCal
+            const carbHiddenProRaw =
+                (hasValidCarb1 ? (carb1Grams / 100) * (Number(carb1Obj.pro) || 0) : 0) +
+                (hasValidCarb2 ? (carb2Grams / 100) * (Number(carb2Obj.pro) || 0) : 0);
+            const carbHiddenFatRaw =
+                (hasValidCarb1 ? (carb1Grams / 100) * (Number(carb1Obj.fat) || 0) : 0) +
+                (hasValidCarb2 ? (carb2Grams / 100) * (Number(carb2Obj.fat) || 0) : 0);
+            const carbHiddenPro = Math.max(0, Math.round(carbHiddenProRaw));
+            const carbHiddenFat = Math.max(0, Math.round(carbHiddenFatRaw));
+
             document.getElementById('builderProTarget').innerText = socialDed.hasSocialMeal ? `${compensatedProGrams} (Đã trừ ${socialDed.pro}g ăn ngoài)` : proGrams;
             const wholeEggs = parseFloat(document.getElementById('customWholeEggs').value) || 0;
             const eggWhites = parseFloat(document.getElementById('customEggWhites').value) || 0;
@@ -537,7 +643,7 @@
             if (subFixedVal === 'yogurt_100') { subProG = 10; subFatG = 2; subFixedWeight = 100; subFixedKey = 'greek_yogurt'; }
 
             const fixedPro = (wholeEggs * FOOD_DB.whole_egg.pro) + (eggWhites * FOOD_DB.egg_white.pro) + (wheyScoops * FOOD_DB.whey_scoop.pro) + subProG;
-            const remainProForMeat = Math.max(0, compensatedProGrams - fixedPro);
+            const remainProForMeat = Math.max(0, compensatedProGrams - fixedPro - carbHiddenProRaw);
 
             const meat1Key = document.getElementById('meatSource1').value;
             const meat2Key = document.getElementById('meatSource2').value;
@@ -573,48 +679,40 @@
 
             renderProteinEquivalentTable(remainProForMeat);
 
-            document.getElementById('builderCarbTarget').innerText = socialDed.hasSocialMeal ? `${compensatedCarbGrams} (Đã trừ ${socialDed.carb}g ăn ngoài)` : carbGrams;
-            const netStarchCarbs = Math.max(0, compensatedCarbGrams - vegCarbs);
-
-            const carb1Key = document.getElementById('carbSource1').value;
-            const carb2Key = document.getElementById('carbSource2').value;
-
-            let cRatio1 = 0.7, cRatio2 = 0.3;
-            if (carb1Key !== 'none' && carb2Key === 'none') { cRatio1 = 1.0; cRatio2 = 0; }
-            else if (carb1Key === 'none' && carb2Key !== 'none') { cRatio1 = 0; cRatio2 = 1.0; }
-            else if (carb1Key === 'none' && carb2Key === 'none') { cRatio1 = 0; cRatio2 = 0; }
-
-            const defaultCarbObj = { name: 'Không dùng', carb: 25, defaultPrice: 15000 };
-            const hasValidCarb1 = !!(carb1Key && carb1Key !== 'none' && FOOD_DB[carb1Key]);
-            const hasValidCarb2 = !!(carb2Key && carb2Key !== 'none' && FOOD_DB[carb2Key]);
-            const carb1Obj = hasValidCarb1 ? getFoodDbItemSafe(carb1Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1 };
-            const carb2Obj = hasValidCarb2 ? getFoodDbItemSafe(carb2Key, defaultCarbObj) : { ...defaultCarbObj, carb: 1 };
-
-            const carb1Grams = hasValidCarb1 ? Math.round(((netStarchCarbs * cRatio1) / (carb1Obj.carb || 25)) * 100) : 0;
-            const carb2Grams = hasValidCarb2 ? Math.round(((netStarchCarbs * cRatio2) / (carb2Obj.carb || 25)) * 100) : 0;
-
-            document.getElementById('customCarb1Result').innerText = carb1Grams;
-            document.getElementById('customCarb1Name').innerText = carb1Obj.name;
-            document.getElementById('customCarb2Result').innerText = carb2Grams;
-            document.getElementById('customCarb2Name').innerText = carb2Obj.name;
-
-            const carb1CookedEl = document.getElementById('carb1CookedSub');
-            if (carb1CookedEl) carb1CookedEl.innerHTML = formatCarbConversionNote(carb1Key, carb1Grams);
-            const carb2CookedEl = document.getElementById('carb2CookedSub');
-            if (carb2CookedEl) carb2CookedEl.innerHTML = formatCarbConversionNote(carb2Key, carb2Grams);
-
             const naturalFat = Math.round(
                 (wholeEggs * FOOD_DB.whole_egg.fat) +
                 (wheyScoops * FOOD_DB.whey_scoop.fat) +
                 subFatG +
-                ((meat1Grams / 100) * meat1Obj.fat) +
-                ((meat2Grams / 100) * meat2Obj.fat)
+                ((meat1Grams / 100) * (Number(meat1Obj.fat) || 0)) +
+                ((meat2Grams / 100) * (Number(meat2Obj.fat) || 0)) +
+                carbHiddenFatRaw
             );
             const fatSourceSelect = document.getElementById('fatSourceSelect').value;
             const addedFat = fatSourceSelect === 'none' ? 0 : Math.max(0, compensatedFatGrams - naturalFat);
 
             document.getElementById('naturalFatGrams').innerText = naturalFat;
             document.getElementById('addedFat').innerText = addedFat;
+
+            // Ghi chú minh bạch lượng Đạm/Béo ẩn đã tự động khấu trừ từ tinh bột
+            const foodStepCard1 = document.getElementById('foodStepCard_1');
+            if (foodStepCard1 && typeof document.createElement === 'function') {
+                let hiddenNoteEl = document.getElementById('carbHiddenMacroNote');
+                if (!hiddenNoteEl && typeof foodStepCard1.appendChild === 'function') {
+                    hiddenNoteEl = document.createElement('div');
+                    hiddenNoteEl.id = 'carbHiddenMacroNote';
+                    hiddenNoteEl.className = 'text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5';
+                    foodStepCard1.appendChild(hiddenNoteEl);
+                }
+                if (hiddenNoteEl) {
+                    if (carbHiddenPro > 0 || carbHiddenFat > 0) {
+                        hiddenNoteEl.classList.remove('hidden');
+                        hiddenNoteEl.innerHTML = `ℹ️ <strong>Tự động khấu trừ macro ẩn từ tinh bột:</strong> Đã trừ <strong>${carbHiddenPro}g Đạm</strong>${carbHiddenFat > 0 ? ` và cộng <strong>${carbHiddenFat}g Béo tự nhiên</strong>` : ''} từ nguồn tinh bột để tổng Calo thực đơn khớp sát <strong>${targetCal.toLocaleString()} kcal</strong>.`;
+                    } else {
+                        hiddenNoteEl.classList.add('hidden');
+                        hiddenNoteEl.innerHTML = '';
+                    }
+                }
+            }
 
             // Hiển thị thông báo chi tiết Bù trừ "Cứu Nguy Ăn Ngoài"
             const socialBadge = document.getElementById('socialMealActiveBadge');
@@ -757,9 +855,21 @@
                 bmr: Math.round(bmr),
                 tdee,
                 targetCal,
+                effectiveAvgCal,
+                actualDailyDelta,
+                hitCalorieFloor,
+                estWeeks,
+                ratePerWeek,
                 proGrams,
                 carbGrams,
                 fatGrams,
+                proPct,
+                fatPct,
+                carbPct,
+                carbHiddenPro,
+                carbHiddenFat,
+                naturalFat,
+                remainProForMeat: Math.round(remainProForMeat),
                 compensatedTargetCal,
                 compensatedProGrams,
                 compensatedCarbGrams,

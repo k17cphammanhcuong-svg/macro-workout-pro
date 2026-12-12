@@ -389,7 +389,11 @@
             let updatedSetsCount = 0;
             item.setLogs.forEach(s => {
                 if (!s) return;
-                if (!['S', 'W', 'D', 'F'].includes(s.setType)) s.setType = 'S';
+                if (String(s.type || '').toLowerCase() === 'warmup') {
+                    s.setType = 'W';
+                } else if (!['S', 'W', 'D', 'F'].includes(s.setType)) {
+                    s.setType = 'S';
+                }
                 if (!s.done && (shouldOverwriteSets || !s.weight)) {
                     s.weight = String(res.weightKg);
                     updatedSetsCount++;
