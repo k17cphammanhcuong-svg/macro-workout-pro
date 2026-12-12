@@ -77,7 +77,7 @@
         }
 
         function _getAssetVersionQuery() {
-            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.12.0';
+            const ver = (typeof APP_VERSION !== 'undefined' && APP_VERSION) ? APP_VERSION : '13.12.1';
             return `?v=${encodeURIComponent(ver)}`;
         }
 
@@ -92,7 +92,7 @@
         function ensureWorkoutProgramsLoaded() {
             return _loadLazyScriptOnce(
                 'workout-programs',
-                `./assets/dist/workout-programs.min.js${_getAssetVersionQuery()}`,
+                `./js/data/workout-programs.js${_getAssetVersionQuery()}`,
                 () => typeof EXCEL_WORKOUT_PROGRAMS !== 'undefined' && Object.keys(EXCEL_WORKOUT_PROGRAMS || {}).length > 0
             ).then((ok) => {
                 if (ok && typeof window !== 'undefined' && window.EXCEL_WORKOUT_PROGRAMS) {
@@ -109,7 +109,7 @@
         function ensurePtAdminBundleLoaded() {
             return _loadLazyScriptOnce(
                 'pt-admin',
-                `./assets/dist/pt-admin.min.js${_getAssetVersionQuery()}`,
+                `./js/modules/pt-analytics.js${_getAssetVersionQuery()}`,
                 () => typeof renderPtCommandCenterUI === 'function' && typeof renderPtAnalyticsBiDashboard === 'function'
             );
         }

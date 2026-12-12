@@ -40,31 +40,36 @@ function verifySharedGlobalScope() {
   const html = readFile('index.html');
   const buildCfg = require('./build-assets');
 
-  if (!html.includes('./assets/dist/app.min.css')) {
-    throw new Error('index.html must load bundled ./assets/dist/app.min.css');
+  if (!html.includes('./assets/css/app.css')) {
+    throw new Error('index.html must load source stylesheet ./assets/css/app.css');
   }
-  if (!html.includes('./assets/dist/app.min.js')) {
-    throw new Error('index.html must load bundled ./assets/dist/app.min.js');
+  if (html.includes('./assets/dist/')) {
+    throw new Error('index.html must NOT reference ./assets/dist/* (runs directly from source files)');
+  }
+  const scriptSrcs = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"[^>]*>/gi)].map((m) => m[1]);
+  const expectedCoreScripts = buildCfg.JS_MODULE_FILES.map((rel) => `./${rel}`);
+  const actualCoreScripts = scriptSrcs.filter((s) => s.startsWith('./js/'));
+  if (JSON.stringify(actualCoreScripts) !== JSON.stringify(expectedCoreScripts)) {
+    throw new Error(`index.html <script> order mismatch.\nExpected: ${JSON.stringify(expectedCoreScripts)}\nActual:   ${JSON.stringify(actualCoreScripts)}`);
   }
   if (/<script[^>]*\bsrc="\.\/js\/modules\/pt-analytics\.js"/i.test(html)) {
     throw new Error('index.html must NOT synchronously load ./js/modules/pt-analytics.js (must be lazy-loaded via ensurePtAdminBundleLoaded)');
   }
+  if (/<script[^>]*\bsrc="\.\/js\/data\/workout-programs\.js"/i.test(html)) {
+    throw new Error('index.html must NOT synchronously load ./js/data/workout-programs.js (must be lazy-loaded via ensureWorkoutProgramsLoaded)');
+  }
   if (/<script[^>]*\bsrc="\.\/assets\/vendor\/chart\.umd\.min\.js"/i.test(html)) {
     throw new Error('index.html must NOT synchronously load ./assets/vendor/chart.umd.min.js (must be lazy-loaded via ensureChartJsLoaded)');
+  }
+  if (/<script[^>]*\bsrc="\.\/assets\/vendor\/html2canvas\.min\.js"/i.test(html)) {
+    throw new Error('index.html must NOT synchronously load ./assets/vendor/html2canvas.min.js (must be lazy-loaded)');
   }
 
   for (const srcRel of buildCfg.ALL_SOURCE_MODULE_FILES) {
     assertExists(srcRel, 'scripts/build-assets.js');
   }
 
-  const bundleFilesToExecute = [
-    'assets/dist/app.min.js',
-    'assets/dist/workout-programs.min.js',
-    'assets/dist/pt-admin.min.js'
-  ];
-  for (const distRel of bundleFilesToExecute) {
-    assertExists(distRel, 'assets/dist bundle');
-  }
+  const bundleFilesToExecute = [...buildCfg.ALL_SOURCE_MODULE_FILES];
 
   const makeEl = (id) => ({
     id: id || '',
@@ -1038,17 +1043,18 @@ async function verifyV1390Features(vmCtx) {
       throw new Error(`scripts/build-assets.js missing modular source "${mod}"`);
     }
   }
-  if (!indexHtml.includes('./assets/dist/app.min.js') || !indexHtml.includes('./assets/dist/app.min.css')) {
-    throw new Error('index.html missing bundled ./assets/dist/app.min.js or ./assets/dist/app.min.css');
+  if (!indexHtml.includes('./assets/css/app.css') || indexHtml.includes('./assets/dist/')) {
+    throw new Error('index.html must load ./assets/css/app.css and must NOT reference ./assets/dist/');
   }
-  for (const distAsset of [
-    './assets/dist/app.min.css',
-    './assets/dist/app.min.js',
-    './assets/dist/pt-admin.min.js',
-    './assets/dist/workout-programs.min.js'
+  if (swJs.includes('./assets/dist/')) {
+    throw new Error('sw.js PRECACHE_ASSETS must NOT reference ./assets/dist/');
+  }
+  for (const sourceAsset of [
+    './assets/css/app.css',
+    ...buildCfg.ALL_SOURCE_MODULE_FILES.map((rel) => `./${rel}`)
   ]) {
-    if (!swJs.includes(distAsset)) {
-      throw new Error(`sw.js PRECACHE_ASSETS missing dist asset "${distAsset}"`);
+    if (!swJs.includes(sourceAsset)) {
+      throw new Error(`sw.js PRECACHE_ASSETS missing source asset "${sourceAsset}"`);
     }
   }
 
@@ -1272,10 +1278,10 @@ async function verifyHtmlHandlersAndUiIntegrity(vmCtx) {
   const sw = readFile('sw.js');
   const wpJs = readFile('js/data/workout-programs.js');
 
-  // 1. Verify brand-config.js is bundled in app.min.js & dist assets are precached, and key UI containers exist in index.html
+  // 1. Verify brand-config.js is loaded in index.html & precached in sw.js, and key UI containers exist in index.html
   const buildCfg = require('./build-assets');
-  if (!buildCfg.JS_MODULE_FILES.includes('js/config/brand-config.js') || !html.includes('./assets/dist/app.min.js') || !sw.includes('./assets/dist/app.min.js')) {
-    throw new Error('js/config/brand-config.js must be bundled into assets/dist/app.min.js and precached in sw.js');
+  if (!buildCfg.JS_MODULE_FILES.includes('js/config/brand-config.js') || !html.includes('./js/config/brand-config.js') || !sw.includes('./js/config/brand-config.js')) {
+    throw new Error('js/config/brand-config.js must be loaded in index.html and precached in sw.js');
   }
   const requiredIds = [
     'loginFirstRunSetupBox',
@@ -1874,8 +1880,8 @@ async function verifyNutritionAndWorkoutEngineLogic(vmCtx) {
 function verifyZIndexCssBuildAndReleaseParity() {
   const html = readFile('index.html');
   const twCss = readFile('assets/css/tailwind.min.css');
-  const distCss = readFile('assets/dist/app.min.css');
-  const combinedCss = `${twCss}\n${distCss}`;
+  const appCss = readFile('assets/css/app.css');
+  const combinedCss = `${twCss}\n${appCss}`;
 
   // 1. Z-index layering in index.html
   const expectedZ = [
@@ -1902,12 +1908,12 @@ function verifyZIndexCssBuildAndReleaseParity() {
     ['text-orange-800/90', '.text-orange-800\\/90'],
     ['md:!block', '.md\\:\\!block'],
     ['md:text-2xl', '.md\\:text-2xl'],
-    ['pt-4', '.pt-4{'],
+    ['pt-4', '.pt-4'],
     ['py-0.2', '.py-0\\.2']
   ];
   for (const [label, needle] of requiredCssSelectors) {
     if (!combinedCss.includes(needle)) {
-      throw new Error(`Missing CSS definition for "${label}" (${needle}) in tailwind.min.css / assets/dist/app.min.css`);
+      throw new Error(`Missing CSS definition for "${label}" (${needle}) in tailwind.min.css / assets/css/app.css`);
     }
   }
 
@@ -1917,11 +1923,18 @@ function verifyZIndexCssBuildAndReleaseParity() {
     throw new Error('scripts/build-assets.js must lazy-load esbuild inside build functions so npm run lint works without esbuild');
   }
 
-  // 4. Built assets/dist/app.min.js contains the latest feature symbols
-  const distJs = readFile('assets/dist/app.min.js');
+  // 4. Lazy loaders in storage-sync.js load source JS directly (no assets/dist)
+  const storageSyncJs = readFile('js/core/storage-sync.js');
+  if (!storageSyncJs.includes('./js/data/workout-programs.js') || !storageSyncJs.includes('./js/modules/pt-analytics.js') || storageSyncJs.includes('./assets/dist/')) {
+    throw new Error('js/core/storage-sync.js must lazy-load ./js/data/workout-programs.js and ./js/modules/pt-analytics.js directly without assets/dist');
+  }
+
+  // 5. Core source modules contain the latest feature symbols
+  const buildCfg = require('./build-assets');
+  const combinedSourceJs = buildCfg.JS_MODULE_FILES.map((rel) => readFile(rel)).join('\n');
   for (const sym of ['onToggleLegacyPlaintextCloudOptIn', 'carbHiddenPro', 'deletedProfiles', 'isWarmupSetLog']) {
-    if (!distJs.includes(sym)) {
-      throw new Error(`Built assets/dist/app.min.js is stale or missing symbol "${sym}"`);
+    if (!combinedSourceJs.includes(sym)) {
+      throw new Error(`Core source JS is missing symbol "${sym}"`);
     }
   }
 }

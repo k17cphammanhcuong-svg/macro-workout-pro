@@ -2,6 +2,7 @@
 // LAZY CHUNK: 20 GIÁO ÁN TẬP LUYỆN CHUYÊN SÂU (EXCEL_WORKOUT_PROGRAMS)
 // Nạp lười khi PT chọn giáo án mẫu hoặc mở hồ sơ dùng giáo án chuẩn
 // =========================================================================
+(function () {
         var EXCEL_WORKOUT_PROGRAMS = {
             powerbuilding_531: {
                 title: '🏋️ Powerbuilding 5/3/1 (Sức mạnh + Cơ)',
@@ -919,3 +920,4 @@
 if (typeof window !== "undefined") {
     window.EXCEL_WORKOUT_PROGRAMS = EXCEL_WORKOUT_PROGRAMS;
 }
+})();
