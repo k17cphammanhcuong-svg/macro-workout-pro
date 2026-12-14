@@ -1512,8 +1512,11 @@
         }
 
         /* =========================================================================
-           v13.13.0 — THẺ "BỮA ĂN HAY DÙNG" (1-TAP MEAL PRESETS)
+           v13.13.1 — THẺ "BỮA ĂN HAY DÙNG" (1-TAP MEAL PRESETS)
            ========================================================================= */
+        .bg-orange-50\/40 {
+            background-color: rgba(255, 247, 237, 0.45);
+        }
         .meal-preset-card {
             display: flex;
             flex-direction: column;
@@ -1558,11 +1561,26 @@
             color: #be123c;
         }
         @media (max-width: 767px) {
+            #customMealPresetsCard {
+                padding: 12px 10px;
+            }
+            .meal-preset-card {
+                padding: 10px;
+            }
+            .meal-preset-card > div:last-child {
+                gap: 4px;
+                flex-wrap: nowrap;
+            }
+            .meal-preset-card > div:last-child > button:first-child {
+                white-space: nowrap;
+                letter-spacing: -0.01em;
+            }
             .meal-preset-icon-btn {
-                width: 34px;
-                height: 34px;
-                min-width: 34px;
-                font-size: 12px;
+                min-width: 44px;
+                width: 44px;
+                height: 44px;
+                font-size: 14px;
+                border-radius: 10px;
             }
         }
 
