@@ -222,7 +222,19 @@
             showToastNotification('Đã xóa món ăn ngoài, quay về định lượng thực đơn chuẩn!', '🧹');
         }
 
+        let waterCupsDate = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : '';
+
+        function ensureWaterCupsDateFresh() {
+            const todayIso = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+            if (waterCupsDate && waterCupsDate !== todayIso) {
+                waterCupsConsumed = 0;
+            }
+            waterCupsDate = todayIso;
+            return todayIso;
+        }
+
         function renderWaterCupsTracker(minLiters) {
+            ensureWaterCupsDateFresh();
             const targetLiters = parseFloat(minLiters) || parseFloat(document.getElementById('waterIntake')?.innerText) || 2.8;
             const totalCups = Math.max(6, Math.min(20, Math.round((targetLiters * 1000) / 250)));
             if (waterCupsConsumed > totalCups) waterCupsConsumed = totalCups;
@@ -251,6 +263,7 @@
         }
 
         function toggleWaterCup(cupIndex) {
+            ensureWaterCupsDateFresh();
             if (typeof triggerHapticFeedback === 'function') triggerHapticFeedback('light');
             if (waterCupsConsumed === cupIndex) {
                 waterCupsConsumed = cupIndex - 1;
@@ -278,6 +291,7 @@
         }
 
         function resetWaterCupsToday() {
+            waterCupsDate = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
             waterCupsConsumed = 0;
             renderWaterCupsTracker();
             saveWorkingDraftToLocal();
@@ -1602,29 +1616,39 @@
             // XỬ LÝ "CỨU NGUY ĂN NGOÀI" & DÀNH BỤNG CHO TIỆC TỐI / TIẾP KHÁCH TRƯA
             const socialDed = (typeof getSocialMealDeduction === 'function') ? getSocialMealDeduction() : { hasSocialMeal: false };
             const socialTargetSlot = document.getElementById('socialMealTargetSlot')?.value || 'dinner';
+            const socialPartySlotIdx = !socialDed.hasSocialMeal
+                ? -1
+                : (socialTargetSlot === 'lunch' ? Math.min(1, mealConfigs.length - 1) : (mealConfigs.length - 1));
 
-            if (socialDed.hasSocialMeal && socialTargetSlot === 'dinner') {
-                // Tối nay đi nhậu: Bữa Sáng & Trưa giảm Carb/Fat xuống tối thiểu, giữ 100% Protein (Ức gà, Trứng, Whey)
-                const mLen = mealConfigs.length;
+            if (socialPartySlotIdx >= 0 && mealConfigs.length > 1) {
+                const isDinnerSlot = socialTargetSlot !== 'lunch';
+                let sumP = 0, sumC = 0, sumF = 0, sumV = 0;
                 mealConfigs.forEach((mc, mIdx) => {
-                    if (mIdx < mLen - 1) {
-                        mc.cShare = Math.max(0.05, mc.cShare * 0.25);
-                        mc.fShare = Math.max(0.05, mc.fShare * 0.25);
-                        mc.tag = 'Dành bụng tối: Đạm tinh khiết + Rau xanh (Cắt Carb & Fat)';
-                    } else {
-                        mc.title = `🍻 Bữa ${mIdx + 1} • Đi Nhậu / Tiệc Tùng Tối (Đã Bù Trừ)`;
-                        mc.tag = `Nạp ${socialDed.cal} kcal (${socialDed.names.join(' + ')})`;
+                    if (mIdx !== socialPartySlotIdx) {
+                        sumP += mc.pShare;
+                        sumC += mc.cShare;
+                        sumF += mc.fShare;
+                        sumV += mc.vShare;
                     }
                 });
-            } else if (socialDed.hasSocialMeal && socialTargetSlot === 'lunch') {
-                const mLen = mealConfigs.length;
+                const nonPartyCount = Math.max(1, mealConfigs.length - 1);
                 mealConfigs.forEach((mc, mIdx) => {
-                    if (mIdx !== 1) {
-                        mc.cShare = Math.max(0.05, mc.cShare * 0.25);
-                        mc.fShare = Math.max(0.05, mc.fShare * 0.25);
-                        mc.tag = 'Dành bụng trưa: Đạm tinh khiết + Rau xanh';
+                    if (mIdx !== socialPartySlotIdx) {
+                        mc.pShare = sumP > 0 ? (mc.pShare / sumP) : (1 / nonPartyCount);
+                        mc.cShare = sumC > 0 ? (mc.cShare / sumC) : (1 / nonPartyCount);
+                        mc.fShare = sumF > 0 ? (mc.fShare / sumF) : (1 / nonPartyCount);
+                        mc.vShare = sumV > 0 ? (mc.vShare / sumV) : (1 / nonPartyCount);
+                        mc.tag = isDinnerSlot
+                            ? 'Dành bụng tối: Đã bù trừ Macro phần còn lại'
+                            : 'Dành bụng trưa: Đã bù trừ Macro phần còn lại';
                     } else {
-                        mc.title = `☀️ Bữa 2 • Liên Hoan / Ăn Ngoài Trưa`;
+                        mc.pShare = 0;
+                        mc.cShare = 0;
+                        mc.fShare = 0;
+                        mc.vShare = 0;
+                        mc.title = isDinnerSlot
+                            ? `🍻 Bữa ${mIdx + 1} • Đi Nhậu / Tiệc Tùng Tối (Đã Bù Trừ)`
+                            : `☀️ Bữa ${mIdx + 1} • Liên Hoan / Ăn Ngoài Trưa (Đã Bù Trừ)`;
                         mc.tag = `Nạp ${socialDed.cal} kcal (${socialDed.names.join(' + ')})`;
                     }
                 });
@@ -1641,10 +1665,11 @@
             const SWAP_CARB_KEYS = ['white_rice', 'brown_rice', 'sweet_potato', 'noodles', 'pho_banh', 'oats', 'banana', 'whole_bread', 'corn', 'potato'];
 
             mealConfigs.forEach((mc, idx) => {
-                const mPro = Math.round(ctx.proGrams * mc.pShare);
-                const mCarb = Math.round(ctx.carbGrams * mc.cShare);
-                const mFat = Math.round(ctx.fatGrams * mc.fShare);
-                const mCal = (mPro * 4) + (mCarb * 4) + (mFat * 9);
+                const isSocialPartyCard = (socialPartySlotIdx >= 0 && idx === socialPartySlotIdx);
+                const mPro = isSocialPartyCard ? Math.round(socialDed.pro || 0) : Math.round(ctx.proGrams * mc.pShare);
+                const mCarb = isSocialPartyCard ? Math.round(socialDed.carb || 0) : Math.round(ctx.carbGrams * mc.cShare);
+                const mFat = isSocialPartyCard ? Math.round(socialDed.fat || 0) : Math.round(ctx.fatGrams * mc.fShare);
+                const mCal = isSocialPartyCard ? Math.round(socialDed.cal || ((mPro * 4) + (mCarb * 4) + (mFat * 9))) : ((mPro * 4) + (mCarb * 4) + (mFat * 9));
                 const curSwap = mealSwaps[idx] || {};
                 let mealDefaultProteinKey = null;
                 let mealDefaultCarbKey = null;
@@ -1653,8 +1678,14 @@
                 const items = [];
                 const householdFormulaParts = [];
 
+                if (isSocialPartyCard) {
+                    const partyLabel = socialTargetSlot === 'lunch' ? 'tiệc trưa' : 'tiệc tối';
+                    items.push(`🍻 <strong>${escapeHtmlVi(socialDed.names.join(' + '))}</strong> (~${mCal} kcal | P:${mPro}g • C:${mCarb}g • F:${mFat}g)`);
+                    items.push(`💡 <em>Nhờ các bữa còn lại đã tự động cân đối lại Macro ngày, bạn có thể tự tin tham gia ${partyLabel} mà không lo vượt Calo!</em>`);
+                }
+
                 // Phân bổ trứng vào bữa sáng và Whey vào bữa tập
-                const hasBreakfastEggs = idx === 0 && (ctx.wholeEggs > 0 || ctx.eggWhites > 0);
+                const hasBreakfastEggs = !isSocialPartyCard && idx === 0 && (ctx.wholeEggs > 0 || ctx.eggWhites > 0);
                 if (hasBreakfastEggs) {
                     const eggParts = [];
                     if (ctx.wholeEggs > 0) eggParts.push(`${ctx.wholeEggs} trứng nguyên quả`);
@@ -1662,14 +1693,14 @@
                     items.push(`🥚 <strong>${eggParts.join(' + ')}</strong>`);
                 }
 
-                const isWorkoutMeal = mc.title.includes('tập') || (idx === mealConfigs.length - 2 && mealsCount >= 4);
+                const isWorkoutMeal = !isSocialPartyCard && (mc.title.includes('tập') || (idx === mealConfigs.length - 2 && mealsCount >= 4));
                 const slotSupplements = getSupplementsForMealSlot(idx, mealConfigs.length, isWorkoutMeal, timingMode, ctx.wheyScoops);
                 if (isWorkoutMeal && ctx.wheyScoops > 0 && !hasWheySuppTag) {
                     items.push(`🥤 <strong>${ctx.wheyScoops} muỗng Whey Protein</strong>`);
                 }
 
                 // Phân bổ thịt/cá vào các bữa (hỗ trợ C4 Đổi món 1 chạm giữ nguyên Đạm)
-                if (totalMeatRaw > 0) {
+                if (!isSocialPartyCard && totalMeatRaw > 0) {
                     const baseMeatRaw = Math.round((totalMeatRaw * mc.pShare) / 5) * 5;
                     if (baseMeatRaw > 0) {
                         const useMeat1 = (idx % 2 === 0 && ctx.meat1Grams > 0) || !(ctx.meat2Grams > 0);
@@ -1695,22 +1726,22 @@
                         if (isHouseholdPortionMode) {
                             items.push(formatHouseholdPortion(primaryMeatKey, cookedG, { detailedHtml: true }) + swapBadgeP);
                         } else {
-                            items.push(`🥩 <strong>${mealMeatRaw}g sống</strong> (~${cookedG}g chín) ${primaryMeatObj.name}${swapBadgeP}`);
+                            items.push(`🥩 <strong>${mealMeatRaw}g sống</strong> (~${cookedG}g chín) ${escapeHtmlVi(primaryMeatObj.name || '')}${swapBadgeP}`);
                         }
                     }
                 }
 
-                if (idx === mealConfigs.length - 1 && ctx.subFixedKey && ctx.subFixedWeight > 0) {
+                if (!isSocialPartyCard && idx === mealConfigs.length - 1 && ctx.subFixedKey && ctx.subFixedWeight > 0) {
                     const subFoodName = FOOD_DB[ctx.subFixedKey]?.name || ctx.subFixedKey;
                     if (isHouseholdPortionMode) {
                         items.push(formatHouseholdPortion(ctx.subFixedKey, ctx.subFixedWeight, { detailedHtml: true }));
                     } else {
-                        items.push(`🧀 <strong>${ctx.subFixedWeight}g ${subFoodName}</strong>`);
+                        items.push(`🧀 <strong>${ctx.subFixedWeight}g ${escapeHtmlVi(subFoodName || '')}</strong>`);
                     }
                 }
 
                 // Phân bổ Tinh bột (hỗ trợ C4 Đổi món 1 chạm giữ nguyên Carb)
-                if (totalCarbG > 0) {
+                if (!isSocialPartyCard && totalCarbG > 0) {
                     const useCarb2 = (idx === 0 || isWorkoutMeal) && ctx.carb2Grams > 0;
                     const origCarbKey = useCarb2 ? ctx.carb2Key : (ctx.carb1Grams > 0 ? ctx.carb1Key : ctx.carb2Key);
                     const origCarbObj = useCarb2 ? ctx.carb2Obj : (ctx.carb1Grams > 0 ? ctx.carb1Obj : ctx.carb2Obj);
@@ -1729,7 +1760,7 @@
                         if (isHouseholdPortionMode) {
                             items.push(formatHouseholdPortion(chosenCarbKey, mealCarbFoodG, { detailedHtml: true }) + swapBadgeC);
                         } else {
-                            items.push(`🍚 <strong>${mealCarbFoodG}g ${chosenCarbObj.name}</strong>${swapBadgeC}`);
+                            items.push(`🍚 <strong>${mealCarbFoodG}g ${escapeHtmlVi(chosenCarbObj.name || '')}</strong>${swapBadgeC}`);
                         }
                     }
                 }
@@ -1748,7 +1779,7 @@
                         if (isHouseholdPortionMode) {
                             items.push(formatHouseholdPortion(chosenVegKey, mealVegG, { detailedHtml: true }));
                         } else {
-                            items.push(`🥦 <strong>${mealVegG}g ${chosenVegName}</strong>`);
+                            items.push(`🥦 <strong>${mealVegG}g ${escapeHtmlVi(chosenVegName || '')}</strong>`);
                         }
                     }
                 }
@@ -1773,13 +1804,13 @@
                     carb: mCarb,
                     fat: mFat,
                     householdSummary: householdSummaryLine,
-                    dishSuggestion: dishSuggestion,
+                    dishSuggestion: isSocialPartyCard ? null : dishSuggestion,
                     supplements: slotSupplements.map(s => ({ key: s.key, displayLabel: s.displayLabel, timingLabel: s.timingLabel, badgeClass: s.badgeClass })),
                     items: [...items]
                 });
 
                 const zaloHeaderLine = `${mc.title} (~${mCal} kcal | ${mPro}P-${mCarb}C-${mFat}F):`;
-                const zaloDishLine = (isFriendlyMealMode && dishSuggestion) ? `\n   🍽️ Gợi ý món: ${dishSuggestion.dish}` : '';
+                const zaloDishLine = (isFriendlyMealMode && dishSuggestion && !isSocialPartyCard) ? `\n   🍽️ Gợi ý món: ${dishSuggestion.dish}` : '';
                 const zaloHhLine = (isHouseholdPortionMode && householdSummaryLine) ? `\n   ✋ Ước lượng nhanh: ${householdSummaryLine}` : '';
                 const zaloSuppLine = slotSupplements.length > 0
                     ? `\n   💊 Bổ sung tùy chọn: ${slotSupplements.map(s => `${s.displayLabel} (${s.timingLabel})`).join(' + ')}`
@@ -1787,19 +1818,13 @@
                 zaloLines.push(zaloHeaderLine + zaloDishLine + zaloHhLine + `\n   • ` + items.map(x => x.replace(/<[^>]+>/g, '')).join('\n   • ') + zaloSuppLine);
 
                 const isMealDone = checkedMeals.includes(idx);
-                const isDinnerPartyCard = (socialDed.hasSocialMeal && socialTargetSlot === 'dinner' && idx === mealConfigs.length - 1);
-                
-                if (isDinnerPartyCard) {
-                    items.unshift(`🍻 <strong>${socialDed.names.join(' + ')}</strong> (~${socialDed.cal} kcal | P:${socialDed.pro}g • C:${socialDed.carb}g • F:${socialDed.fat}g)`);
-                    items.push(`💡 <em>Nhờ các bữa Sáng &amp; Trưa đã cắt giảm Carb/Fat và nạp Đạm tinh khiết, bạn có thể tự tin tham gia tiệc tối mà không lo vượt Calo ngày!</em>`);
-                }
 
                 const hasActiveSwap = !!(curSwap.proteinKey || curSwap.carbKey);
                 const isSwapOpen = window._openMealSwapIdx === idx;
                 const activePKey = curSwap.proteinKey || mealDefaultProteinKey || 'chicken_breast';
                 const activeCKey = curSwap.carbKey || mealDefaultCarbKey || 'white_rice';
 
-                const dishSuggestionBoxHtml = (isFriendlyMealMode && dishSuggestion && !isDinnerPartyCard) ? `
+                const dishSuggestionBoxHtml = (isFriendlyMealMode && dishSuggestion && !isSocialPartyCard) ? `
                     <div class="bg-orange-50/70 border border-orange-200 rounded-xl px-2.5 py-2 space-y-1 text-[11px]">
                         <div class="font-extrabold text-orange-800">🍽️ Gợi ý món ngon: <span class="text-slate-900">${dishSuggestion.dish}</span></div>
                         <div class="text-slate-600 leading-snug">💡 ${dishSuggestion.tip}</div>

@@ -661,7 +661,7 @@
             const badgeEl = document.getElementById('painTrendDeltaBadge');
             const dateInput = document.getElementById('painLogDate');
             if (dateInput && !dateInput.value) {
-                dateInput.value = new Date().toISOString().slice(0, 10);
+                dateInput.value = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
             }
             if (!listEl) return;
             const logs = Array.isArray(painHistoryLogs) ? painHistoryLogs : [];
@@ -701,7 +701,7 @@
         }
 
         function addPainHistoryEntry() {
-            const dateVal = document.getElementById('painLogDate')?.value || new Date().toISOString().slice(0, 10);
+            const dateVal = document.getElementById('painLogDate')?.value || ((typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10));
             const areaInput = document.getElementById('painLogArea');
             const vasVal = parseInt(document.getElementById('painLogVas')?.value) || 5;
             const noteInput = document.getElementById('painLogNote');

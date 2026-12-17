@@ -237,6 +237,7 @@
             releaseGymWakeLock();
             clearInterval(focusSessionElapsedInterval);
             focusSessionElapsedInterval = null;
+            focusSessionStartTime = null;
             const overlay = document.getElementById('gymFocusModeOverlay');
             if (overlay) overlay.classList.add('hidden');
             renderCurrentDayWorkout();
@@ -516,9 +517,9 @@
                     const setType = isWarmup ? 'W' : (FOCUS_SET_TYPE_META[sLog.setType] ? sLog.setType : 'S');
                     const typeMeta = FOCUS_SET_TYPE_META[setType];
                     const setE1RM = isWarmup ? 0 : calculateEpley1RM(calcW, rVal);
-                    if (setE1RM > maxEstimated1RM) maxEstimated1RM = setE1RM;
+                    if (isDone && setE1RM > maxEstimated1RM) maxEstimated1RM = setE1RM;
 
-                    const isSetNewRecord = !isWarmup && big3Target && setE1RM > big3Target.current1RM;
+                    const isSetNewRecord = isDone && !isWarmup && big3Target && setE1RM > big3Target.current1RM;
                     const cardToneClass = isDone
                         ? 'focus-set-card-done shadow-sm'
                         : (isWarmup ? 'focus-set-card-warmup' : 'bg-white border-slate-200');

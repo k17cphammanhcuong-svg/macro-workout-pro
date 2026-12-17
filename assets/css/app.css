@@ -42,6 +42,11 @@
             --macro-fat-amber: #f59e0b;
             --macro-water-sky: #0ea5e9;
             --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            --z-sticky: 30;
+            --z-nav: 40;
+            --z-modal: 50;
+            --z-toast: 150;
+            --z-popover: 170;
         }
 
         html, body, button, input, select, textarea, #fitnessGraphicCardCanvasArea {
@@ -49,6 +54,11 @@
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
             text-rendering: optimizeLegibility;
+        }
+
+        button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
+            outline: 2px solid var(--accent-primary, #ea580c);
+            outline-offset: 2px;
         }
         /* Giữ cố định 5 tab chính sạch sẽ (Chấn thương nằm trong Lịch tập, Cài đặt nằm trong Quản trị PT) */
         #btnTab_injury,
@@ -151,7 +161,7 @@
         .subtab-bar { grid-column: 1 / -1; }
         .subtab-scroller { scrollbar-width: none; }
         .subtab-scroller::-webkit-scrollbar { display: none; }
-        .subtab-btn.subtab-active { background: #ea580c !important; color: #ffffff !important; border-color: #ea580c !important; box-shadow: 0 2px 8px rgba(234, 88, 12, 0.24); }
+        .subtab-btn.subtab-active { background: var(--accent-primary, #ea580c) !important; color: #ffffff !important; border-color: var(--accent-primary, #ea580c) !important; box-shadow: 0 2px 8px rgba(234, 88, 12, 0.24); }
         .subtab-btn.subtab-active .subtab-num { background: rgba(0,0,0,0.18); color: #ffffff; }
         
         
@@ -514,17 +524,17 @@
         /* Hevy / Strong Cobalt Blue Accent (Light & Dark) */
         
         .sub-tab-active {
-            background: #ea580c !important;
+            background: var(--accent-primary, #ea580c) !important;
             color: #ffffff !important;
-            border-color: #ea580c !important;
+            border-color: var(--accent-primary, #ea580c) !important;
             box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
         }
         input:focus, select:focus, textarea:focus {
-            border-color: #ea580c !important;
+            border-color: var(--accent-primary, #ea580c) !important;
             box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16) !important;
         }
         
-        .mobile-nav-btn-active { color: #ea580c !important; }
+        .mobile-nav-btn-active { color: var(--accent-primary, #ea580c) !important; }
         
 
         /* =========================================================================
@@ -674,7 +684,7 @@
         .hover\:bg-orange-100:hover { background-color: #ffedd5; }
         .hover\:bg-amber-600:hover { background-color: #d97706; }
         .hover\:bg-emerald-700:hover { background-color: #047857; }
-        .active\:bg-orange-600:active { background-color: #ea580c; }
+        .active\:bg-orange-600:active { background-color: var(--accent-primary, #ea580c); }
         .active\:text-white:active { color: #ffffff; }
 
         /* =========================================================================
@@ -713,7 +723,7 @@
             top: 0;
             bottom: 0;
             width: 3px;
-            background: #ea580c;
+            background: var(--accent-primary, #ea580c);
             box-shadow: 0 0 0 1px rgba(255,255,255,0.85), 0 2px 10px rgba(0,0,0,0.28);
             transform: translateX(-50%);
             pointer-events: none;
@@ -727,7 +737,7 @@
             width: 38px;
             height: 38px;
             border-radius: 9999px;
-            background: #ea580c;
+            background: var(--accent-primary, #ea580c);
             color: #ffffff;
             border: 3px solid #ffffff;
             box-shadow: 0 4px 14px rgba(0,0,0,0.28);
@@ -779,9 +789,9 @@
         }
         .readiness-chip:hover { background: #f8fafc; border-color: #94a3b8; }
         .readiness-chip-active {
-            background: #ea580c !important;
+            background: var(--accent-primary, #ea580c) !important;
             color: #ffffff !important;
-            border-color: #ea580c !important;
+            border-color: var(--accent-primary, #ea580c) !important;
             box-shadow: 0 2px 6px rgba(234, 88, 12, 0.28);
         }
 
@@ -818,7 +828,7 @@
         .hm-lvl-1 { background-color: #ffedd5; }
         .hm-lvl-2 { background-color: #fdba74; }
         .hm-lvl-3 { background-color: #f97316; }
-        .hm-lvl-4 { background-color: #ea580c; }
+        .hm-lvl-4 { background-color: var(--accent-primary, #ea580c); }
 
         /* C5: PT Smart Filter Chips */
         .pt-filter-chip {
@@ -841,9 +851,9 @@
             border-color: #cbd5e1;
         }
         .pt-filter-chip-active {
-            background: #ea580c !important;
+            background: var(--accent-primary, #ea580c) !important;
             color: #ffffff !important;
-            border-color: #ea580c !important;
+            border-color: var(--accent-primary, #ea580c) !important;
             box-shadow: 0 2px 8px rgba(234, 88, 12, 0.25);
         }
         .pt-filter-chip-count {
@@ -867,7 +877,7 @@
         .right-2\.5 { right: 0.625rem; }
         .bg-slate-900\/85 { background-color: rgba(15, 23, 42, 0.85); }
         .focus\:border-orange-500:focus { border-color: #f97316; }
-        .hover\:text-orange-600:hover { color: #ea580c; }
+        .hover\:text-orange-600:hover { color: var(--accent-primary, #ea580c); }
 
         /* =========================================================================
            v13.0.0 — PRO COACHING SUITE (NATURAL/ENHANCED, MESOCYCLE, SUPERSET, SHOP)
@@ -904,7 +914,7 @@
             background-color: #e2e8f0;
             transition: background-color 0.2s ease;
         }
-        .meso-week-dot-done { background-color: #ea580c; }
+        .meso-week-dot-done { background-color: var(--accent-primary, #ea580c); }
         .meso-week-dot-current { background-color: #f97316; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.25); }
         .meso-week-dot-deload { background-color: #10b981; }
         .shop-row-checked {
@@ -1184,14 +1194,31 @@
                 border-radius: 5px;
             }
             .pt-filter-chip {
-                min-height: 38px;
-                padding: 6px 12px;
+                min-height: 44px;
+                padding: 8px 12px;
                 font-size: 12px;
             }
             .set-type-pill {
-                min-height: 36px;
-                padding: 4px 10px;
+                min-height: 42px;
+                padding: 6px 12px;
                 font-size: 12px;
+            }
+
+            /* Tăng vùng chạm >= 44px cho Focus Mode & nút đóng modal khi tập gym */
+            #gymFocusModeOverlay button {
+                min-height: 40px;
+            }
+            #gymFocusModeOverlay #focusWakeLockBadge,
+            #gymFocusModeOverlay #btnFocusInlineSoundToggle {
+                min-height: 36px;
+                padding-left: 10px;
+                padding-right: 10px;
+            }
+            [id*="Modal"] button[aria-label*="Đóng"],
+            [id*="Modal"] button[onclick*="close"],
+            #mobileMoreBottomSheetOverlay button[onclick*="close"] {
+                min-width: 44px;
+                min-height: 44px;
             }
 
             /* Tăng vùng chạm & cuộn mượt cho điều hướng đáy và thanh tab con */
@@ -1206,7 +1233,7 @@
                 padding-bottom: 2px;
             }
             .subtab-btn {
-                min-height: 40px;
+                min-height: 44px;
                 padding-left: 12px;
                 padding-right: 12px;
                 scroll-snap-align: start;
@@ -1302,7 +1329,7 @@
             color: #d4d4d8 !important;
         }
         .day-strip-tab-active .day-strip-count {
-            background: #ea580c !important;
+            background: var(--accent-primary, #ea580c) !important;
             color: #ffffff !important;
         }
         .ex-tools-menu-panel {
@@ -1533,7 +1560,7 @@
         }
         .meal-preset-card-active {
             background: #fff7ed;
-            border-color: #ea580c;
+            border-color: var(--accent-primary, #ea580c);
             box-shadow: 0 0 0 1px rgba(234, 88, 12, 0.18);
         }
         .meal-preset-icon-btn {

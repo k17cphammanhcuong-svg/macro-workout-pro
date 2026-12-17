@@ -244,10 +244,13 @@
 
             let bodyMeasLine = '';
             if (typeof bodyMeasurementLogs !== 'undefined' && Array.isArray(bodyMeasurementLogs) && bodyMeasurementLogs.length >= 2) {
-                const firstM = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
-                const lastM = bodyMeasurementLogs[0];
-                const waistDiff = +((lastM.waist || 0) - (firstM.waist || 0)).toFixed(1);
-                bodyMeasLine = `\n• Số đo vòng eo: ${firstM.waist} cm ➔ ${lastM.waist} cm (${waistDiff > 0 ? '+' + waistDiff : waistDiff} cm)`;
+                const sortedM = [...bodyMeasurementLogs].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                const firstM = sortedM[0];
+                const lastM = sortedM[sortedM.length - 1];
+                if (parseFloat(firstM?.waist) > 0 && parseFloat(lastM?.waist) > 0) {
+                    const waistDiff = +((lastM.waist || 0) - (firstM.waist || 0)).toFixed(1);
+                    bodyMeasLine = `\n• Số đo vòng eo: ${firstM.waist} cm ➔ ${lastM.waist} cm (${waistDiff > 0 ? '+' + waistDiff : waistDiff} cm)`;
+                }
             }
 
             const prCount = typeof exercisePrRecords !== 'undefined' ? Object.keys(exercisePrRecords || {}).length : 0;
@@ -315,6 +318,7 @@
                 socialMeal1: document.getElementById('socialMealSelect1')?.value || 'none',
                 socialMeal2: document.getElementById('socialMealSelect2')?.value || 'none',
                 waterCupsConsumed: typeof waterCupsConsumed !== 'undefined' ? (parseInt(waterCupsConsumed) || 0) : 0,
+                waterCupsDate: typeof getTodayLocalISODate === 'function' ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10),
                 plateauCalorieAdjustment: typeof plateauCalorieAdjustment !== 'undefined' ? (parseInt(plateauCalorieAdjustment) || 0) : 0,
                 isDeloadWeek: typeof isDeloadWeek !== 'undefined' ? !!isDeloadWeek : false,
                 isExpressWorkoutMode: typeof isExpressWorkoutMode !== 'undefined' ? !!isExpressWorkoutMode : false,
@@ -431,7 +435,14 @@
             if (typeof populateSocialMealSelects === 'function') populateSocialMealSelects();
             if (document.getElementById('socialMealSelect1')) document.getElementById('socialMealSelect1').value = p.socialMeal1 || 'none';
             if (document.getElementById('socialMealSelect2')) document.getElementById('socialMealSelect2').value = p.socialMeal2 || 'none';
-            waterCupsConsumed = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
+            const todayWaterIso = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
+            const profWaterDate = String(p.waterCupsDate || '').trim();
+            if (profWaterDate && profWaterDate !== todayWaterIso) {
+                waterCupsConsumed = 0;
+            } else {
+                waterCupsConsumed = Number.isFinite(parseInt(p.waterCupsConsumed)) ? parseInt(p.waterCupsConsumed) : 0;
+            }
+            if (typeof waterCupsDate !== 'undefined') waterCupsDate = todayWaterIso;
             if (typeof renderWaterCupsTracker === 'function') renderWaterCupsTracker();
             plateauCalorieAdjustment = Number.isFinite(parseInt(p.plateauCalorieAdjustment)) ? parseInt(p.plateauCalorieAdjustment) : 0;
             isDeloadWeek = !!p.isDeloadWeek;
@@ -843,17 +854,14 @@ function loadSelectedProfile() {
         // =========================================================================
         // 8B. BIỂU ĐỒ CÂN NẶNG XU HƯỚNG (7-DAY MOVING AVERAGE), SỐ ĐO 3 VÒNG & CHECK-IN
         // =========================================================================
-        let bodyMeasurementLogs = [
-            { date: '2026-10-20', waist: 83.0, hip: 94.0, chest: 96.0, arm: 34.0, thigh: 55.0 },
-            { date: '2026-11-03', waist: 80.5, hip: 95.0, chest: 97.5, arm: 35.0, thigh: 56.0 }
-        ];
+        let bodyMeasurementLogs = [];
         let beforeAfterPhotoData = {
             before: null,
             after: null
         };
 
         async function addWeightLog() {
-            const dateInput = document.getElementById('logDate').value || new Date().toISOString().slice(0, 10);
+            const dateInput = document.getElementById('logDate').value || ((typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10));
             const weightInput = parseFloat(document.getElementById('logWeight').value);
             if (!weightInput) return showToastNotification('Vui lòng nhập số cân nặng hợp lệ!', '⚠️');
             currentWeightLogs.push({ date: dateInput, weight: weightInput });
@@ -1150,7 +1158,7 @@ function loadSelectedProfile() {
         }
 
         function addBodyMeasurementLog() {
-            const dateVal = document.getElementById('measDateInput')?.value || new Date().toISOString().slice(0, 10);
+            const dateVal = document.getElementById('measDateInput')?.value || ((typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10));
             const waist = parseFloat(document.getElementById('measWaistInput')?.value) || 0;
             const hip = parseFloat(document.getElementById('measHipInput')?.value) || 0;
             const chest = parseFloat(document.getElementById('measChestInput')?.value) || 0;
@@ -1210,7 +1218,7 @@ function loadSelectedProfile() {
             const listEl = document.getElementById('bodyMeasurementHistoryList');
             const dateInput = document.getElementById('measDateInput');
             if (dateInput && !dateInput.value) {
-                dateInput.value = new Date().toISOString().slice(0, 10);
+                dateInput.value = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
             }
             if (!deltaGrid || !listEl) return;
 
@@ -1427,7 +1435,7 @@ function loadSelectedProfile() {
                 : [];
             const rangeKey = window.bodyMeasChartRange || 'all';
             const logs = filterItemsByChartTimeframe(allLogs, l => l.date, rangeKey);
-            if (logs.length < 2 || typeof Chart === 'undefined') {
+            if (logs.length < 2) {
                 if (bodyMeasurementsTrendChartInstance) {
                     bodyMeasurementsTrendChartInstance.destroy();
                     bodyMeasurementsTrendChartInstance = null;
@@ -1716,8 +1724,9 @@ function loadSelectedProfile() {
             // 5. Diễn biến đau chấn thương (VAS)
             let painSummary = 'Không ghi nhận đau chấn thương (VAS 0/10) ✅';
             if (painLogs.length >= 2) {
-                const firstV = painLogs[painLogs.length - 1]?.vas ?? painLogs[0]?.vas ?? 0;
-                const lastV = painLogs[0]?.vas ?? 0;
+                const sortedPain = [...painLogs].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                const firstV = sortedPain[0]?.vas ?? 0;
+                const lastV = sortedPain[sortedPain.length - 1]?.vas ?? 0;
                 painSummary = `VAS: ${firstV}/10 ➔ ${lastV}/10 (${lastV <= firstV ? 'Tiến triển tốt ✅' : 'Cần theo dõi thêm ⚠️'})`;
             } else if (painLogs.length === 1) {
                 painSummary = `Ghi nhận gần nhất: VAS ${painLogs[0].vas}/10 (${painLogs[0].note || 'Theo dõi phục hồi'})`;
@@ -2212,7 +2221,7 @@ function loadSelectedProfile() {
             const beforeLbl = document.getElementById('beforePhotoLabel')?.value || 'Before';
             const afterLbl = document.getElementById('afterPhotoLabel')?.value || 'After';
 
-            ctx.fillStyle = '#27272a';
+            ctx.fillStyle = '#f8fafc';
             ctx.font = 'bold 22px "Plus Jakarta Sans", sans-serif';
             ctx.fillText(`🔥 HÀNH TRÌNH LỘT XÁC • ${name.toUpperCase()}`, 32, 42);
 
@@ -2220,7 +2229,12 @@ function loadSelectedProfile() {
             if (bodyMeasurementLogs.length >= 2) {
                 const f = bodyMeasurementLogs[0];
                 const l = bodyMeasurementLogs[bodyMeasurementLogs.length - 1];
-                statLine += `  |  Vòng Eo: ${f.waist}cm ➔ ${l.waist}cm  |  Vòng Mông: ${f.hip}cm ➔ ${l.hip}cm`;
+                if (parseFloat(f?.waist) > 0 && parseFloat(l?.waist) > 0) {
+                    statLine += `  |  Vòng Eo: ${f.waist}cm ➔ ${l.waist}cm`;
+                }
+                if (parseFloat(f?.hip) > 0 && parseFloat(l?.hip) > 0) {
+                    statLine += `  |  Vòng Mông: ${f.hip}cm ➔ ${l.hip}cm`;
+                }
             }
             ctx.fillStyle = '#cbd5e1';
             ctx.font = '600 14px "Plus Jakarta Sans", sans-serif';
@@ -2246,6 +2260,9 @@ function loadSelectedProfile() {
                         return;
                     }
                     const img = new Image();
+                    if (/^https?:\/\//i.test(String(dataUrl))) {
+                        img.crossOrigin = 'anonymous';
+                    }
                     img.onload = () => {
                         const scale = Math.max(w / img.width, h / img.height);
                         const nw = img.width * scale;
@@ -2284,6 +2301,9 @@ function loadSelectedProfile() {
             const costDay = document.getElementById('costPerDay').innerText;
             const rpeGuide = document.getElementById('rpeGuidelineText').innerText;
 
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
+            const curDayLabel = activeDaysList.find(d => d.key === currentSelectedDay)?.label || currentSelectedDay;
+
             const text = `📋 PHÁC ĐỒ DINH DƯỠNG & TẬP LUYỆN - ${name.toUpperCase()}\n` +
                 `━━━━━━━━━━━━━━━━━━━━\n` +
                 `🎯 Mục tiêu năng lượng: ${cal} kcal/ngày\n` +
@@ -2291,7 +2311,7 @@ function loadSelectedProfile() {
                 `🩺 Ngưỡng cường độ an toàn: ${rpeGuide}\n` +
                 `💰 Chi phí đi chợ ước tính: ~${costDay}đ/ngày\n` +
                 `━━━━━━━━━━━━━━━━━━━━\n` +
-                `🏋️ Lịch tập hôm nay (${DAYS_OF_WEEK.find(d=>d.key===currentSelectedDay).label} - ${weeklyWorkoutPlan[currentSelectedDay]?.title}):\n` +
+                `🏋️ Lịch tập hôm nay (${curDayLabel} - ${weeklyWorkoutPlan[currentSelectedDay]?.title || 'Nghỉ'}):\n` +
                 (weeklyWorkoutPlan[currentSelectedDay]?.items.map((x, i) => `${i+1}. ${x.name}: ${x.sets}x${x.reps} (${x.note})`).join('\n') || 'Nghỉ ngơi phục hồi');
 
             copyTextSafe(text, 'Đã sao chép tóm tắt phác đồ vào bộ nhớ tạm để gửi Zalo!');
@@ -2312,14 +2332,17 @@ function loadSelectedProfile() {
             ];
 
             document.querySelectorAll('#costBreakdownBody tr').forEach(tr => {
-                rows.push(Array.from(tr.querySelectorAll('td')).map(td => td.innerText));
+                const tds = Array.from(tr.querySelectorAll('td'));
+                const dataTds = (tds.length > 5 && tds[0]?.querySelector('input[type="checkbox"]')) ? tds.slice(1) : tds;
+                rows.push(dataTds.map(td => td.innerText.trim()));
             });
 
+            const activeDaysList = (typeof getActiveWorkoutDays === 'function') ? getActiveWorkoutDays() : DAYS_OF_WEEK;
             rows.push([]);
-            rows.push(["2. LICH TAP LUYEN 7 NGAY"]);
-            rows.push(["Thu", "Buoi tap", "Bai tap", "Nhom co", "Sets", "Reps", "Ghi chu", "Nghi (s)"]);
+            rows.push([`2. LICH TAP LUYEN (${activeDaysList.length} NGAY)`]);
+            rows.push(["Thu/Ngay", "Buoi tap", "Bai tap", "Nhom co", "Sets", "Reps", "Ghi chu", "Nghi (s)"]);
 
-            DAYS_OF_WEEK.forEach(d => {
+            activeDaysList.forEach(d => {
                 const plan = weeklyWorkoutPlan[d.key] || { title: 'Nghi', items: [] };
                 if (plan.items.length === 0) {
                     rows.push([d.label, plan.title, "Nghi ngoi", "-", "-", "-", "-", "-"]);

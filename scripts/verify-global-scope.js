@@ -715,6 +715,8 @@ async function verifyUxPolishRefinements(ctx) {
 }
 
 async function verifyWorkoutScheduleAnd1RMAutoFill(ctx) {
+  const wpCode = readFile('js/data/workout-programs.js');
+  vm.runInContext(wpCode + '\nif (window.EXCEL_WORKOUT_PROGRAMS) Object.assign(EXCEL_WORKOUT_PROGRAMS, window.EXCEL_WORKOUT_PROGRAMS);', ctx, { filename: 'js/data/workout-programs.js' });
   const res = vm.runInContext(`
     currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };
     selectedInjuries = [];
@@ -1164,6 +1166,9 @@ async function verifyCbumPbFst7AndRestAudit(vmCtx) {
   if (!indexHtml.includes('value="cbum_pb_fst7_4d"')) {
     throw new Error('index.html missing cbum_pb_fst7_4d option in #excelWorkoutTemplateSelect');
   }
+
+  const wpCode = readFile('js/data/workout-programs.js');
+  vm.runInContext(wpCode + '\nif (window.EXCEL_WORKOUT_PROGRAMS) Object.assign(EXCEL_WORKOUT_PROGRAMS, window.EXCEL_WORKOUT_PROGRAMS);', vmCtx, { filename: 'js/data/workout-programs.js' });
 
   const res = vm.runInContext(`(() => {
     currentUser = { username: 'cuong8000', role: 'admin', actualRole: 'admin' };

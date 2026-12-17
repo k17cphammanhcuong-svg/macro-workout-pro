@@ -1041,7 +1041,7 @@
         }
 
         if (log.length === 0) {
-            return { count: 3, title: 'Chiến Binh Kỷ Luật 🔥', tier: 'bronze' };
+            return { count: 0, title: 'Chưa có chuỗi ngày tập', tier: 'none' };
         }
 
         log.sort();
@@ -2881,8 +2881,8 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <button type="button" onclick="applyCustomFoodToBuilder('${k}')" class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
-                        <button type="button" onclick="deleteCustomFoodItem('${k}')" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-orange-700 hover:text-white text-black text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
+                        <button type="button" onclick="applyCustomFoodToBuilder('${escapeJsAttrArg(k)}')" class="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-extrabold transition">Chọn ngay</button>
+                        <button type="button" onclick="deleteCustomFoodItem('${escapeJsAttrArg(k)}')" class="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-orange-700 hover:text-white text-black text-[10px] font-extrabold transition" title="Xóa món">🗑️</button>
                     </div>
                 </div>
             `;
@@ -3227,7 +3227,7 @@
             if (typeof ensureChartJsLoaded === 'function') {
                 ensureChartJsLoaded().then((ok) => {
                     if (ok) {
-                        openExerciseProgressionModal(exerciseIdOrName);
+                        openExerciseProgressionModal(exKey);
                     } else if (typeof showToastNotification === 'function') {
                         showToastNotification('Đang ngoại tuyến, biểu đồ tạm ẩn nhưng dữ liệu vẫn được lưu an toàn', '📡');
                     }
@@ -3341,10 +3341,10 @@
     // v13.13.0: ĐỒNG BỘ customMealPresets VỚI HỒ SƠ HIỆN TẠI (READ / WRITE)
     // =========================================================================
     (function wireCustomMealPresetsProfileHooks() {
-        if (typeof getCurrentScreenState === 'function' && !getCurrentScreenState._withMealPresets) {
-            const _origGetCurrentScreenState = getCurrentScreenState;
-            const wrappedGetCurrentScreenState = function () {
-                const stateObj = _origGetCurrentScreenState.apply(this, arguments);
+        if (typeof collectCurrentScreenState === 'function' && !collectCurrentScreenState._withMealPresets) {
+            const _origCollectCurrentScreenState = collectCurrentScreenState;
+            const wrappedCollectCurrentScreenState = function () {
+                const stateObj = _origCollectCurrentScreenState.apply(this, arguments);
                 if (stateObj && typeof stateObj === 'object' && typeof getCurrentCustomMealPresets === 'function') {
                     const presets = getCurrentCustomMealPresets();
                     const prevProfs = (typeof _inMemoryProfilesCache === 'object' && _inMemoryProfilesCache) ? _inMemoryProfilesCache : {};
@@ -3358,9 +3358,9 @@
                 }
                 return stateObj;
             };
-            wrappedGetCurrentScreenState._withMealPresets = true;
-            getCurrentScreenState = wrappedGetCurrentScreenState;
-            if (typeof window !== 'undefined') window.getCurrentScreenState = wrappedGetCurrentScreenState;
+            wrappedCollectCurrentScreenState._withMealPresets = true;
+            collectCurrentScreenState = wrappedCollectCurrentScreenState;
+            if (typeof window !== 'undefined') window.collectCurrentScreenState = wrappedCollectCurrentScreenState;
         }
 
         if (typeof applyStateToScreen === 'function' && !applyStateToScreen._withMealPresets) {

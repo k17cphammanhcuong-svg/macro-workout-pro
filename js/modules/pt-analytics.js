@@ -190,7 +190,7 @@
         const loadedClient = (document.getElementById('clientName')?.value || '').trim();
         if (loadedClient === clientName && typeof currentPtPackage !== 'undefined') {
             currentPtPackage = nextPkg;
-            if (typeof updatePtPackageUI === 'function') updatePtPackageUI();
+            if (typeof renderPtPackageHeaderUI === 'function') renderPtPackageHeaderUI();
         }
 
         if (typeof cloudEndpointUrl !== 'undefined' && cloudEndpointUrl && typeof pushAllDataToCloud === 'function') {
@@ -961,10 +961,25 @@
             burnRate = +(Math.min(7, sessHist.length)).toFixed(1);
         }
 
-        // Tonnage thực tế từ workoutSessionHistory + các hiệp chính đã tick trong workoutPlan (tương thích ngược weeklyWorkoutPlan)
+        // Tonnage thực tế 7 ngày gần nhất từ workoutSessionHistory + các hiệp chính đã tick trong workoutPlan (tương thích ngược weeklyWorkoutPlan)
         let weeklyTonnage = 0;
+        const sevenDaysAgoMs = nowMs - (7 * 86400000);
         sessHist.forEach(s => {
-            weeklyTonnage += (parseInt(s.tonnageKg) || 0);
+            let sessMs = Number(s?.timestampMs) || 0;
+            if (!sessMs && s?.dateIso) {
+                const parsedIso = new Date(`${s.dateIso}T12:00:00`).getTime();
+                if (!isNaN(parsedIso)) sessMs = parsedIso;
+            }
+            if (!sessMs && s?.date && typeof parseWorkoutDateToISO === 'function') {
+                const iso = parseWorkoutDateToISO(s.date);
+                if (iso) {
+                    const parsed = new Date(`${iso}T12:00:00`).getTime();
+                    if (!isNaN(parsed)) sessMs = parsed;
+                }
+            }
+            if (!sessMs || sessMs >= sevenDaysAgoMs) {
+                weeklyTonnage += (parseInt(s.tonnageKg) || 0);
+            }
         });
         const planForTonnage = (p.workoutPlan && typeof p.workoutPlan === 'object' && Object.keys(p.workoutPlan).length > 0)
             ? p.workoutPlan

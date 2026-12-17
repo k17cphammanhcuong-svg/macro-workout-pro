@@ -1146,21 +1146,47 @@
             }
         }
 
+        function isTrustedCloudQueryOverride(rawUrl) {
+            if (!isValidCloudEndpointUrl(rawUrl)) return false;
+            try {
+                const parsed = new URL(rawUrl.trim());
+                if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+                if (typeof window !== 'undefined' && window.location && parsed.origin === window.location.origin) return true;
+                if (DEFAULT_FIXED_FIREBASE_URL) {
+                    const defaultOrigin = new URL(DEFAULT_FIXED_FIREBASE_URL).origin;
+                    if (parsed.origin === defaultOrigin) return true;
+                }
+                const savedLocal = (typeof localStorage !== 'undefined') ? (localStorage.getItem('macro_cloud_url_v11') || '').trim() : '';
+                if (savedLocal && isValidCloudEndpointUrl(savedLocal)) {
+                    if (parsed.origin === new URL(savedLocal).origin) return true;
+                }
+                return false;
+            } catch (_e) {
+                return false;
+            }
+        }
+
         function initCloudSyncConfig() {
             const urlParams = new URLSearchParams(window.location.search);
             const cloudFromUrl = urlParams.get('cloud');
             const savedLocalCloud = localStorage.getItem('macro_cloud_url_v11');
             const savedApiKey = localStorage.getItem('macro_fb_api_key_v11') || '';
 
-            if (cloudFromUrl && isValidCloudEndpointUrl(decodeURIComponent(cloudFromUrl))) {
-                cloudEndpointUrl = decodeURIComponent(cloudFromUrl).trim();
+            const decodedCloudFromUrl = cloudFromUrl ? decodeURIComponent(cloudFromUrl).trim() : '';
+            if (decodedCloudFromUrl && isTrustedCloudQueryOverride(decodedCloudFromUrl)) {
+                cloudEndpointUrl = decodedCloudFromUrl;
                 localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
-            } else if (savedLocalCloud !== null && savedLocalCloud !== undefined && savedLocalCloud.trim() !== '') {
-                const trimmedSaved = savedLocalCloud.trim();
-                cloudEndpointUrl = isValidCloudEndpointUrl(trimmedSaved) ? trimmedSaved : DEFAULT_FIXED_FIREBASE_URL;
             } else {
-                cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
-                localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+                if (decodedCloudFromUrl) {
+                    console.warn('[Security] Blocked untrusted ?cloud= URL override:', decodedCloudFromUrl);
+                }
+                if (savedLocalCloud !== null && savedLocalCloud !== undefined && savedLocalCloud.trim() !== '') {
+                    const trimmedSaved = savedLocalCloud.trim();
+                    cloudEndpointUrl = isValidCloudEndpointUrl(trimmedSaved) ? trimmedSaved : DEFAULT_FIXED_FIREBASE_URL;
+                } else {
+                    cloudEndpointUrl = DEFAULT_FIXED_FIREBASE_URL;
+                    localStorage.setItem('macro_cloud_url_v11', cloudEndpointUrl);
+                }
             }
 
             // Bảo mật: Không đọc API Key từ tham số URL công khai, chỉ đọc từ bộ nhớ cục bộ an toàn
@@ -3422,9 +3448,9 @@
         async function checkCloudVsLocalDiscrepancy(onStartup = false, showAlertIfSynced = true, _retriedAfterAuthRefresh = false) {
             if (!cloudEndpointUrl) return null;
 
-            const isMemberRole = !!(currentUser && (currentUser.role === 'member' || currentUser.actualRole === 'member'));
-            if (isMemberRole) {
-                // Học viên chỉ đồng bộ đúng nhánh hồ sơ cá nhân, không mở hộp thoại đối chiếu toàn hệ thống
+            const isSuperAdmin = !!(currentUser && (currentUser.actualRole === 'admin' || (!currentUser.actualRole && currentUser.role === 'admin')));
+            if (!isSuperAdmin) {
+                // Học viên và PT chỉ đồng bộ đúng nhánh dữ liệu thuộc phạm vi quyền, không mở hộp thoại đối chiếu toàn hệ thống
                 await pullAllDataFromCloud(false);
                 return null;
             }

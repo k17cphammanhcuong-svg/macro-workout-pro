@@ -103,9 +103,20 @@ function fetchWithTimeout(request, init, timeoutMs) {
         .finally(() => clearTimeout(timer));
 }
 
+function normalizeCacheKeyRequest(request) {
+    try {
+        const url = new URL(typeof request === 'string' ? request : request.url);
+        if (url.origin === self.location.origin && url.searchParams.has('v')) {
+            url.searchParams.delete('v');
+            return new Request(url.toString(), { method: 'GET' });
+        }
+    } catch (_e) {}
+    return request;
+}
+
 function safeCachePut(cache, request, response) {
     try {
-        return cache.put(request, response).catch(() => {});
+        return cache.put(normalizeCacheKeyRequest(request), response).catch(() => {});
     } catch (_e) {
         return Promise.resolve();
     }
@@ -142,20 +153,23 @@ async function networkFirstWithCacheFallback(request) {
 }
 
 // Cache-First kết hợp cập nhật nền cho font, icon và vendor tĩnh
-async function cacheFirstWithBackgroundRevalidate(request) {
+async function cacheFirstWithBackgroundRevalidate(request, event) {
     const cache = await caches.open(CACHE_NAME);
     const cachedResponse = await cache.match(request, { ignoreSearch: true });
 
     const networkPromise = fetchWithTimeout(request, {}, NETWORK_TIMEOUT_MS * 2)
         .then((networkResponse) => {
             if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-                safeCachePut(cache, request, networkResponse.clone());
+                return safeCachePut(cache, request, networkResponse.clone()).then(() => networkResponse);
             }
             return networkResponse;
         })
         .catch(() => null);
 
     if (cachedResponse) {
+        if (event && typeof event.waitUntil === 'function') {
+            event.waitUntil(networkPromise);
+        }
         return cachedResponse;
     }
 
@@ -183,7 +197,7 @@ self.addEventListener('fetch', (event) => {
         if (shouldUseNetworkFirst(request, url)) {
             event.respondWith(networkFirstWithCacheFallback(request));
         } else {
-            event.respondWith(cacheFirstWithBackgroundRevalidate(request));
+            event.respondWith(cacheFirstWithBackgroundRevalidate(request, event));
         }
     }
 });

@@ -1408,7 +1408,7 @@
                                 ${isHouseholdPortionMode ? '✋ Đang dùng: Bàn tay/Chén bát' : '⚖️ Gram ⇄ ✋ Ước lượng Bàn tay'}
                             </button>
                             <span class="text-[11px] font-bold text-black bg-zinc-50 border border-zinc-200 px-2.5 py-0.5 rounded-full">
-                                Mục tiêu ngày: ${targetCal} kcal • ${proG}g Đạm
+                                Mục tiêu ngày: ${escapeHtmlVi(targetCal)} kcal • ${escapeHtmlVi(proG)}g Đạm
                             </span>
                         </div>
                     </div>
@@ -1416,17 +1416,17 @@
                     ${upcomingMeal ? `
                     <div class="bg-zinc-50 border ${allMealsDoneToday ? 'border-emerald-300 bg-emerald-50/40' : 'border-zinc-200'} rounded-xl p-3 space-y-2 text-xs">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <strong class="text-black font-extrabold">${allMealsDoneToday ? '🎉 Đã hoàn thành 100% thực đơn hôm nay!' : upcomingMeal.title}</strong>
+                            <strong class="text-black font-extrabold">${allMealsDoneToday ? '🎉 Đã hoàn thành 100% thực đơn hôm nay!' : escapeHtmlVi(upcomingMeal.title || '')}</strong>
                             <span class="bg-zinc-900 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-md">${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode) ? `~${upcomingMeal.cal} kcal • ${upcomingMeal.pro}g Đạm` : `~${upcomingMeal.cal} kcal (${upcomingMeal.pro}P • ${upcomingMeal.carb}C • ${upcomingMeal.fat}F)`}</span>
                         </div>
                         ${(typeof isFriendlyMealMode !== 'undefined' && isFriendlyMealMode && upcomingMeal.dishSuggestion) ? `
                         <div class="bg-orange-50/70 border border-orange-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700">
-                            <strong class="text-orange-800">🍽️ Gợi ý:</strong> ${upcomingMeal.dishSuggestion.dish}
+                            <strong class="text-orange-800">🍽️ Gợi ý:</strong> ${escapeHtmlVi(upcomingMeal.dishSuggestion.dish || '')}
                         </div>
                         ` : ''}
                         ${isHouseholdPortionMode && upcomingMeal.householdSummary ? `
                         <div class="bg-zinc-100 border border-zinc-300 rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-black">
-                            ✋ ${upcomingMeal.householdSummary}
+                            ✋ ${escapeHtmlVi(upcomingMeal.householdSummary)}
                         </div>
                         ` : ''}
                         <ul class="space-y-1 text-slate-700">
@@ -1435,7 +1435,7 @@
                         ${Array.isArray(upcomingMeal.supplements) && upcomingMeal.supplements.length > 0 ? `
                         <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/80">
                             <span class="text-[10px] font-extrabold text-slate-500 uppercase">💊 Bổ sung:</span>
-                            ${upcomingMeal.supplements.map(s => `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${s.badgeClass}">${s.displayLabel}</span>`).join('')}
+                            ${upcomingMeal.supplements.map(s => `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${escapeHtmlVi(s.badgeClass || '')}">${escapeHtmlVi(s.displayLabel || '')}</span>`).join('')}
                         </div>
                         ` : ''}
                         ${!allMealsDoneToday && upcomingMealIdx >= 0 ? `
@@ -1805,7 +1805,7 @@
         // =========================================================================
         function applyMemberLeanUI(isMember) {
             const isMemberMode = !!isMember;
-            const isTrueAdmin = !!(currentUser && currentUser.actualRole === 'admin');
+            const isTrueAdminOrPt = !!(currentUser && (currentUser.actualRole === 'admin' || currentUser.actualRole === 'pt'));
 
             // 1. HEADER & THANH ĐIỀU HƯỚNG
             const memberHiddenHeaderIds = [
@@ -1818,17 +1818,17 @@
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (id === 'btnQuickRoleSwitch') {
-                    // Chỉ hiện nút chuyển góc nhìn trong Menu khi đang ở góc nhìn Admin thật
-                    el.classList.toggle('hidden', isMemberMode || !isTrueAdmin);
+                    // Chỉ hiện nút chuyển góc nhìn trong Menu khi đang ở góc nhìn Admin/PT thật
+                    el.classList.toggle('hidden', isMemberMode || !isTrueAdminOrPt);
                 } else {
                     el.classList.toggle('hidden', isMemberMode);
                 }
             });
 
-            // Nút nhỏ quay lại Admin chỉ hiện khi Admin đang xem thử giao diện Học viên
+            // Nút nhỏ quay lại Admin/PT chỉ hiện khi Admin hoặc PT đang xem thử giao diện Học viên
             const exitDemoBtn = document.getElementById('btnExitMemberDemoPreview');
             if (exitDemoBtn) {
-                exitDemoBtn.classList.toggle('hidden', !(isMemberMode && isTrueAdmin));
+                exitDemoBtn.classList.toggle('hidden', !(isMemberMode && isTrueAdminOrPt));
             }
             // Ẩn bộ đổi giáo án mẫu (PPL / UL / Full Body / FST-7...) với học viên — chỉ Admin được sửa lịch cố định
             const tplSelect = document.getElementById('excelWorkoutTemplateSelect');
@@ -2958,7 +2958,8 @@
                 let createdUid = '';
                 let createdIdToken = '';
                 let createdEmail = '';
-                if (typeof isFirebaseAuthEnabled === 'function' && isFirebaseAuthEnabled()) {
+                const hasFirebaseApiKey = !!(typeof firebaseWebApiKey === 'string' && firebaseWebApiKey.trim());
+                if (hasFirebaseApiKey && typeof firebaseAuthRestCall === 'function') {
                     try {
                         const fbRes = await firebaseAuthRestCall('signUp', username, password, false);
                         createdUid = fbRes.localId || '';

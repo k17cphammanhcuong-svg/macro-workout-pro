@@ -589,6 +589,7 @@
                 selectedInjuries = [];
                 document.getElementById('clinicalNotes').value = '';
                 currentWeightLogs = [];
+                if (typeof bodyMeasurementLogs !== 'undefined') bodyMeasurementLogs = [];
                 initDefaultWorkoutPlan();
                 localStorage.removeItem(DRAFT_STORAGE_KEY);
                 if (typeof idbSetItem === 'function') idbSetItem(DRAFT_STORAGE_KEY, null);
@@ -596,6 +597,7 @@
                 calculateAll();
                 renderDaySelector();
                 renderCurrentDayWorkout();
+                if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI();
                 showToastNotification('Đã làm mới toàn bộ form nhập liệu!', '🧹');
             } else if (action === 'delete_single_profile' && target) {
                 const profiles = getProfiles();
@@ -649,12 +651,14 @@
                 initDefaultWorkoutPlan();
                 selectedInjuries = [];
                 currentWeightLogs = [];
+                if (typeof bodyMeasurementLogs !== 'undefined') bodyMeasurementLogs = [];
                 document.getElementById('clientName').value = '';
                 updateProfileDropdown();
                 onInjuryChange();
                 calculateAll();
                 renderDaySelector();
                 renderCurrentDayWorkout();
+                if (typeof renderBodyMeasurementsUI === 'function') renderBodyMeasurementsUI();
                 closeDataManagerModal();
                 showToastNotification('Đã đưa ứng dụng về mặc định!', '⚠️');
             }
@@ -798,7 +802,8 @@
         }
 
         function startRestTimer(seconds, exName = '') {
-            const sec = parseInt(seconds) || 60;
+            const parsedSec = parseInt(seconds, 10);
+            const sec = Number.isFinite(parsedSec) ? parsedSec : 60;
             if (sec <= 0) {
                 showToastNotification('Bài tập này nối tiếp (Superset/Tri-set 0s nghỉ)!', '🔥');
                 return;
@@ -1625,7 +1630,8 @@
             const exerciseMetrics = {};
 
             plan.items.forEach(ex => {
-                const logs = ensureExerciseSetLogs(ex);
+                const effSets = (typeof getDeloadEffectiveSets === 'function') ? getDeloadEffectiveSets(ex.sets) : (parseInt(ex.sets) || 3);
+                const logs = ensureExerciseSetLogs(ex).slice(0, effSets);
                 let bestW = 0;
                 let bestR = 0;
                 let bestE1rm = 0;
@@ -1690,10 +1696,11 @@
                 : estimateWorkoutDurationMinutes(plan.items);
 
             const nowEpochMs = Date.now();
+            const localDateIso = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date(nowEpochMs).toISOString().slice(0, 10);
             const sessionEntry = {
                 id: 'sess_' + nowEpochMs,
                 timestampMs: nowEpochMs,
-                dateIso: new Date(nowEpochMs).toISOString().slice(0, 10),
+                dateIso: localDateIso,
                 date: new Date(nowEpochMs).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
                 dayLabel: dayObj ? dayObj.label : 'Buổi tập',
                 title: plan.title || 'Buổi tập Gym',
@@ -2059,7 +2066,7 @@
                 }
             }
 
-            if (points.length === 0 || typeof Chart === 'undefined') {
+            if (points.length === 0) {
                 if (strengthProgressionChartInstance) {
                     strengthProgressionChartInstance.destroy();
                     strengthProgressionChartInstance = null;
@@ -3456,7 +3463,7 @@
                 if (!canvas) return;
 
                 const studentName = (document.getElementById('clientName')?.value.trim() || 'HocVien').replace(/\s+/g, '_');
-                const dateStr = new Date().toISOString().slice(0, 10);
+                const dateStr = (typeof getTodayLocalISODate === 'function') ? getTodayLocalISODate() : new Date().toISOString().slice(0, 10);
                 const link = document.createElement('a');
                 link.download = `The_Fitness_${studentName}_${dateStr}.png`;
                 link.href = canvas.toDataURL('image/png');
